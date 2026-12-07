@@ -5,7 +5,7 @@
 # publishes, pinned per architecture as <tag>@sha256:<tarball digest>. Moving
 # it: docs/bumping-pandoc.md.
 
-FROM node:26-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5
+FROM node:26-alpine@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb
 
 # renovate: datasource=github-release-attachments depName=jgm/pandoc
 ARG PANDOC_AMD64=3.14@sha256:c5f4720cdefb3f7bdc5d07202ef579feef0d1370773c873804dd8fdaa8c4f1b8
