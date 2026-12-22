@@ -157,20 +157,27 @@ export function splitTextByIndices(indices, text) {
 }
 
 /**
- * Math text without spaces, tabs or line breaks at either end, but the
- * first after a backslash ending it: an escaped space.
+ * Math text without spaces or tabs at either end, the line breaks there one
+ * line feed; a space after a backslash ending it: an escaped space.
  *
  * @see Text.Pandoc.Shared.trimMath
  * @param {string} s
  */
 export function trimMath(s) {
-  const isWS = (c) => c === ' ' || c === '\t' || c === '\r' || c === '\n';
+  const isSpaceOrTab = (c) => c === ' ' || c === '\t';
+  const isWS = (c) => isSpaceOrTab(c) || c === '\r' || c === '\n';
   let end = s.length;
-  while (end > 0 && isWS(s[end - 1])) end--;
-  if (end < s.length && s[end - 1] === '\\') end++;
+  while (end > 0 && isSpaceOrTab(s[end - 1])) end--;
+  if (s[end - 1] === '\n') {
+    while (end > 0 && isWS(s[end - 1])) end--;
+    s = `${s.slice(0, end)}\n`;
+  } else s = s.slice(0, end);
+  if (s.endsWith('\\')) s += ' ';
   let start = 0;
-  while (start < end && isWS(s[start])) start++;
-  return s.slice(start, end);
+  while (isSpaceOrTab(s[start])) start++;
+  if (s[start] !== '\n') return s.slice(start);
+  while (start < s.length && isWS(s[start])) start++;
+  return `\n${s.slice(start)}`;
 }
 
 /**
