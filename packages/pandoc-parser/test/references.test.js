@@ -19,6 +19,8 @@ const CASES = {
     '# [a] b\n\n# [c][r]\n\n[a]: u\n[r]: v\n\n[a b] [c]',
   'titles and attributes':
     '[a][r]{.c} [b][s] [c][t] [d][v]\n\n[r]: u {#i .d k=v}\n[s]: <u v> \'t\'\n[t]: u (t)\n[v]: u {id=i class="x y" k=v}',
+  "a link's attributes over its definition's":
+    '[a][r]{#i .c k=1 m=2}\n\n[r]: u {#j .d l=4 k=3 n=5}',
   'definitions over lines':
     '[r]:\n  u\n  "t"\n\n[s]: u "t"\n {.c}\n\n[x][r] [y][s]',
   'keys normalized':
