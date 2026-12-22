@@ -51,7 +51,7 @@ export const withMathMode = (p) => (ctx) => {
 
 const dollar = symbol('$');
 const display = option(false, (ctx) => (dollar(ctx) === FAIL ? FAIL : true));
-const dollarsContents = attempt(withMathMode((ctx) => pDollarsMath(ctx)));
+const dollarsContents = attempt((ctx) => pDollarsMath(ctx));
 
 /**
  * `$…$` or `$$…$$`; `$$` with no math after it empty inline math.
@@ -62,18 +62,21 @@ const dollarsContents = attempt(withMathMode((ctx) => pDollarsMath(ctx)));
 export function dollarsMath(ctx) {
   const start = ctx.state.at;
   if (dollar(ctx) === FAIL) return FAIL;
-  const isDisplay = display(ctx);
-  return alt(
-    (c) => {
-      const toks = dollarsContents(c);
-      if (toks === FAIL) return FAIL;
-      const contents = untokenize(toks);
-      if (!isDisplay) return mathInline(contents, start, c.state.at);
-      if (dollar(c) === FAIL) return FAIL;
-      return mathDisplay(contents, start, c.state.at);
-    },
-    (c) => (isDisplay ? mathInline('', start, c.state.at) : FAIL),
-  )(ctx);
+  // Math mode starts here: `\ifmmode` in a macro after the `$` is true.
+  return withMathMode((m) => {
+    const isDisplay = display(m);
+    return alt(
+      (c) => {
+        const toks = dollarsContents(c);
+        if (toks === FAIL) return FAIL;
+        const contents = untokenize(toks);
+        if (!isDisplay) return mathInline(contents, start, c.state.at);
+        if (dollar(c) === FAIL) return FAIL;
+        return mathDisplay(contents, start, c.state.at);
+      },
+      (c) => (isDisplay ? mathInline('', start, c.state.at) : FAIL),
+    )(m);
+  })(ctx);
 }
 
 /**
@@ -232,8 +235,6 @@ export function theoremstyle(ctx) {
   return [];
 }
 
-const starred = (ctx) => (symbol('*')(ctx) === FAIL ? FAIL : sp(ctx));
-const numbered = option(true, (ctx) => (starred(ctx) === FAIL ? FAIL : false));
 const bracketedName = option(null, (ctx) => {
   const toks = bracketedToks(ctx);
   return toks === FAIL ? FAIL : untokenize(toks);
@@ -259,21 +260,21 @@ const showNameOf = alt(braced, (ctx) => {
  */
 
 /**
- * `\newtheorem{name}[series]{Title}[within]`.
+ * `\newtheorem{name}[series]{Title}[within]`, or where not `number`ed,
+ * `\newtheorem*{name}{Title}`.
  *
  * @see Text.Pandoc.Readers.LaTeX.Math.newtheorem
- * @type {Parser<Blocks>}
+ * @param {boolean} number
+ * @returns {Parser<Blocks>}
  */
-export function newtheorem(ctx) {
-  const number = numbered(ctx);
-  if (number === FAIL) return FAIL;
+export const newtheorem = (number) => (ctx) => {
   const nameToks = braced(ctx);
-  if (nameToks === FAIL || sp(ctx) === FAIL) return FAIL;
-  const series = bracketedName(ctx);
+  if (nameToks === FAIL) return FAIL;
+  const series = number ? bracketedName(ctx) : null;
   if (series === FAIL || sp(ctx) === FAIL) return FAIL;
   const showName = showNameOf(ctx);
-  if (showName === FAIL || sp(ctx) === FAIL) return FAIL;
-  const syncTo = bracketedName(ctx);
+  if (showName === FAIL) return FAIL;
+  const syncTo = number ? bracketedName(ctx) : null;
   if (syncTo === FAIL) return FAIL;
   const { theoremMap, lastTheoremStyle } = ctx.state.s;
   /** @type {TheoremSpec} */
@@ -289,7 +290,7 @@ export function newtheorem(ctx) {
     theoremMap: new Map(theoremMap).set(untokenize(nameToks), spec),
   });
   return [];
-}
+};
 
 const labelOf = ([, , kvs]) => kvs.find(([k]) => k === 'label')?.[1];
 

@@ -2008,7 +2008,8 @@ const BLOCK_COMMANDS = new Map([
   ['address', metaTok('address')],
   ['signature', (ctx) => (skipopts(ctx) === FAIL ? FAIL : authors(ctx))],
   ['date', metaTok('date')],
-  ['newtheorem', newtheorem],
+  ['newtheorem', newtheorem(true)],
+  ['newtheorem*', newtheorem(false)],
   ['theoremstyle', theoremstyle],
   // KOMA-Script metadata commands
   ['extratitle', metaTok('extratitle')],
