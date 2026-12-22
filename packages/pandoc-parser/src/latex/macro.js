@@ -5,10 +5,19 @@
 //
 // Ported from Pandoc's `Text.Pandoc.Readers.LaTeX.Macro`.
 
-import { alt, attempt, FAIL, many, many1, option, optional } from '../core.js';
+import {
+  alt,
+  attempt,
+  FAIL,
+  lookAhead,
+  many,
+  many1,
+  option,
+  optional,
+} from '../core.js';
 import { isAlpha as isLetter } from '../data-char.js';
 import { message, report } from '../logging.js';
-import { strip } from '../shared.js';
+import { safeReadInt, strip } from '../shared.js';
 import {
   anyControlSeq,
   anyTok,
@@ -21,6 +30,7 @@ import {
   peekTok,
   satisfyTok,
   singleChar,
+  sp,
   spaces,
   symbol,
   tokenize,
@@ -76,6 +86,8 @@ const MACRO_DEF_COMMANDS = new Set([
   'newcommand',
   'renewcommand',
   'providecommand',
+  'algnewcommand',
+  'algrenewcommand',
   'DeclareMathOperator',
   'DeclareRobustCommand',
   'NewDocumentCommand',
@@ -187,6 +199,55 @@ const tokAt = (at, type, text, name) => ({
 const ctrlSeqAt = (at, name, text = `\\${name}`) =>
   tokAt(at, 'CtrlSeq', text, name);
 
+// A character the author may have made active.
+const activeChar = satisfyTok(
+  (t) => t.type === 'Symbol' && !['{', '}', '\\'].includes(t.text),
+);
+const activeName = alt(activeChar, (ctx) => {
+  if (symbol('{')(ctx) === FAIL || spaces(ctx) === FAIL) return FAIL;
+  if (activeChar(ctx) === FAIL || spaces(ctx) === FAIL) return FAIL;
+  return symbol('}')(ctx);
+});
+const characterDefs = new Map([
+  ...['def', 'gdef', 'edef', 'xdef'].map((name) => [
+    name,
+    (ctx) => {
+      if (activeChar(ctx) === FAIL || paramText(ctx) === FAIL) return FAIL;
+      return braced(ctx);
+    },
+  ]),
+  [
+    'let',
+    (ctx) => {
+      if (activeChar(ctx) === FAIL || equalsSign(ctx) === FAIL) return FAIL;
+      return sp(ctx) === FAIL ? FAIL : anyControlSeq(ctx);
+    },
+  ],
+  ...['newcommand', 'renewcommand', 'providecommand'].map((name) => [
+    name,
+    (ctx) => {
+      if (star(ctx) === FAIL || sp(ctx) === FAIL) return FAIL;
+      if (activeName(ctx) === FAIL || numArgs(ctx) === FAIL) return FAIL;
+      return optArg(ctx) === FAIL ? FAIL : braced(ctx);
+    },
+  ]),
+]);
+
+/**
+ * A definition of a character made active, `\def~{…}`: read and ignored, as
+ * Pandoc tracks no category codes. Its body is braced, so that text such as
+ * `\newcommand.` is none.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Macro.characterDef
+ */
+const characterDef = attempt((ctx) => {
+  if (optional(controlSeq('global'))(ctx) === FAIL) return FAIL;
+  const cmd = anyControlSeq(ctx);
+  const def = cmd === FAIL ? undefined : characterDefs.get(cmd.name);
+  if (def === undefined) return FAIL;
+  return withVerbatimMode(def)(ctx) === FAIL ? FAIL : [];
+});
+
 const equalsSign = optional(symbol('='));
 const letTarget = alt(anyControlSeq, singleChar);
 
@@ -200,9 +261,7 @@ function letmacro(ctx) {
   if (controlSeq('let')(ctx) === FAIL) return FAIL;
   return withVerbatimMode((c) => {
     const cs = anyControlSeq(c);
-    if (cs === FAIL || equalsSign(c) === FAIL || spaces(c) === FAIL) {
-      return FAIL;
-    }
+    if (cs === FAIL || equalsSign(c) === FAIL || sp(c) === FAIL) return FAIL;
     const target = letTarget(c);
     if (target === FAIL) return FAIL;
     const m =
@@ -222,13 +281,38 @@ function letmacro(ctx) {
  * @see Text.Pandoc.Readers.LaTeX.Macro.checkGlobal
  */
 function checkGlobal(p) {
-  return alt((ctx) => {
-    if (controlSeq('global')(ctx) === FAIL) return FAIL;
-    const pairs = p(ctx);
-    if (pairs === FAIL) return FAIL;
-    return pairs.map(([n, m]) => [n, { ...m, scope: 'GlobalScope' }]);
-  }, p);
+  return alt(
+    attempt((ctx) => {
+      if (controlSeq('global')(ctx) === FAIL) return FAIL;
+      const pairs = p(ctx);
+      if (pairs === FAIL) return FAIL;
+      return pairs.map(([n, m]) => [n, { ...m, scope: 'GlobalScope' }]);
+    }),
+    p,
+  );
 }
+
+/**
+ * The name in `\def\name` and its kin, which may follow on the next line, as
+ * in TeX; a line end after a control word is no parameter text.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Macro.macroName
+ */
+function macroName(ctx) {
+  if (sp(ctx) === FAIL) return FAIL;
+  const t = anyControlSeq(ctx);
+  if (t === FAIL) return FAIL;
+  return isControlWord(t.name) && sp(ctx) === FAIL ? FAIL : t;
+}
+
+/**
+ * Whether a control sequence's name is a word: TeX skips the spaces after.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Macro.isControlWord
+ * @param {string} name
+ */
+const isControlWord = (name) =>
+  name !== '' && [...name].every((c) => isLetter(c) || c === '@');
 
 const edefScope = alt(
   (ctx) => (controlSeq('edef')(ctx) === FAIL ? FAIL : 'GroupScope'),
@@ -246,7 +330,7 @@ function edefmacro(ctx) {
   const scope = edefScope(ctx);
   if (scope === FAIL) return FAIL;
   const def = withVerbatimMode((c) => {
-    const cs = anyControlSeq(c);
+    const cs = macroName(c);
     if (cs === FAIL) return FAIL;
     const contents = bracedOrToken(c);
     return contents === FAIL ? FAIL : [cs.name, contents];
@@ -262,7 +346,18 @@ const defScope = alt(
   (ctx) => (controlSeq('def')(ctx) === FAIL ? FAIL : 'GroupScope'),
   (ctx) => (controlSeq('gdef')(ctx) === FAIL ? FAIL : 'GlobalScope'),
 );
-const argspecs = many(alt(argspecArg, argspecPattern));
+const paramText = many(alt(argspecArg, argspecPattern(true)));
+const bodyAhead = lookAhead(symbol('{'));
+const argspecs = alt(
+  attempt((ctx) => {
+    const specs = paramText(ctx);
+    return specs === FAIL || bodyAhead(ctx) === FAIL ? FAIL : specs;
+  }),
+  many(alt(argspecArg, argspecPattern(false))),
+);
+// A pattern can be empty once normalized, a comment only.
+const isEmptyPattern = (spec) =>
+  spec.kind === 'Pattern' && spec.toks.length === 0;
 
 /**
  * `\def` or `\gdef`: read verbatim, its macros expanded where it is used.
@@ -273,10 +368,11 @@ function defmacro(ctx) {
   const scope = defScope(ctx);
   if (scope === FAIL) return FAIL;
   return withVerbatimMode((c) => {
-    const cs = anyControlSeq(c);
+    const cs = macroName(c);
     if (cs === FAIL) return FAIL;
-    const specs = argspecs(c);
-    if (specs === FAIL) return FAIL;
+    const read = argspecs(c);
+    if (read === FAIL) return FAIL;
+    const specs = read.filter((spec) => !isEmptyPattern(spec));
     const contents = bracedOrToken(c);
     if (contents === FAIL) return FAIL;
     return [
@@ -327,39 +423,123 @@ function argspecArg(ctx) {
   return t === FAIL ? FAIL : { kind: 'ArgNum', num: t.arg };
 }
 
-const patternToks = many1(
-  satisfyTok(
-    (t) =>
-      (t.type === 'Symbol' || t.type === 'Word') &&
-      t.text !== '{' &&
-      t.text !== '\\' &&
-      t.text !== '}',
-  ),
-);
+/**
+ * Delimiters in a `\def`'s parameter text: symbols and words, or with `full`,
+ * any token but a brace, as in TeX, spaces and control sequences too. It
+ * goes on to the next line after a comment only, so a definition with no
+ * braced body, `\def\foo\bar`, takes no lines after it.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Macro.argspecPattern
+ * @param {boolean} full
+ * @returns {import('../core.js').Parser<ArgSpec>}
+ */
+function argspecPattern(full) {
+  const delimTok = satisfyTok(({ type, text }) => {
+    if (type === 'Symbol') return !['{', '\\', '}'].includes(text);
+    if (type === 'Word') return true;
+    return full && ['Spaces', 'Comment', 'CtrlSeq'].includes(type);
+  });
+  const lineEnd = option(
+    null,
+    satisfyTok((t) => t.type === 'Newline'),
+  );
+  const delimToks = many1((ctx) => {
+    const t = delimTok(ctx);
+    if (t === FAIL || t.type !== 'Comment') return t === FAIL ? FAIL : [t];
+    const eol = lineEnd(ctx);
+    return eol === null ? [t] : [t, eol];
+  });
+  return (ctx) => {
+    const toks = delimToks(ctx);
+    if (toks === FAIL) return FAIL;
+    return { kind: 'Pattern', toks: normalizeDelims(toks.flat()) };
+  };
+}
 
-/** @see Text.Pandoc.Readers.LaTeX.Macro.argspecPattern */
-function argspecPattern(ctx) {
-  const toks = patternToks(ctx);
-  return toks === FAIL ? FAIL : { kind: 'Pattern', toks };
+// White space as TeX takes it: a run of it one space, that after a control
+// word none, nor a comment with its line end.
+function normalizeDelims(ts) {
+  const isWhite = (t) => t?.type === 'Spaces' || t?.type === 'Newline';
+  const out = [];
+  for (let k = 0; k < ts.length; ) {
+    const t = ts[k++];
+    if (t.type === 'Comment') {
+      if (ts[k]?.type !== 'Newline') continue;
+      k++;
+      while (ts[k]?.type === 'Spaces') k++;
+      continue;
+    }
+    const white = isWhite(t);
+    out.push(white ? { ...t, type: 'Spaces', text: ' ' } : t);
+    if (white || (t.type === 'CtrlSeq' && isControlWord(t.name))) {
+      while (isWhite(ts[k])) k++;
+    }
+  }
+  return out;
 }
 
 const newcommandSeq = alt(
   controlSeq('newcommand'),
   controlSeq('renewcommand'),
   controlSeq('providecommand'),
+  controlSeq('algnewcommand'),
+  controlSeq('algrenewcommand'),
   controlSeq('DeclareMathOperator'),
   controlSeq('DeclareRobustCommand'),
 );
 const star = optional(symbol('*'));
-const bracedName = (ctx) => {
+const inNameBraces = (p) => (ctx) => {
   if (symbol('{')(ctx) === FAIL || spaces(ctx) === FAIL) return FAIL;
-  const cs = anyControlSeq(ctx);
-  if (cs === FAIL || spaces(ctx) === FAIL || symbol('}')(ctx) === FAIL) {
+  const x = p(ctx);
+  if (x === FAIL || spaces(ctx) === FAIL || symbol('}')(ctx) === FAIL) {
     return FAIL;
   }
-  return cs;
+  return x;
 };
-const commandName = alt(anyControlSeq, bracedName);
+const commandName = alt(anyControlSeq, inNameBraces(anyControlSeq));
+
+const nameTok = satisfyTok(
+  (t) =>
+    t.type !== 'Spaces' &&
+    t.type !== 'Newline' &&
+    t.text !== '{' &&
+    t.text !== '}',
+);
+const moreNameToks = many(
+  attempt((ctx) => (spaces(ctx) === FAIL ? FAIL : nameTok(ctx))),
+);
+
+/**
+ * The name in `\newcommand{\foo}`, in braces more than once or not, and the
+ * tokens after it in them.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Macro.bracedName
+ * @type {import('../core.js').Parser<[Tok, Tok[]]>}
+ */
+const bracedName = inNameBraces(
+  alt(
+    (ctx) => bracedName(ctx),
+    (ctx) => {
+      const cs = anyControlSeq(ctx);
+      if (cs === FAIL) return FAIL;
+      const extra = moreNameToks(ctx);
+      return extra === FAIL ? FAIL : [cs, extra];
+    },
+  ),
+);
+
+/**
+ * The number in tokens `[n]`; `FAIL` for any others.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Macro.bracketedNumIn
+ * @param {Tok[]} ts
+ */
+function bracketedNumIn(ts) {
+  const [open, n, close] = ts;
+  if (ts.length !== 3 || open.text !== '[' || close.text !== ']') return FAIL;
+  if (n.type !== 'Word' || safeReadInt(n.text) === null) return FAIL;
+  return argCount(n.text);
+}
 const numArgs = option(0, attempt(bracketedNum));
 const optArg = option(null, attempt(bracketedToks));
 
@@ -377,15 +557,26 @@ const numbered = (n) =>
 function newcommand(ctx) {
   const pos = newcommandSeq(ctx);
   if (pos === FAIL) return FAIL;
-  const mtype = pos.name;
+  // algpseudocode's `\algnewcommand` is `\newcommand`.
+  const mtype = pos.name.replace(/^alg/, '');
   return withVerbatimMode((c) => {
-    if (star(c) === FAIL) return FAIL;
-    const cs = commandName(c);
-    if (cs === FAIL || spaces(c) === FAIL) return FAIL;
-    const numargs = numArgs(c);
-    if (numargs === FAIL || spaces(c) === FAIL) return FAIL;
+    if (star(c) === FAIL || sp(c) === FAIL) return FAIL;
+    const named = alt((d) => {
+      const t = anyControlSeq(d);
+      return t === FAIL ? FAIL : [t, []];
+    }, bracedName)(c);
+    if (named === FAIL) return FAIL;
+    const [cs, extra] = named;
+    // Tokens after the name, `\DeclareMathOperator{\Pol2}`, delimit what
+    // `\DeclareRobustCommand` defines; `\newcommand` reads `[n]` there.
+    const delimited =
+      extra.length > 0 &&
+      (mtype === 'DeclareMathOperator' || mtype === 'DeclareRobustCommand');
+    const numargs =
+      extra.length === 0 || delimited ? numArgs(c) : bracketedNumIn(extra);
+    if (numargs === FAIL) return FAIL;
     const optarg = optArg(c);
-    if (optarg === FAIL || spaces(c) === FAIL) return FAIL;
+    if (optarg === FAIL || sp(c) === FAIL) return FAIL;
     const contents = bracedOrToken(c);
     if (contents === FAIL) return FAIL;
     const body =
@@ -403,7 +594,10 @@ function newcommand(ctx) {
     const m = makeMacro(
       'GroupScope',
       'ExpandWhenUsed',
-      numbered(numargs),
+      [
+        ...(delimited ? [{ kind: 'Pattern', toks: extra }] : []),
+        ...numbered(numargs),
+      ],
       optarg,
       body,
     );
@@ -441,8 +635,7 @@ const documentCommandSeq = seqOf(
     ),
   ),
 );
-const spacedCommandName = (ctx) =>
-  spaces(ctx) === FAIL ? FAIL : commandName(ctx);
+const spacedCommandName = (ctx) => (sp(ctx) === FAIL ? FAIL : commandName(ctx));
 
 /**
  * `\NewDocumentCommand\cmd{argspec}{body}` and its kin, with xparse's
@@ -455,9 +648,9 @@ const newDocumentCommand = attempt((ctx) => {
   if (pos === FAIL) return FAIL;
   return withVerbatimMode((c) => {
     const cs = spacedCommandName(c);
-    if (cs === FAIL || spaces(c) === FAIL) return FAIL;
+    if (cs === FAIL || sp(c) === FAIL) return FAIL;
     const specs = xparseArgSpecs(false)(c);
-    if (specs === FAIL || spaces(c) === FAIL) return FAIL;
+    if (specs === FAIL || sp(c) === FAIL) return FAIL;
     const contents = bracedOrToken(c);
     if (contents === FAIL) return FAIL;
     const m = makeMacro(
@@ -477,7 +670,7 @@ const documentEnvironmentSeq = seqOf(
   ['New', 'Renew', 'Provide', 'Declare'].map((y) => `${y}DocumentEnvironment`),
 );
 const spacedBracedOrToken = (ctx) =>
-  spaces(ctx) === FAIL ? FAIL : bracedOrToken(ctx);
+  sp(ctx) === FAIL ? FAIL : bracedOrToken(ctx);
 
 /**
  * `\NewDocumentEnvironment{name}{argspec}{begin}{end}` and its kin, with
@@ -492,9 +685,8 @@ const newDocumentEnvironment = attempt((ctx) => {
   const pos = documentEnvironmentSeq(ctx);
   if (pos === FAIL) return FAIL;
   return withVerbatimMode((c) => {
-    if (spaces(c) === FAIL) return FAIL;
     const nameToks = braced(c);
-    if (nameToks === FAIL || spaces(c) === FAIL) return FAIL;
+    if (nameToks === FAIL || sp(c) === FAIL) return FAIL;
     const name = strip(untokenize(nameToks));
     const specs = xparseArgSpecs(true)(c);
     if (specs === FAIL) return FAIL;
@@ -552,7 +744,7 @@ const commandCopy = attempt((ctx) => {
   if (pos === FAIL) return FAIL;
   return withVerbatimMode((c) => {
     const cs = spacedCommandName(c);
-    if (cs === FAIL || spaces(c) === FAIL) return FAIL;
+    if (cs === FAIL || sp(c) === FAIL) return FAIL;
     const target = anyControlSeq(c);
     if (target === FAIL) return FAIL;
     const m =
@@ -567,8 +759,7 @@ const commandCopy = attempt((ctx) => {
 const environmentCopySeq = seqOf(
   ['New', 'Renew', 'Declare'].map((y) => `${y}EnvironmentCopy`),
 );
-const spacedBracedText = (ctx) => {
-  if (spaces(ctx) === FAIL) return FAIL;
+const bracedText = (ctx) => {
   const ts = braced(ctx);
   return ts === FAIL ? FAIL : untokenize(ts);
 };
@@ -583,9 +774,9 @@ const environmentCopy = attempt((ctx) => {
   const pos = environmentCopySeq(ctx);
   if (pos === FAIL) return FAIL;
   return withVerbatimMode((c) => {
-    const name = spacedBracedText(c);
+    const name = bracedText(c);
     if (name === FAIL) return FAIL;
-    const target = spacedBracedText(c);
+    const target = bracedText(c);
     if (target === FAIL) return FAIL;
     const copyOne = (to, from, fallback) => [
       to,
@@ -788,6 +979,7 @@ const xparseArgSpec = (allowBody, n) => (ctx) => {
 const setposTok = (at, text) => tokAt(at, 'Symbol', text);
 
 const commandDefs = alt(
+  characterDef,
   newcommand,
   newDocumentCommand,
   newDocumentEnvironment,
@@ -818,17 +1010,17 @@ function newenvironment(ctx) {
   const pos = { line, column, start: at, end: at };
   const mtype = seq.name;
   return withVerbatimMode((c) => {
-    if (star(c) === FAIL || spaces(c) === FAIL) return FAIL;
+    if (star(c) === FAIL) return FAIL;
     const nameToks = braced(c);
-    if (nameToks === FAIL || spaces(c) === FAIL) return FAIL;
+    if (nameToks === FAIL) return FAIL;
     const name = untokenize(nameToks);
     const numargs = numArgs(c);
-    if (numargs === FAIL || spaces(c) === FAIL) return FAIL;
+    if (numargs === FAIL) return FAIL;
     const optarg = optArg(c);
-    if (optarg === FAIL || spaces(c) === FAIL) return FAIL;
-    const startcontents = bracedOrToken(c);
-    if (startcontents === FAIL || spaces(c) === FAIL) return FAIL;
-    const endcontents = bracedOrToken(c);
+    if (optarg === FAIL) return FAIL;
+    const startcontents = spacedBracedOrToken(c);
+    if (startcontents === FAIL) return FAIL;
+    const endcontents = spacedBracedOrToken(c);
     if (endcontents === FAIL) return FAIL;
     const bg = ctrlSeqAt(pos, 'bgroup', '\\bgroup ');
     const eg = ctrlSeqAt(pos, 'egroup', '\\egroup ');
@@ -856,24 +1048,16 @@ function newenvironment(ctx) {
  */
 function bracketedNum(ctx) {
   const toks = bracketedToks(ctx);
-  return toks === FAIL ? FAIL : safeReadInt(untokenize(toks));
+  return toks === FAIL ? FAIL : argCount(untokenize(toks));
 }
 
 // Arguments past this many are never read: no input holds them all.
 const MAX_ARGS = 1 << 16;
 
 /**
- * Haskell's `read` of an `Int`, as Pandoc's `safeRead`: spaces and
- * parentheses around a decimal, `0x` or `0o` literal, wrapped to 64 bits;
- * a negative number left as 0, which reads no argument either.
+ * The number of arguments `s` gives: 0 where it is no number, or a negative
+ * one, which reads none either.
  *
- * @see Text.Pandoc.Shared.safeRead
  * @param {string} s
  */
-export function safeReadInt(s) {
-  let t = s.trim();
-  while (t.startsWith('(') && t.endsWith(')')) t = t.slice(1, -1).trim();
-  if (!/^(?:0[xX][0-9a-fA-F]+|0[oO][0-7]+|[0-9]+)$/.test(t)) return 0;
-  const n = BigInt.asIntN(64, BigInt(t.replace(/^0[oO]/, '0o')));
-  return n <= 0n ? 0 : Number(n > BigInt(MAX_ARGS) ? MAX_ARGS : n);
-}
+const argCount = (s) => Math.min(Math.max(safeReadInt(s) ?? 0, 0), MAX_ARGS);

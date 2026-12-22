@@ -44,6 +44,8 @@ const CASES = {
     '\\begin{tabularx}{\\linewidth}{r}\n\\cmidrule(lr){1-2}\n$x$ & \\multicolumn{2}{c}{m} \\\\\n\\toprule\n\\end{tabularx}',
   letters:
     '\\begin{letter}{Address}\n\\opening{Dear}\nBody.\n\\closing{Bye}\n\\end{letter}',
+  'captions of paragraphs':
+    '\\begin{figure}\n\\caption[short]{One.\n\nTwo.}\n\\end{figure}\n\n\\begin{table}\\caption{a\n\nb}\\begin{tabular}{l}x\\end{tabular}\\end{table}',
 };
 
 for (const [name, text] of Object.entries(CASES)) {

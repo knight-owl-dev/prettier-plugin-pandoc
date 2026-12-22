@@ -692,6 +692,20 @@ export function doMacros(ctx) {
 function doMacrosOn(ctx, n, input) {
   const t = input?.tok;
   if (t === undefined || t.type !== 'CtrlSeq') return input;
+  if (t.name === 'expandafter') {
+    const next = tail(input);
+    if (next !== null) {
+      const ts = tail(next);
+      // As in TeX, `\expandafter\def\csname name\endcsname` expands
+      // `\csname` once, to `\name`, and not `\name` itself.
+      const named =
+        ts?.tok.type === 'CtrlSeq' && ts.tok.name === 'csname'
+          ? trySpecialMacro(ctx, 'csname', tail(ts))
+          : FAIL;
+      const after = named === FAIL ? doMacrosOn(ctx, n, ts) : named;
+      return combineTok(next.tok, after);
+    }
+  }
   if (t.name === 'begin' || t.name === 'end') {
     const [open, word, close, rest] = take3(input);
     if (
@@ -701,17 +715,26 @@ function doMacrosOn(ctx, n, input) {
       close?.type === 'Symbol' &&
       close.text === '}'
     ) {
-      const name = t.name === 'begin' ? word.text : `end${word.text}`;
-      return orInput(handleMacros(ctx, n, t, name, rest), input);
-    }
-  }
-  if (t.name === 'expandafter') {
-    const next = tail(input);
-    if (next !== null) {
-      return combineTok(next.tok, doMacrosOn(ctx, n, tail(next)));
+      const expand = t.name === 'begin' ? handleMacros : endOfMacroEnvironment;
+      return orInput(expand(ctx, n, t, word.text, rest), input);
     }
   }
   return orInput(handleMacros(ctx, n, t, t.name, tail(input)), input);
+}
+
+/**
+ * `\end{name}` where `name` is a macro, which `\begin{name}` expanded:
+ * `\endname`'s expansion, or nothing where it is no macro, as in LaTeX.
+ * `FAIL` where the environment is no macro's.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.endOfMacroEnvironment
+ */
+function endOfMacroEnvironment(ctx, n, at, name, rest) {
+  const [macros] = ctx.state.s.macros;
+  if (!macros.has(name)) return FAIL;
+  return macros.has(`end${name}`)
+    ? handleMacros(ctx, n, at, `end${name}`, rest)
+    : doMacrosOn(ctx, n, rest);
 }
 
 // An expansion, else `input`: Haskell's `<|> return inp`. An expansion to
@@ -838,24 +861,133 @@ function trailingNewlineAsSpace(body, after) {
 
 const matchTok = ({ type, text }) =>
   satisfyTok((t) => t.type === type && t.text === text);
-const matchPattern = (toks) =>
-  attempt((ctx) => {
-    for (const t of toks) if (matchTok(t)(ctx) === FAIL) return FAIL;
+const matchPattern = (toks) => {
+  const ps = toks.map(matchPatternTok);
+  return attempt((ctx) => {
+    for (const p of ps) if (p(ctx) === FAIL) return FAIL;
     return undefined;
   });
+};
+
+const lineEndSpaces = (ctx) =>
+  endline(ctx) === FAIL ? FAIL : skipMany(whitespace)(ctx);
+const spaceRun = alt(
+  (ctx) =>
+    skipMany1(whitespace)(ctx) === FAIL ? FAIL : optional(lineEndSpaces)(ctx),
+  lineEndSpaces,
+);
+
+/**
+ * A token of a `\def`'s parameter text, as TeX matches it: a space a run of
+ * them with at most one line end, a control sequence whatever spaces follow
+ * it, `\par` a blank line too, and letters part of a word.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.matchPatternTok
+ * @param {Tok} t
+ */
+function matchPatternTok(t) {
+  if (t.type === 'Spaces') return spaceRun;
+  if (t.type === 'CtrlSeq') {
+    const same = controlSeq(t.name);
+    return t.name === 'par' ? alt(same, parArg) : same;
+  }
+  return t.type === 'Word' ? matchWord(t.text) : matchTok(t);
+}
+
+/** @see Text.Pandoc.Readers.LaTeX.Parsing.matchWord */
+const matchWord = (w) => (ctx) => {
+  const t = satisfyTok(
+    ({ type, text }) =>
+      type === 'Word' &&
+      text !== '' &&
+      (text.startsWith(w) || w.startsWith(text)),
+  )(ctx);
+  if (t === FAIL) return FAIL;
+  if (t.text.length > w.length) pushBack(ctx, splitWord(t, w)[1]);
+  else if (t.text !== w) return matchWord(w.slice(t.text.length))(ctx);
+  return undefined;
+};
+
+const pushBack = (ctx, t) =>
+  setInput(ctx, { tok: t, next: ctx.state.input }, ctx.state.expanded);
+
+// A word's token as two, the first of the text `head` it starts with. A
+// token from an expansion spans nothing; its pieces neither.
+function splitWord(t, head) {
+  const at = t.start === t.end ? t.start : t.start + head.length;
+  return [
+    { ...t, text: head, end: at },
+    {
+      ...t,
+      text: t.text.slice(head.length),
+      column: t.column + codePoints(head, 0, head.length),
+      start: at,
+    },
+  ];
+}
+
+/**
+ * A token of an argument `toks` delimits: a letter of a word at a time where
+ * they start with one, so they are found inside it.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.argTok
+ * @param {Tok[]} toks
+ * @returns {import('../core.js').Parser<Tok>}
+ */
+const argTok = (toks) => (ctx) => {
+  const t = anyTok(ctx);
+  if (toks[0]?.type !== 'Word' || t === FAIL || t.type !== 'Word') return t;
+  const letter = String.fromCodePoint(t.text.codePointAt(0));
+  if (letter === t.text) return t;
+  const [head, rest] = splitWord(t, letter);
+  pushBack(ctx, rest);
+  return head;
+};
+
+/**
+ * The letters of a word read one at a time joined again.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.joinWords
+ * @param {Tok[]} ts
+ */
+function joinWords(ts) {
+  const out = [];
+  for (const t of ts) {
+    const last = out.at(-1);
+    if (t.type === 'Word' && last?.type === 'Word') {
+      out[out.length - 1] = { ...last, text: last.text + t.text, end: t.end };
+    } else out.push(t);
+  }
+  return out;
+}
 
 // A control sequence at another token's position.
 const ctrlSeqAt = (at, name) =>
   setpos(at, { type: 'CtrlSeq', name, text: `\\${name} ` });
 
-// The tokens up to `pattern`, each part read by `part`.
-const upTo = (part, pattern) =>
+// The tokens up to `pattern`, groups as written.
+const upTo = (pattern) =>
   attempt((ctx) => {
-    const parts = manyTill(part, matchPattern(pattern))(ctx);
+    const parts = manyTill(groupOrTok, matchPattern(pattern))(ctx);
     return parts === FAIL ? FAIL : parts.flat();
   });
-const spacedBracedOrToken = attempt((ctx) =>
-  spaces(ctx) === FAIL ? FAIL : bracedOrToken(ctx),
+// A macro's argument up to `pattern`: as in TeX, the braces around the whole
+// of it go, not those of a group in it.
+const delimitedArg = (pattern) => {
+  const part = alt(rawGroup, (ctx) => {
+    const t = argTok(pattern)(ctx);
+    return t === FAIL ? FAIL : [null, [t]];
+  });
+  return attempt((ctx) => {
+    const parts = manyTill(part, matchPattern(pattern))(ctx);
+    if (parts === FAIL) return FAIL;
+    const [[inner] = [null]] = parts;
+    if (parts.length === 1 && inner !== null) return inner;
+    return joinWords(parts.flatMap(([, ts]) => ts));
+  });
+};
+const spacedArg = attempt((ctx) =>
+  sp(ctx) === FAIL ? FAIL : alt(bracedOrToken, parArg)(ctx),
 );
 // `p` after `sp`, or with no spaces skipped where `skipSp` is false (`!`).
 const afterSp = (skipSp, p) =>
@@ -885,15 +1017,14 @@ function getargs(num, argmap, specs) {
         case 'VerbBodyArg': {
           let x;
           if (next?.kind === 'Pattern') {
-            // A body to `\end{name}`, its groups kept whole.
-            const part = spec.kind === 'ArgNum' ? bracedOrOne : groupOrTok;
-            x = upTo(part, next.toks)(ctx);
+            const upToNext = spec.kind === 'ArgNum' ? delimitedArg : upTo;
+            x = upToNext(next.toks)(ctx);
             if (x === FAIL) return FAIL;
             if (spec.kind === 'BodyArg' && spec.trim) x = trimSpaceToks(x);
             if (spec.kind === 'VerbBodyArg') x = verbatimBodyToks(spec.trim, x);
             k++;
           } else {
-            x = spacedBracedOrToken(ctx);
+            x = spacedArg(ctx);
             if (x === FAIL) return FAIL;
           }
           map.set(spec.num, x);
@@ -1002,7 +1133,7 @@ function addTok(inArg, args, at, t, acc) {
 
 /**
  * The expansion of a macro Pandoc handles itself, low-level TeX its macro
- * type cannot hold: `\xspace`, `\iftrue`, `\iffalse`, `\ifmmode`,
+ * type cannot hold: `\xspace`, `\csname`, `\iftrue`, `\iffalse`, `\ifmmode`,
  * `\ifstrequal`. `FAIL` for any other.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.trySpecialMacro
@@ -1018,6 +1149,8 @@ function trySpecialMacro(ctx, name, rest) {
       }
       return expanded;
     }
+    case 'csname':
+      return handleIf(ctx, csnameParser, rest);
     case 'iftrue':
       return doIf(ctx, true, rest);
     case 'iffalse':
@@ -1294,6 +1427,33 @@ function useNameParser(ctx) {
   return { tok: ctrlSeqAt(pos, untokenize(name)), next: ctx.state.input };
 }
 const spacedBraced = (ctx) => (spaces(ctx) === FAIL ? FAIL : braced(ctx));
+
+const nameTok = satisfyTok(
+  (t) =>
+    t.type === 'Word' ||
+    t.type === 'Spaces' ||
+    (t.type === 'Symbol' && t.text !== '{' && t.text !== '}'),
+);
+
+/**
+ * `\csname name\endcsname`: the control sequence `name` names, its text as
+ * written; a name of characters only, as nothing in it is expanded.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.csnameParser
+ */
+const csnameParser = withVerbatimMode((ctx) => {
+  const pos = here(ctx);
+  const nameToks = many(nameTok)(ctx);
+  if (nameToks === FAIL) return FAIL;
+  const end = controlSeq('endcsname')(ctx);
+  const name = untokenize(nameToks);
+  if (end === FAIL || name === '') return FAIL;
+  const text = `\\csname ${name}${end.text}`;
+  return {
+    tok: setpos(pos, { type: 'CtrlSeq', name, text }),
+    next: ctx.state.input,
+  };
+});
 const EXPAND_ARG = {
   // a string made a control sequence
   c: (ctx) => {
@@ -1351,7 +1511,7 @@ function handleEval(ctx, evaluator, rest) {
     state: { ...ctx.state, input: rest, expanded: false },
     common: ctx.common,
   };
-  const { line, column, at, source } = sub.state;
+  const { at } = sub.state;
   const toks = braced(sub);
   if (toks === FAIL) return FAIL;
   const arg = untokenize(toks);
@@ -1361,9 +1521,10 @@ function handleEval(ctx, evaluator, rest) {
     report(ctx, message('SkippedContent', at, sub.state.at, fields));
     result = arg;
   }
-  const made = [...tokenize(result, 0, { line, column })].map((t) => ({
+  // Pandoc evaluates in a parse of its own, named `eval`.
+  const made = [...tokenize(result, 0, { line: 1, column: 1 })].map((t) => ({
     ...t,
-    source,
+    source: 'eval',
     start: at,
     end: at,
   }));
@@ -1547,7 +1708,12 @@ const pushGroup = (ctx) => {
   const { macros } = ctx.state.s;
   updateLaTeXState(ctx, { macros: [macros[0], ...macros] });
 };
-const popGroup = (ctx) => {
+/**
+ * The innermost group's macro table dropped.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.popGroupMacros
+ */
+export const popGroupMacros = (ctx) => {
   const { macros } = ctx.state.s;
   if (macros.length > 1) updateLaTeXState(ctx, { macros: macros.slice(1) });
 };
@@ -1584,7 +1750,7 @@ export const bgroup = attempt((ctx) => {
 export const egroup = (ctx) => {
   const t = closeGroup(ctx);
   if (t === FAIL) return FAIL;
-  popGroup(ctx);
+  popGroupMacros(ctx);
   return t;
 };
 
@@ -1613,14 +1779,21 @@ export function grouped(parser, mconcat) {
 }
 
 /**
- * A brace group's tokens, nested braces kept, each read by `getTok`.
+ * A braced argument's tokens, nested braces kept, each read by `getTok`:
+ * as in TeX, spaces, comments and one newline may precede it.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.braced'
  * @param {import('../core.js').Parser<Tok>} getTok
  * @returns {import('../core.js').Parser<Tok[]>}
  */
-export function bracedWith(getTok) {
-  const open = symbol('{');
+export const bracedWith = (getTok) =>
+  bracedAfter(
+    attempt((ctx) => (sp(ctx) === FAIL ? FAIL : symbol('{')(ctx))),
+    getTok,
+  );
+
+/** @see Text.Pandoc.Readers.LaTeX.Parsing.bracedContents */
+function bracedAfter(open, getTok) {
   return (ctx) => {
     if (open(ctx) === FAIL) return FAIL;
     const out = [];
@@ -1640,6 +1813,28 @@ export function bracedWith(getTok) {
 
 /** @see Text.Pandoc.Readers.LaTeX.Parsing.braced */
 export const braced = bracedWith(anyTok);
+
+/**
+ * `braced` with no spaces before it: for tokens whose spaces count.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.bracedNoSp
+ */
+export const bracedNoSp = bracedAfter(symbol('{'), anyTok);
+
+/**
+ * A blank line where an argument goes, as TeX reads it: a `\par`, and one
+ * after it for the blank lines that follow.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.parArg
+ */
+const parArg = attempt((ctx) => {
+  const par = ctrlSeqAt(here(ctx), 'par');
+  if (newlineTok(ctx) === FAIL || blankline(ctx) === FAIL) return FAIL;
+  const further = many(blankline)(ctx);
+  if (further === FAIL) return FAIL;
+  if (further.length > 0) pushBack(ctx, par);
+  return [par];
+});
 
 /**
  * A comment in a URL re-read as text: `%`, then its text tokenized again
@@ -1694,16 +1889,18 @@ export function bracketed(parser, mconcat) {
   const [open, close] = [symbol('['), symbol(']')];
   const body = manyTill(parser, close);
   return attempt((ctx) => {
-    if (open(ctx) === FAIL) return FAIL;
+    if (sp(ctx) === FAIL || open(ctx) === FAIL) return FAIL;
     const xs = body(ctx);
     return xs === FAIL ? FAIL : mconcat(xs);
   });
 }
 
+// A group's tokens, and with its braces.
+const rawGroup = withRaw(attempt(bracedNoSp));
 // A group as written, braces and all, or a token.
 const groupOrTok = alt(
   (ctx) => {
-    const r = withRaw(attempt(braced))(ctx);
+    const r = rawGroup(ctx);
     return r === FAIL ? FAIL : r[1];
   },
   (ctx) => {
@@ -1712,14 +1909,18 @@ const groupOrTok = alt(
   },
 );
 const bracketParts = manyTill(groupOrTok, symbol(']'));
+const openBracket = attempt((ctx) =>
+  sp(ctx) === FAIL ? FAIL : symbol('[')(ctx),
+);
 
 /**
- * A bracketed option's tokens, braces in it kept whole.
+ * A bracketed option's tokens, braces in it kept whole; as `braced`, after
+ * spaces and one newline.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.bracketedToks
  */
 export function bracketedToks(ctx) {
-  if (symbol('[')(ctx) === FAIL) return FAIL;
+  if (openBracket(ctx) === FAIL) return FAIL;
   const parts = bracketParts(ctx);
   return parts === FAIL ? FAIL : parts.flat();
 }
@@ -1777,7 +1978,7 @@ function delimitedToks(open, close) {
   // A part and how it moves the depth.
   const part = alt(
     (ctx) => {
-      const r = withRaw(attempt(braced))(ctx);
+      const r = rawGroup(ctx);
       return r === FAIL ? FAIL : [0, r[1]];
     },
     (ctx) => {
@@ -2031,7 +2232,6 @@ export function parenWrapped(parser, mconcat) {
 }
 
 const DIMENSION_UNITS = new Set([
-  '',
   'pt',
   'pc',
   'in',
@@ -2057,23 +2257,95 @@ const decimals = attempt((ctx) => {
   return t === FAIL ? FAIL : `.${t.text}`;
 });
 
+const signs = many(
+  attempt((ctx) =>
+    optional(sp)(ctx) === FAIL ? FAIL : alt(symbol('-'), symbol('+'))(ctx),
+  ),
+);
+// The unit after `true`, in its word or the next one.
+function trueUnit(ctx, u) {
+  if (u !== '') return DIMENSION_UNITS.has(u) ? undefined : FAIL;
+  if (optional(sp)(ctx) === FAIL) return FAIL;
+  const t = wordTok(ctx);
+  return t !== FAIL && DIMENSION_UNITS.has(t.text) ? undefined : FAIL;
+}
+const nextTrueUnit = optional(
+  attempt((ctx) => {
+    if (optional(sp)(ctx) === FAIL) return FAIL;
+    const t = wordTok(ctx);
+    if (t === FAIL || !t.text.startsWith('true')) return FAIL;
+    return trueUnit(ctx, t.text.slice(4));
+  }),
+);
+
 /**
- * A dimension: `=`?, `-`?, a number and a unit.
+ * A dimension: `=`?, signs, a number and a unit, `true` before it or not.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.dimenarg
  */
 export const dimenarg = attempt((ctx) => {
   if (optional(sp)(ctx) === FAIL) return FAIL;
   const eq = option(false, (c) => (symbol('=')(c) === FAIL ? FAIL : true))(ctx);
-  const minus = option('', (c) => (symbol('-')(c) === FAIL ? FAIL : '-'))(ctx);
+  const signed = signs(ctx);
+  if (signed === FAIL) return FAIL;
+  if (signed.length > 0 && optional(sp)(ctx) === FAIL) return FAIL;
+  const minuses = signed.filter((t) => t.text === '-').length;
+  const minus = minuses % 2 === 1 ? '-' : '';
   const s1 = option('', digitWord)(ctx);
   const s2 = option('', decimals)(ctx);
-  if ([eq, minus, s1, s2].includes(FAIL)) return FAIL;
+  if ([eq, s1, s2].includes(FAIL)) return FAIL;
   const s = s1 + s2;
   const [, num, rest] = /^([0-9.]*)(.*)$/s.exec(s);
-  if (num.length === 0 || !DIMENSION_UNITS.has(rest)) return FAIL;
+  if (num.length === 0) return FAIL;
+  if (rest.startsWith('true')) {
+    if (trueUnit(ctx, rest.slice(4)) === FAIL) return FAIL;
+  } else if (rest === '') {
+    if (nextTrueUnit(ctx) === FAIL) return FAIL;
+  } else if (!DIMENSION_UNITS.has(rest)) return FAIL;
   return (eq ? '=' : '') + minus + s;
 });
+
+// The digits and point of a factor, `0.5` or `.5`.
+const factorToks = skipMany(
+  satisfyTok(
+    (t) =>
+      (t.type === 'Word' && /^[0-9]*$/.test(t.text)) ||
+      (t.type === 'Symbol' && t.text === '.'),
+  ),
+);
+const dimenRegister = attempt((ctx) => {
+  for (const p of [sp, symbol('='), sp, symbol('-')]) {
+    if (optional(p)(ctx) === FAIL) return FAIL;
+  }
+  return factorToks(ctx) === FAIL ? FAIL : anyControlSeq(ctx);
+});
+
+/**
+ * The amount of a skip: a dimension, or a length register, signed and with
+ * a factor or not.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.skiparg
+ */
+export const skiparg = alt(dimenRegister, dimenarg);
+
+/**
+ * The rule specifications after `\hrule` or `\vrule`: `height 1ex
+ * width0.6pt`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.ruleSpecs
+ */
+export const ruleSpecs = skipMany(
+  attempt((ctx) => {
+    if (optional(sp)(ctx) === FAIL) return FAIL;
+    const t = wordTok(ctx);
+    if (t === FAIL) return FAIL;
+    const keyword = /^\p{L}*/u.exec(t.text)[0];
+    if (!['width', 'height', 'depth'].includes(keyword)) return FAIL;
+    // The dimension may begin in the same word.
+    if (keyword !== t.text) pushBack(ctx, splitWord(t, keyword)[1]);
+    return dimenarg(ctx) === FAIL ? FAIL : sp(ctx);
+  }),
+);
 
 const keyChar = alt(symbol('-'), symbol('_'), wordTok);
 const notEquals = notFollowedBy(symbol('='));
@@ -2091,16 +2363,23 @@ const valuePart = alt(
     return ts === FAIL ? FAIL : untokenize(ts);
   },
 );
+const valueEnd = lookAhead((ctx) =>
+  sp(ctx) === FAIL ? FAIL : alt(symbol(','), symbol(']'))(ctx),
+);
+// As with the keyval package, braces go only from around the whole value.
 const value = alt(
-  (ctx) => {
+  attempt((ctx) => {
     const ts = braced(ctx);
-    return ts === FAIL ? FAIL : untokenize(ts);
-  },
+    return ts === FAIL || valueEnd(ctx) === FAIL ? FAIL : untokenize(ts);
+  }),
   (ctx) => {
-    const parts = many1(valuePart)(ctx);
+    const parts = many(valuePart)(ctx);
     return parts === FAIL ? FAIL : parts.join('');
   },
 );
+
+// Empty entries too, as in `[a,,b]`.
+const commas = skipMany((ctx) => (symbol(',')(ctx) === FAIL ? FAIL : sp(ctx)));
 
 /**
  * A `key=value` of a key-value list, its comma read.
@@ -2116,9 +2395,13 @@ const keyval = attempt((ctx) => {
     return value(c);
   })(ctx);
   if (val === FAIL || sp(ctx) === FAIL) return FAIL;
-  if (optional(symbol(','))(ctx) === FAIL || sp(ctx) === FAIL) return FAIL;
+  if (commas(ctx) === FAIL) return FAIL;
   return [untokenize(key), val.trim()];
 });
+
+const leadingCommas = skipMany(
+  attempt((ctx) => (sp(ctx) === FAIL ? FAIL : symbol(',')(ctx))),
+);
 
 /**
  * Key-value pairs in brackets.
@@ -2126,7 +2409,7 @@ const keyval = attempt((ctx) => {
  * @see Text.Pandoc.Readers.LaTeX.Parsing.keyvals
  */
 export const keyvals = attempt((ctx) => {
-  if (symbol('[')(ctx) === FAIL) return FAIL;
+  if (openBracket(ctx) === FAIL || leadingCommas(ctx) === FAIL) return FAIL;
   const kvs = manyTill(keyval, symbol(']'))(ctx);
   return kvs === FAIL || sp(ctx) === FAIL ? FAIL : kvs;
 });
@@ -2205,14 +2488,26 @@ const untilBraced = (ctx) => {
 
 // What an unknown command takes after its name, by name.
 const RAW_ARGS = new Map([
-  ['write', (ctx) => (skipMany(digitsTok)(ctx) === FAIL ? FAIL : braced(ctx))],
   [
-    'titleformat',
+    'write',
+    // The stream: a number, or a register such as `\@auxout`.
     (ctx) => {
-      if (braced(ctx) === FAIL || skipopts(ctx) === FAIL) return FAIL;
-      return count(4, braced)(ctx);
+      if (optional(sp)(ctx) === FAIL) return FAIL;
+      if (alt(anyControlSeq, skipMany(digitsTok))(ctx) === FAIL) return FAIL;
+      return braced(ctx);
     },
   ],
+  [
+    'titleformat',
+    // titlesec: `\titleformat*{cmd}{format}`, or
+    // `\titleformat{cmd}[shape]{format}{label}{sep}{before}[after]`.
+    (ctx, txt) => {
+      if (txt.endsWith('*')) return count(2, braced)(ctx);
+      if (braced(ctx) === FAIL || skipopts(ctx) === FAIL) return FAIL;
+      return count(4, braced)(ctx) === FAIL ? FAIL : skipopts(ctx);
+    },
+  ],
+  ['pagebreak', (ctx) => skipopts(ctx)],
   ['def', untilBraced],
   ['vadjust', alt(untilBraced, preTok)],
 ]);
@@ -2223,9 +2518,14 @@ const NO_ARGS = new Set([
   'vfill',
   'hfilneg',
   'vfilneg',
+  'noindent',
+  'newpage',
+  'clearpage',
 ]);
 const SKIPS = new Set(['hskip', 'vskip', 'mskip']);
-const bracedArgs = many(braced);
+// How many arguments the command takes is unknown, so a group on the next
+// line is none of its, nor one never closed.
+const bracedArgs = many(attempt(bracedNoSp));
 const otherArgs = (ctx) => {
   if (skipopts(ctx) === FAIL) return FAIL;
   if (option('', attempt(dimenarg))(ctx) === FAIL) return FAIL;
@@ -2247,10 +2547,10 @@ export const getRawCommand = (name, txt) => (ctx) => {
     const known = RAW_ARGS.get(name);
     if (known !== undefined) return known;
     if (isFontSizeCommand(name) || NO_ARGS.has(name)) return () => undefined;
-    if (SKIPS.has(name)) return (c) => (dimenarg(c) === FAIL ? FAIL : glue(c));
+    if (SKIPS.has(name)) return (c) => (skiparg(c) === FAIL ? FAIL : glue(c));
     return otherArgs;
   })();
-  const read = withRaw(args)(ctx);
+  const read = withRaw((c) => args(c, txt))(ctx);
   return read === FAIL ? FAIL : txt + untokenize(read[1]);
 };
 
@@ -2290,7 +2590,6 @@ export const overlaySpecification = attempt((ctx) => {
  * @see Text.Pandoc.Readers.LaTeX.Parsing.rawopt
  */
 export const rawopt = attempt((ctx) => {
-  if (sp(ctx) === FAIL) return FAIL;
   const inner = bracketedToks(ctx);
   if (inner === FAIL || sp(ctx) === FAIL) return FAIL;
   return `[${untokenize(inner)}]`;
@@ -2331,6 +2630,8 @@ export const getNextNumber = (current) => (ctx) => {
  */
 export function label(ctx) {
   if (controlSeq('label')(ctx) === FAIL) return FAIL;
+  // cleveref's `\label[type]{key}`.
+  if (skipopts(ctx) === FAIL) return FAIL;
   const t = braced(ctx);
   if (t === FAIL) return FAIL;
   updateLaTeXState(ctx, { lastLabel: untokenize(t) });
@@ -2352,7 +2653,7 @@ export const env = (name, p) => {
     pushGroup(ctx);
     const result = p(ctx);
     if (result === FAIL) return FAIL;
-    popGroup(ctx);
+    popGroupMacros(ctx);
     return end(ctx) === FAIL ? FAIL : result;
   };
 };
@@ -2370,28 +2671,37 @@ export function addMeta(ctx, field, val) {
 }
 
 /**
- * A caption, its short form in brackets, then a label it may have.
+ * A caption, its short form in brackets, then a label it may have: blocks
+ * where it cannot be read as inlines, as with a paragraph break in it.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.setCaption
+ * @param {import('../core.js').Parser<B.Blocks>} block
  * @param {import('../core.js').Parser<B.Inlines>} inline
  * @returns {import('../core.js').Parser<undefined>}
  */
-export function setCaption(inline) {
+export function setCaption(block, inline) {
   const short = option(null, bracketed(inline, B.concat));
-  const long = tokWith(inline);
+  const ofInlines = tokWith(inline);
+  const ofBlocks = grouped(block, (xs) => xs.flat());
+  const long = alt(
+    (ctx) => {
+      const from = ctx.state.at;
+      const ils = ofInlines(ctx);
+      if (ils === FAIL) return FAIL;
+      // Pandoc's `Plain` itself, not the builder's: a plain of nothing too.
+      return [new Node('Plain', ils, from, ctx.state.at)];
+    },
+    (ctx) => (spaces(ctx) === FAIL ? FAIL : ofBlocks(ctx)),
+  );
   const trailingLabel = optional(
     attempt((ctx) => (spaces(ctx) === FAIL ? FAIL : label(ctx))),
   );
   return attempt((ctx) => {
     const mbshort = short(ctx);
     if (mbshort === FAIL) return FAIL;
-    const from = ctx.state.at;
-    const ils = long(ctx);
-    if (ils === FAIL) return FAIL;
-    // Pandoc's `Plain` itself, not the builder's: a plain of nothing too.
-    const plain = new Node('Plain', ils, from, ctx.state.at);
-    if (trailingLabel(ctx) === FAIL) return FAIL;
-    updateLaTeXState(ctx, { caption: B.caption(mbshort, [plain]) });
+    const bs = long(ctx);
+    if (bs === FAIL || trailingLabel(ctx) === FAIL) return FAIL;
+    updateLaTeXState(ctx, { caption: B.caption(mbshort, bs) });
     return undefined;
   });
 }

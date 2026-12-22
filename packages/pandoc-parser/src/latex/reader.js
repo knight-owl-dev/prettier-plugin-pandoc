@@ -2066,7 +2066,13 @@ const BLOCK_COMMANDS = new Map([
   ['centerline', centered],
   [
     'caption',
-    (ctx) => (setCaption((c) => inline(c))(ctx) === FAIL ? FAIL : []),
+    (ctx) =>
+      setCaption(
+        (c) => block(c),
+        (c) => inline(c),
+      )(ctx) === FAIL
+        ? FAIL
+        : [],
   ],
   ['bibliography', bibliography],
   ['addbibresource', bibliography],
