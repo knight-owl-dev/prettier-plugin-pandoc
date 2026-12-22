@@ -51,6 +51,8 @@ const CASES = {
   'LaTeX3 case changing':
     "\\DeclareUppercaseExclusions{iPhone, eBay}\n\\DeclareTitlecaseExclusions{of,the}\n\\DeclareLowercaseExclusions{NASA}\n\\AddToNoCaseChangeList{\\foo}\n\\DeclareCaseChangeEquivalent\\bar{\\baz}\n\\DeclareUppercaseMapping[de]{x}{y}\n\\DeclareLowercaseMapping{x}{y}\n\\DeclareTitlecaseMapping[de]{x}{y}\n\n\\MakeUppercase{an iPhone and \\emph{eBay}, \\NoCaseChange{keep} $x$ \\texttt{code} \\cite{key} \\textsuperscript{sup} ``q'' \\href{u}{link}}\n\n\\MakeUppercase[lang=de]{straße} \\MakeLowercase{NASA and NATO \\textbf{BOLD}} \\uppercase{ǆx}\n\n\\MakeTitlecase{\\emph{ǆa} of \\textbf{the} world} \\MakeTitlecase[words=all]{war of the worlds ﬂy \\emph{x y}}\n\n\\MakeTitlecase{ßa} \\MakeTitlecase{ა} \\MakeTitlecase{{} \\textsuperscript{s} z}\n\n\\MakeTitlecase{\\NoCaseChange{x}y} \\MakeTitlecase[words=all]{a\\\\b c~d}\n\nx\\CaseSwitch{a}{b}{c}{d}y \\NoCaseChange{n}\n\n\\MakeUppercase{a\\NoCaseChange{b}c} \\MakeUppercase{\\footnote{note} x}\n\n\\MakeTitlecase{ᾷ} \\MakeTitlecase{ﬂ} \\MakeTitlecase[words=all]{ǉ ῳ}\n",
   acronyms: '\\gls{api} \\Glspl{api} \\acf{x} \\acsp{y}',
+  'inline code after spaces':
+    '\\mintinline{c} |x y| \\lstinline [language=C] {a b} \\lstinline  +q+ \\verb|z|',
 };
 
 for (const [name, text] of Object.entries(CASES)) {
