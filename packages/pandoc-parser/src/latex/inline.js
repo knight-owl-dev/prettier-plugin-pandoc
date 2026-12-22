@@ -28,6 +28,7 @@ import {
   rawopt,
   satisfyTok,
   skipopts,
+  sp,
   spaces,
   symbol,
   untokenize,
@@ -67,6 +68,7 @@ export const rawInlineOr = (name, fallback) => {
  * @type {Command}
  */
 function dolabel(ctx, start) {
+  if (skipopts(ctx) === FAIL) return FAIL; // cleveref's `\label[type]{key}`
   const v = braced(ctx);
   if (v === FAIL) return FAIL;
   const refstr = untokenize(v);
@@ -194,6 +196,7 @@ function domintinline(ctx, start) {
  * @returns {Command}
  */
 const doinlinecode = (classes) => (ctx, start) => {
+  if (sp(ctx) === FAIL) return FAIL;
   const m = marker(ctx);
   if (m === FAIL) return FAIL;
   const stopchar = m === '{' ? '}' : m;
