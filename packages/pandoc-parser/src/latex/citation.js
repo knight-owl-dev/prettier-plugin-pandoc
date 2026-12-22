@@ -21,19 +21,19 @@ import {
 } from '../core.js';
 import {
   addMeta,
+  anyTok,
   bgroup,
+  bracedNoSp,
   bracketedToks,
   controlSeq,
   egroup,
   grouped,
-  isWordTok,
   parenWrapped,
   parseFromToks,
   satisfyTok,
   sp,
   spaces,
   symbol,
-  symbolIn,
   untokenize,
   withRaw,
 } from './parsing.js';
@@ -183,26 +183,51 @@ function addSuffix(s, ks) {
 }
 
 const optToks = attempt((ctx) => {
-  if (sp(ctx) === FAIL) return FAIL;
   const toks = bracketedToks(ctx);
   return toks === FAIL || sp(ctx) === FAIL ? FAIL : toks;
 });
 
-const bibtexKeyChar = ".:;?!`'()/*@_+=-&[]";
-const keyToks = many1(alt(satisfyTok(isWordTok), symbolIn(bibtexKeyChar)));
+const untilGreater = manyTill(anyTok, symbol('>'));
+const angleToks = attempt((ctx) => {
+  if (sp(ctx) === FAIL || symbol('<')(ctx) === FAIL) return FAIL;
+  const toks = untilGreater(ctx);
+  return toks === FAIL || sp(ctx) === FAIL ? FAIL : toks;
+});
+
+// A key may hold any character but a comma, a space or a brace.
+const keyTok = satisfyTok(
+  (t) =>
+    t.type === 'Word' ||
+    (t.type === 'Symbol' && ![',', '{', '}'].includes(t.text)),
+);
+// A key's parts: a group's text, and whether it is one.
+const keyParts = many1(
+  alt(
+    (ctx) => {
+      const toks = attempt(bracedNoSp)(ctx);
+      return toks === FAIL ? FAIL : [untokenize(toks), true];
+    },
+    (ctx) => {
+      const t = keyTok(ctx);
+      return t === FAIL ? FAIL : [untokenize([t]), false];
+    },
+  ),
+);
 
 /**
- * A citation key, and the comma after it.
+ * A citation key, and the comma after it; the braces around the whole of
+ * one go.
  *
  * @see Text.Pandoc.Readers.LaTeX.Citation.citationLabel
  * @type {Parser<string>}
  */
 function citationLabel(ctx) {
   if (sp(ctx) === FAIL) return FAIL;
-  const toks = keyToks(ctx);
-  if (toks === FAIL || sp(ctx) === FAIL) return FAIL;
+  const parts = keyParts(ctx);
+  if (parts === FAIL || sp(ctx) === FAIL) return FAIL;
   if (optional(symbol(','))(ctx) === FAIL || sp(ctx) === FAIL) return FAIL;
-  return untokenize(toks);
+  if (parts.length === 1) return parts[0][0];
+  return parts.map(([t, group]) => (group ? `{${t}}` : t)).join('');
 }
 
 const keys = attempt((ctx) =>
@@ -210,7 +235,8 @@ const keys = attempt((ctx) =>
 );
 
 /**
- * `[prenote][postnote]{key,…}`: the citations, the notes around them.
+ * `[prenote][postnote]{key,…}`, or apacite's `<prenote>[postnote]{key,…}`:
+ * the citations, the notes around them.
  *
  * @see Text.Pandoc.Readers.LaTeX.Citation.simpleCiteArgs
  * @param {Parser<Inlines>} inline
@@ -219,14 +245,17 @@ const keys = attempt((ctx) =>
 function simpleCiteArgs(inline) {
   // The bracketed option read as inlines, as `LaTeX.hs`'s `opt`.
   const manyInlines = many(inline);
-  const opt = (ctx) => {
-    const toks = optToks(ctx);
+  const asInlines = (p) => (ctx) => {
+    const toks = p(ctx);
     if (toks === FAIL) return FAIL;
     const ils = parseFromToks(manyInlines, toks)(ctx);
     return ils === FAIL ? FAIL : B.concat(ils);
   };
-  const note = optionMaybe(opt);
+  const anglePrenote = optionMaybe(asInlines(angleToks));
+  const note = optionMaybe(asInlines(optToks));
   return attempt((ctx) => {
+    const angled = anglePrenote(ctx);
+    if (angled === FAIL) return FAIL;
     const first = note(ctx);
     if (first === FAIL) return FAIL;
     const second = note(ctx);
@@ -234,7 +263,8 @@ function simpleCiteArgs(inline) {
     const ks = keys(ctx);
     if (ks === FAIL) return FAIL;
     let [pre, suf] = [[], []];
-    if (first !== null && second === null) suf = first;
+    if (angled !== null) [pre, suf] = [angled, first ?? []];
+    else if (first !== null && second === null) suf = first;
     else if (first !== null && second !== null) [pre, suf] = [first, second];
     const conv = (k) => ({
       citationId: k,
