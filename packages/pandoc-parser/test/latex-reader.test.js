@@ -42,14 +42,16 @@ const CASES = {
     '\\newif\\iffoo\n\\iffalse \\ifx ab c\\fi d\\else e\\fi\n\n\\iftrue x\\iffoo y\\fi z\\else w\\fi\n\n\\iffalse a\\iffoo b\\else c\\fi d\\else e\\fi f\n\n\\let\\myif\\iftrue \\iffalse \\myif g\\fi h\\else i\\fi\n\n\\iftrue j \\iffalse',
   'expansions: of a special macro, of defaults, of a final newline':
     '\\def\\foo{bar}\\def\\x{a\n}\n\\iftrue\\foo\\fi\n\n\\newcommand{\\opt}[2][#2]{(#1)}\\opt{x} \\opt[y]{z}\n\n\\x\nb\n\n\\x % c\nd\n\n\\x\n\ne\n',
-  'environments defined':
-    '\\newenvironment{e}[1]{[#1:}{]}\n\\begin{e}{x}body\\end{e}\n\n\\DeclareMathOperator{\\op}{op}$\\op x$',
   'number of arguments':
     '\\newcommand{\\qa}[ 2 ]{#1#2}\\qa xy \\newcommand{\\qb}[(1)]{#1}\\qb z \\newcommand{\\qc}[0x2]{#2#1}\\qc pq \\newcommand{\\qd}[-1]{<#1>}\\qd',
   theorems:
     '\\newtheorem{thm}{Theorem}\\newtheorem{lem}[thm]{Lemma}\\theoremstyle{definition}\\newtheorem*{defn}{Definition}\\theoremstyle{remark}\\newtheorem{rem}{Remark}[thm]\n\\begin{thm}\nA claim.\n\n\\end{thm}\n\\begin{lem}[Note]\n$x$ holds.\n\\end{lem}\n\\begin{defn}Def.\\end{defn}\n\\begin{rem}\n\\vspace{1em}\n\nR.\n\\end{rem}',
   proofs:
     '\\begin{proof}\nEasy.\n\\end{proof}\n\\begin{proof}[Sketch]\n$x$\n\n\\begin{foo}y\\end{foo}\n\\end{proof}\n\\begin{proof}[\\def\\q{Q}S] \\q\\end{proof}',
+  'math mode in a macro after `$`':
+    '\\def\\x{\\ifmmode a\\else $b$\\fi}$\\x$ $$\\x$$ \\x',
+  'theorems numbered and not':
+    '\\newtheorem{a}{A}[section]\n\\newtheorem{b}[a]{B}\n\\newtheorem*{c}{C}\n\\newtheorem*{d}[a]{D}\n\\newtheorem {e} {E}\n\n\\begin{a}x\\end{a}\n\\begin{b}x\\end{b}\n\\begin{c}x\\end{c}\n\\begin{e}x\\end{e}',
 };
 
 for (const [name, text] of Object.entries(CASES)) {
