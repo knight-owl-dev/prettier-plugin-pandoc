@@ -629,9 +629,9 @@ function fixTableRow(oldHang, cells) {
   return [oldHang, []];
 }
 
-const optionalCaption = (inline) =>
+const optionalCaption = (block, inline) =>
   optional((ctx) =>
-    controlSeq('caption')(ctx) === FAIL ? FAIL : setCaption(inline)(ctx),
+    controlSeq('caption')(ctx) === FAIL ? FAIL : setCaption(block, inline)(ctx),
   );
 const optionalLabel = optional(label);
 const optionalLbreak = optional(lbreak);
@@ -650,7 +650,7 @@ const ruleRows = many1(hline);
  */
 function simpTable(block, inline, envname, hasWidthParameter) {
   const width = tokWith(inline);
-  const caption = optionalCaption(inline);
+  const caption = optionalCaption(block, inline);
   const atEnd = lookAhead(controlSeq('end')); // make sure we're at end
   return (ctx, start) =>
     attempt((c) => {
