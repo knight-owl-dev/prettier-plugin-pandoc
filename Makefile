@@ -2,7 +2,7 @@
 
 # The lint toolchain, pinned by manifest-list digest. The v-tag rides along for
 # readability; the digest is what resolves, so bump both together.
-CI_TOOLS_IMAGE ?= ghcr.io/knight-owl-dev/ci-tools:v1.8.6@sha256:23a3cfc77fa797b1addb2e97bb42e957b07fef058ea8cdee50a64ae1f0767522
+CI_TOOLS_IMAGE ?= ghcr.io/knight-owl-dev/ci-tools:v1.8.8@sha256:665be9be4e4a2434b8fedd404284ca8db2c110499f40b046e25cad5dcac5ef29
 
 # Whether a human is watching, probed once.
 IS_TTY := $(shell test -t 0 && echo 1)
