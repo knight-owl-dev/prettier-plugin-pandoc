@@ -94,6 +94,7 @@ import {
   controlSeq,
   defaultLaTeXState,
   egroup,
+  end_,
   endline,
   env,
   getInputTokens,
@@ -102,12 +103,15 @@ import {
   grouped,
   incrementDottedNum,
   isNewlineTok,
+  isWordTok,
   keyvals,
   label,
   lpContext,
+  newlineTok,
   overlaySpecification,
   parseFromToks,
   peekTok,
+  popGroupMacros,
   prepend,
   primEscape,
   rawLaTeXParser,
@@ -115,6 +119,7 @@ import {
   registerHeader,
   renderDottedNum,
   resetCaption,
+  ruleSpecs,
   satisfyTok,
   setCaption,
   setInput,
@@ -125,6 +130,7 @@ import {
   streamOf,
   symbol,
   symbolIn,
+  tail,
   tokenize,
   tokWith,
   untokenize,
@@ -691,7 +697,6 @@ export function inlines(ctx) {
 }
 
 const optToks = attempt((ctx) => {
-  if (sp(ctx) === FAIL) return FAIL;
   const toks = bracketedToks(ctx);
   return toks === FAIL || sp(ctx) === FAIL ? FAIL : toks;
 });
@@ -1235,7 +1240,6 @@ function hyperlink(ctx, start) {
 }
 
 const hyperrefLabel = attempt((ctx) => {
-  if (sp(ctx) === FAIL) return FAIL;
   const t = bracketedToks(ctx);
   return t === FAIL || sp(ctx) === FAIL ? FAIL : `#${untokenize(t)}`;
 });
@@ -1389,16 +1393,245 @@ const urlArg = (ctx) => {
   return url === FAIL ? FAIL : unescapeURL(untokenize(url));
 };
 
+/**
+ * A plain TeX font setup command: raw where `raw_tex` is on, else nothing.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.fontSetup
+ * @param {string} name
+ * @param {Parser<unknown>} args
+ */
+const fontSetup = (name, args) => (ctx, start) => {
+  const r = withRaw(args)(ctx);
+  if (r === FAIL) return FAIL;
+  if (!enabled(ctx, 'raw_tex')) return [];
+  const raw = `\\${name}${untokenize(r[1])}`;
+  return B.rawInline('latex', raw, start, ctx.state.at);
+};
+
+// Each parser in turn, their values dropped.
+const inTurn =
+  (...ps) =>
+  (ctx) => {
+    for (const p of ps) if (p(ctx) === FAIL) return FAIL;
+    return undefined;
+  };
+
+const wordTok = satisfyTok(isWordTok);
+const fileNameToks = many1(
+  satisfyTok(
+    (t) =>
+      t.type === 'Word' ||
+      (t.type === 'Symbol' && !['{', '}', '\\'].includes(t.text)),
+  ),
+);
+const sizeToks = many1(
+  satisfyTok(
+    (t) => t.type === 'Word' || (t.type === 'Symbol' && t.text === '.'),
+  ),
+);
+const magnification = alt(
+  inTurn(controlSeq('magstep'), sp, wordTok),
+  controlSeq('magstephalf'),
+);
+
+/**
+ * The rest of a font declaration, `\font\name=file`, `at` a size or `scaled`
+ * by a factor or not.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.fontDeclaration
+ */
+const fontDeclaration = inTurn(
+  sp,
+  anyControlSeq,
+  sp,
+  optional(symbol('=')),
+  sp,
+  fileNameToks,
+  optional(
+    attempt((ctx) => {
+      if (sp(ctx) === FAIL) return FAIL;
+      const t = wordTok(ctx);
+      if (t === FAIL || (t.text !== 'at' && t.text !== 'scaled')) return FAIL;
+      return sp(ctx) === FAIL ? FAIL : alt(magnification, sizeToks)(ctx);
+    }),
+  ),
+);
+
+/**
+ * The rest of a math family's assignment, `\textfont\Bbbfam=\tenBbb` or
+ * `\scriptfont1=\seveni`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.familyFont
+ */
+const familyFont = inTurn(
+  sp,
+  alt(anyControlSeq, wordTok),
+  sp,
+  optional(symbol('=')),
+  sp,
+  anyControlSeq,
+);
+
+const LINE_LENGTHS = new Set([
+  'linewidth',
+  'textwidth',
+  'columnwidth',
+  'hsize',
+]);
+
+/**
+ * Fail on a rule as wide as the line: the paragraph ends there, and it is a
+ * horizontal rule.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.notLineWidthRule
+ */
+function notLineWidthRule(ctx) {
+  const width = lookAhead(optsThenBraced)(ctx);
+  if (width === FAIL) return FAIL;
+  return width.some((t) => t.type === 'CtrlSeq' && LINE_LENGTHS.has(t.name))
+    ? FAIL
+    : undefined;
+}
+
+/**
+ * Package and class messages, with their numbers of arguments.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.messageCommands
+ */
+const MESSAGE_COMMANDS = [
+  ['PackageError', 3],
+  ['PackageWarning', 2],
+  ['PackageWarningNoLine', 2],
+  ['PackageInfo', 2],
+  ['ClassError', 3],
+  ['ClassWarning', 2],
+  ['ClassWarningNoLine', 2],
+  ['ClassInfo', 2],
+];
+
+/**
+ * A `\vbox`'s contents as inlines, an `\hrule` in it skipped.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.vboxInlines
+ */
+const vboxInlines = tokWith(
+  alt(inline, discarding(inTurn(controlSeq('hrule'), ruleSpecs))),
+);
+
+/**
+ * A group's blocks, as a box's contents: `\\` in it is a line break even in a
+ * table cell (#5711).
+ *
+ * @see Text.Pandoc.Readers.LaTeX.blockGroup
+ * @param {object} ctx
+ */
+function blockGroup(ctx) {
+  const old = ctx.state.s.inTableCell;
+  updateLaTeXState(ctx, { inTableCell: false });
+  const res = groupedBlock(ctx);
+  if (res === FAIL) return FAIL;
+  updateLaTeXState(ctx, { inTableCell: old });
+  return res;
+}
+
+const notTok = notFollowedBy(tok);
+
+/**
+ * A box's contents, where inlines cannot be, as blocks; left to the inline
+ * command with `raw_tex`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.hboxBlocks
+ * @type {Parser<Blocks>}
+ */
+const hboxBlocks = attempt((ctx) =>
+  enabled(ctx, 'raw_tex') || notTok(ctx) === FAIL ? FAIL : blockGroup(ctx),
+);
+
+/**
+ * A text font command's contents, where inlines cannot be, as blocks, their
+ * text formatted by `f`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.fontBlocks
+ * @param {(ils: Inlines, start: number, end: number) => Inlines} f
+ */
+const fontBlocks = (f) => (ctx) => {
+  const bs = hboxBlocks(ctx);
+  if (bs === FAIL) return FAIL;
+  const format = (x) =>
+    x.t === 'Para' || x.t === 'Plain'
+      ? new Node(x.t, f(x.c, x.start, x.end), x.start, x.end)
+      : x;
+  return walk({ block: format }, bs);
+};
+
+const paragraphBreak = attempt((ctx) => {
+  const start = ctx.state.at;
+  if (newlineTok(ctx) === FAIL || many1(blankline)(ctx) === FAIL) return FAIL;
+  return B.space(start, ctx.state.at);
+});
+
+/**
+ * A box's contents as inlines, blank lines spaces: it is set in horizontal
+ * mode, where a paragraph break does nothing.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.boxInlines
+ * @type {Parser<Inlines>}
+ */
+const boxInlines = attempt(tokWith(alt(inline, paragraphBreak)));
+
+/**
+ * A box's contents in an inline context: skipped where not inline.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.boxContents
+ * @type {Parser<Inlines>}
+ */
+const boxContents = alt(boxInlines, discarding(braced));
+
+/**
+ * A box's contents as blocks, where inlines cannot be: a box that starts a
+ * paragraph does not end it.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.boxBlocks
+ * @type {Parser<Blocks>}
+ */
+const boxBlocks = attempt((ctx) =>
+  notFollowedBy(boxInlines)(ctx) === FAIL ? FAIL : blockGroup(ctx),
+);
+
+// graphicx's and adjustbox's boxes: what precedes their contents.
+const BOXES = [
+  ['resizebox', [braced, braced]],
+  ['scalebox', [braced, skipopts]],
+  ['rotatebox', [skipopts, braced]],
+  ['reflectbox', []],
+  ['adjustbox', [braced]],
+];
+const boxed = (args, contents) => (ctx) =>
+  inTurn(...args)(ctx) === FAIL ? FAIL : contents(ctx);
+
+/**
+ * Text font commands, with the formatting of their contents.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.textFontCommands
+ */
+const TEXT_FONTS = [
+  ['emph', B.emph],
+  ['textit', B.emph],
+  ['textsl', B.emph],
+  ['textsc', B.smallcaps],
+  ['textsf', classed('sans-serif')],
+  ['textmd', classed('medium')],
+  ['textrm', classed('roman')],
+  ['textup', classed('upright')],
+  ['textbf', B.strong],
+  ['textnormal', classed('nodecor')],
+];
+
+const inlineRule = rawInlineOr('rule', discarding(inTurn(skipopts, tok, tok)));
+
 // The entries of `LaTeX.hs`'s own table.
 const REST_COMMANDS = [
-  ['emph', extracting((ctx) => tok(ctx), B.emph)],
-  ['textit', extracting((ctx) => tok(ctx), B.emph)],
-  ['textsl', extracting((ctx) => tok(ctx), B.emph)],
-  ['textsc', extracting((ctx) => tok(ctx), B.smallcaps)],
-  ['textsf', extracting((ctx) => tok(ctx), classed('sans-serif'))],
-  ['textmd', extracting((ctx) => tok(ctx), classed('medium'))],
-  ['textrm', extracting((ctx) => tok(ctx), classed('roman'))],
-  ['textup', extracting((ctx) => tok(ctx), classed('upright'))],
+  ...TEXT_FONTS.map(([name, f]) => [name, extracting((ctx) => tok(ctx), f)]),
   [
     'texttt',
     wrapping(
@@ -1409,18 +1642,37 @@ const REST_COMMANDS = [
   ['alert', skipping(tokThen(classed('alert')))], // beamer
   ['textsuperscript', extracting((ctx) => tok(ctx), B.superscript)],
   ['textsubscript', extracting((ctx) => tok(ctx), B.subscript)],
-  ['textbf', extracting((ctx) => tok(ctx), B.strong)],
-  ['textnormal', extracting((ctx) => tok(ctx), classed('nodecor'))],
   ['underline', tokThen(B.underline)],
   ['mbox', rawInlineOr('mbox', tokThen(processHBox))],
   ['hbox', rawInlineOr('hbox', tokThen(processHBox))],
+  ['vbox', rawInlineOr('vbox', (ctx) => vboxInlines(ctx))],
+  ['vrule', rawInlineOr('vrule', discarding(ruleSpecs))],
+  // plain TeX font setup, which produces no output
+  ['font', fontSetup('font', fontDeclaration)],
+  ['newfam', fontSetup('newfam', inTurn(sp, anyControlSeq))],
+  ['textfont', fontSetup('textfont', familyFont)],
+  ['scriptfont', fontSetup('scriptfont', familyFont)],
+  ['scriptscriptfont', fontSetup('scriptscriptfont', familyFont)],
+  ['strut', () => []],
+  // `\rule` and `\centerline` start a paragraph as blocks, but also occur
+  // inline, as a legend's swatch in a caption.
   [
-    'vbox',
-    rawInlineOr(
-      'vbox',
-      tokThen((ils) => ils),
-    ),
+    'rule',
+    (ctx, start) =>
+      notLineWidthRule(ctx) === FAIL ? FAIL : inlineRule(ctx, start),
   ],
+  [
+    'centerline',
+    (ctx) => {
+      if (skipopts(ctx) === FAIL) return FAIL;
+      const ils = tok(ctx);
+      return ils === FAIL ? FAIL : B.trimInlines(ils);
+    },
+  ],
+  ...[...BOXES, ['resizebox*', [braced, braced]]].map(([name, args]) => [
+    name,
+    rawInlineOr(name, boxed(args, boxContents)),
+  ]),
   ['lettrine', rawInlineOr('lettrine', lettrine)],
   ['(', mathUntil(')', mathInline)],
   ['[', mathUntil(']', mathDisplay)],
@@ -1517,6 +1769,14 @@ const REST_COMMANDS = [
       if (url === FAIL || sp(ctx) === FAIL) return FAIL;
       const ils = tok(ctx);
       return ils === FAIL ? FAIL : B.link(url, '', ils, start, ctx.state.at);
+    },
+  ],
+  // url
+  [
+    'path',
+    (ctx, start) => {
+      const url = urlArg(ctx);
+      return url === FAIL ? FAIL : B.code(url, start, ctx.state.at);
     },
   ],
   ['hyperlink', hyperlink],
@@ -1979,6 +2239,7 @@ const INLINE_COMMANDS = new Map([
   ...siunitxCommands(tok),
   ...citationCommands(inline),
   ...miscCommands,
+  ...MESSAGE_COMMANDS.map(([name, n]) => [name, discarding(count(n, braced))]),
   ...accentCommands(tok),
 ]);
 
@@ -1998,16 +2259,40 @@ function mathUntil(close, f) {
  * @type {Map<string, (ctx: object, start: number) => Blocks | typeof FAIL>}
  */
 const BLOCK_COMMANDS = new Map([
+  [
+    'newcolumntype',
+    packageDefinition(
+      'newcolumntype',
+      inTurn(definitionArg, skipopts, definitionArg),
+    ),
+  ],
+  ...[['texttt', code], ['underline', B.underline], ...TEXT_FONTS].map(
+    ([name, f]) => [name, fontBlocks(f)],
+  ),
+  ...['tcolorbox', 'tcbox', 'tcblisting', 'tcbinputlisting']
+    .flatMap((box) => [`new${box}`, `renew${box}`])
+    .map((name) => [name, packageDefinition(name, tcolorboxDefinition)]),
   ['par', (ctx) => (skipopts(ctx) === FAIL ? FAIL : [])],
   ['addtocounter', addtocounter],
   ['parbox', parbox],
-  ['title', title],
+  [
+    'vbox',
+    (ctx) =>
+      notFollowedBy(vboxInlines)(ctx) === FAIL ? FAIL : hboxBlocks(ctx),
+  ],
+  ['hbox', hboxBlocks],
+  ['mbox', hboxBlocks],
+  ...BOXES.map(([name, args]) => [name, boxed(args, boxBlocks)]),
+  ['title', metaTokOr('title', groupedInlines)],
   ['subtitle', metaTok('subtitle')],
-  ['author', (ctx) => (skipopts(ctx) === FAIL ? FAIL : authors(ctx))],
+  ['author', skipping(authors)],
+  // `\and` separates institutes, as in the aa and llncs classes.
+  ['institute', skipping(andList('institute'))],
   // -- in letter class, temp. store address & sig as title, author
-  ['address', metaTok('address')],
-  ['signature', (ctx) => (skipopts(ctx) === FAIL ? FAIL : authors(ctx))],
-  ['date', metaTok('date')],
+  // `\and` may separate its affiliations, and it may hold blocks.
+  ['address', metaTokOr('address', tokWith(alt(inline, andBreak)))],
+  ['signature', skipping(authors)],
+  ['date', metaTokOr('date', tok)],
   ['newtheorem', newtheorem(true)],
   ['newtheorem*', newtheorem(false)],
   ['theoremstyle', theoremstyle],
@@ -2055,8 +2340,11 @@ const BLOCK_COMMANDS = new Map([
   ['pfbreak', bracedRule(0)],
   ['pfbreak*', bracedRule(0)],
   //
-  ['hrule', bracedRule(0)],
-  ['strut', () => []],
+  [
+    'hrule',
+    (ctx, start) =>
+      ruleSpecs(ctx) === FAIL ? FAIL : B.horizontalRule(start, ctx.state.at),
+  ],
   ['rule', rule],
   ['item', looseItem],
   [
@@ -2064,16 +2352,15 @@ const BLOCK_COMMANDS = new Map([
     (ctx) =>
       skipopts(ctx) === FAIL || braced(ctx) === FAIL ? FAIL : preamble(ctx),
   ],
-  ['centerline', centered],
+  ['centerline', centerline],
   [
     'caption',
-    (ctx) =>
+    discarding(
       setCaption(
-        (c) => block(c),
-        (c) => inline(c),
-      )(ctx) === FAIL
-        ? FAIL
-        : [],
+        (ctx) => block(ctx),
+        (ctx) => inline(ctx),
+      ),
+    ),
   ],
   ['bibliography', bibliography],
   ['addbibresource', bibliography],
@@ -2103,14 +2390,6 @@ const BLOCK_COMMANDS = new Map([
   ['expandableinput', rawBlockOr('expandableinput', include('input'))],
   ['subfile', rawBlockOr('subfile', doSubfile)],
   ['usepackage', rawBlockOr('usepackage', usepackage)],
-  // preamble
-  [
-    'PackageError',
-    (ctx) =>
-      braced(ctx) === FAIL || braced(ctx) === FAIL || braced(ctx) === FAIL
-        ? FAIL
-        : [],
-  ],
   // LaTeX3 conveniences, parsed and ignored:
   ['ExplSyntaxOn', () => []],
   ['ExplSyntaxOff', () => []],
@@ -2158,6 +2437,7 @@ const ENVIRONMENTS = new Map([
   ['sloppypar', envOf('sloppypar', (ils) => ils)],
   ['letter', (ctx) => env('letter', letterContents)(ctx)],
   ['minipage', minipage],
+  ['adjustbox', adjustbox],
   ['figure', (ctx, start) => figureEnv('figure', false)(ctx, start)],
   ['figure*', (ctx, start) => figureEnv('figure*', false)(ctx, start)],
   ['subfigure', (ctx, start) => figureEnv('subfigure', true)(ctx, start)],
@@ -2227,26 +2507,79 @@ const ENVIRONMENTS = new Map([
 ]);
 
 /**
- * `\title{…}`: the title's inlines in the metadata, else its blocks.
+ * A metadata command: its argument's inlines, as `p` reads them, into the
+ * metadata at `field`, else its blocks.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.blockCommands
+ * @param {string} field
+ * @param {Parser<Inlines>} p
+ */
+function metaTokOr(field, p) {
+  return alt(
+    (ctx) => {
+      if (skipopts(ctx) === FAIL) return FAIL;
+      const ils = p(ctx);
+      if (ils === FAIL) return FAIL;
+      addMeta(ctx, field, B.metaInlines(ils));
+      return [];
+    },
+    (ctx) => {
+      const bs = groupedBlock(ctx);
+      if (bs === FAIL) return FAIL;
+      addMeta(ctx, field, B.metaBlocks(bs));
+      return [];
+    },
+  );
+}
+
+/**
+ * A package's definition command: raw where `raw_tex` is on, else nothing.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.packageDefinition
+ * @param {string} name
+ * @param {Parser<unknown>} args
+ */
+function packageDefinition(name, args) {
+  return (ctx, start) => {
+    const r = withRaw(args)(ctx);
+    if (r === FAIL) return FAIL;
+    if (!enabled(ctx, 'raw_tex')) return [];
+    const raw = `\\${name}${untokenize(r[1])}`;
+    return B.rawBlock('latex', raw, start, ctx.state.at);
+  };
+}
+
+/** @see Text.Pandoc.Readers.LaTeX.definitionArg */
+function definitionArg(ctx) {
+  return spaces(ctx) === FAIL ? FAIL : braced(ctx);
+}
+
+/**
+ * The arguments of `\newtcolorbox` and its kin:
+ * `[init options]{name}[number of arguments][default]{options}`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.tcolorboxDefinition
+ */
+function tcolorboxDefinition(ctx) {
+  return inTurn(skipopts, definitionArg, skipopts, definitionArg)(ctx);
+}
+
+/**
+ * `\centerline{…}`: a centered div of its blocks, or a paragraph.
  *
  * @see Text.Pandoc.Readers.LaTeX.blockCommands
  * @param {object} ctx
+ * @param {number} start
  */
-function title(ctx) {
+function centerline(ctx, start) {
+  if (skipopts(ctx) === FAIL) return FAIL;
   return alt(
     (c) => {
-      if (skipopts(c) === FAIL) return FAIL;
-      const ils = groupedInlines(c);
-      if (ils === FAIL) return FAIL;
-      addMeta(c, 'title', B.metaInlines(ils));
-      return [];
-    },
-    (c) => {
-      const bs = groupedBlock(c);
+      const bs = hboxBlocks(c);
       if (bs === FAIL) return FAIL;
-      addMeta(c, 'title', B.metaBlocks(bs));
-      return [];
+      return B.divWith(['', ['center'], []], bs, start, c.state.at);
     },
+    (c) => centered(c, start),
   )(ctx);
 }
 
@@ -2266,31 +2599,48 @@ function metaTok(field) {
   };
 }
 
-const andSeparator = controlSeq('and');
+// `\and` as a line break.
+function andBreak(ctx) {
+  const t = controlSeq('and')(ctx);
+  return t === FAIL ? FAIL : B.linebreak(t.start, t.end);
+}
 
 /**
- * `\author{A \and B}`: each author's blocks squashed into inlines, into
- * the metadata.
+ * `\author{A \and B}`: the authors into the metadata.
  *
  * @see Text.Pandoc.Readers.LaTeX.authors
  * @param {object} ctx
  */
 function authors(ctx) {
-  const oneAuthor = (c) => {
-    const bs = many1((d) => block(d))(c);
+  return andList('author')(ctx);
+}
+
+/**
+ * A group's parts between `\and`s, each one's blocks squashed into inlines,
+ * into the metadata at `field` as a list.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.andList
+ * @param {string} field
+ */
+function andList(field) {
+  const and = controlSeq('and');
+  const notAnd = notFollowedBy(and);
+  const partBlocks = many1((ctx) => (notAnd(ctx) === FAIL ? FAIL : block(ctx)));
+  const onePart = (ctx) => {
+    const bs = partBlocks(ctx);
     return bs === FAIL ? FAIL : blocksToInlines(bs.flat());
   };
-  return attempt((c) => {
-    if (bgroup(c) === FAIL) return FAIL;
-    const auths = sepBy(oneAuthor, andSeparator)(c);
-    if (auths === FAIL || egroup(c) === FAIL) return FAIL;
+  return attempt((ctx) => {
+    if (bgroup(ctx) === FAIL) return FAIL;
+    const parts = sepBy(onePart, and)(ctx);
+    if (parts === FAIL || egroup(ctx) === FAIL) return FAIL;
     const value = {
       t: 'MetaList',
-      c: auths.map((a) => B.metaInlines(B.trimInlines(a))),
+      c: parts.map((p) => B.metaInlines(B.trimInlines(p))),
     };
-    addMeta(c, 'author', value);
+    addMeta(ctx, field, value);
     return [];
-  })(ctx);
+  });
 }
 
 /**
@@ -2321,7 +2671,7 @@ function epigraph(ctx, start) {
 
 const sectionLabel = attempt((ctx) => {
   if (spaces(ctx) === FAIL || controlSeq('label')(ctx) === FAIL) return FAIL;
-  if (spaces(ctx) === FAIL) return FAIL;
+  if (skipopts(ctx) === FAIL || spaces(ctx) === FAIL) return FAIL;
   const t = braced(ctx);
   return t === FAIL ? FAIL : untokenize(t);
 });
@@ -2361,7 +2711,7 @@ function section([ident, classes, kvs], lvl) {
   };
 }
 
-// A paragraph of an argument, trimmed: `\opening` and `\centerline`.
+// A paragraph of an argument, trimmed.
 function centered(ctx, start) {
   if (skipopts(ctx) === FAIL) return FAIL;
   const ils = tok(ctx);
@@ -2412,16 +2762,9 @@ function closing(ctx, start) {
  * @param {object} ctx
  */
 function parbox(ctx) {
-  return attempt((c) => {
-    if (skipopts(c) === FAIL || braced(c) === FAIL) return FAIL;
-    const old = c.state.s.inTableCell;
-    // see #5711
-    updateLaTeXState(c, { inTableCell: false });
-    const res = groupedBlock(c);
-    if (res === FAIL) return FAIL;
-    updateLaTeXState(c, { inTableCell: old });
-    return res;
-  })(ctx);
+  return attempt((c) => (optsThenBraced(c) === FAIL ? FAIL : blockGroup(c)))(
+    ctx,
+  );
 }
 
 /**
@@ -2556,7 +2899,8 @@ function preamble(ctx) {
     macroDef((t, start, end) => B.rawBlock('latex', t, start, end)),
     filecontents,
     (c) => (blockCommand(c) === FAIL ? FAIL : []),
-    (c) => (braced(c) === FAIL ? FAIL : []),
+    // A group left open runs on into the document: its brace is skipped.
+    discarding(attempt(braced)),
     (c) => (notDocument(c) === FAIL || anyTok(c) === FAIL ? FAIL : []),
   );
   const bs = many(preambleBlock)(ctx);
@@ -2684,6 +3028,9 @@ const TREAT_AS_INLINE = new Set([
   'newpage',
   'clearpage',
   'pagebreak',
+  'markboth',
+  'markright',
+  'markleft',
 ]);
 
 /**
@@ -2709,8 +3056,8 @@ const namesOf = (name, written) =>
   written === name ? [name] : [written, name];
 
 /**
- * A command not `\begin`, `\end` or `\and`: by the table where it has an
- * entry, else raw where `raw_tex` is on and it is no block command.
+ * A command not `\begin`, `\end`, `\and` or a group's delimiter: by the
+ * table where it has an entry, else raw where `raw_tex` is on and it is no block command.
  *
  * @see Text.Pandoc.Readers.LaTeX.inlineCommand'
  * @type {Parser<Inlines>}
@@ -2721,6 +3068,7 @@ const inlineCommandPrime = attempt((ctx) => {
   if (cs === FAIL) return FAIL;
   const { name, text: cmd } = cs;
   if (name === 'begin' || name === 'end' || name === 'and') return FAIL;
+  if (isGroupDelimiter(name)) return FAIL;
   const star = [...name].every(isAlphaNum) ? starAfter(ctx) : '';
   if (star === FAIL) return FAIL;
   const ov = overlay(ctx);
@@ -2742,6 +3090,66 @@ const inlineCommandPrime = attempt((ctx) => {
   return p === null ? raw(ctx) : p(ctx, start);
 });
 
+const GROUP_OPENERS = new Set(['begingroup', 'bgroup']);
+const GROUP_CLOSERS = new Set(['endgroup', 'egroup']);
+
+/**
+ * Whether `name` is a command `grouped` reads: skipped as unknown, an opener
+ * would leave its closer to end the group around it.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.isGroupDelimiter
+ * @param {string} name
+ */
+const isGroupDelimiter = (name) =>
+  GROUP_OPENERS.has(name) || GROUP_CLOSERS.has(name);
+
+// The name in `{name}`, its tokens next in the input.
+function nameInBraces(list) {
+  const word = list?.tok.text === '{' ? tail(list) : null;
+  const close = word?.tok.type === 'Word' ? tail(word) : null;
+  return close?.tok.text === '}' ? word.tok.text : null;
+}
+
+/**
+ * Fail on a `\begingroup` or `\bgroup` nothing closes: the rest of the
+ * document would be read again for each. The input is not expanded yet, so
+ * an environment that is a macro, a group once expanded, counts as one.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.closedGroupAhead
+ * @param {object} ctx
+ */
+function closedGroupAhead(ctx) {
+  const first = ctx.state.input;
+  if (first?.tok.type !== 'CtrlSeq' || !GROUP_OPENERS.has(first.tok.name)) {
+    return undefined;
+  }
+  const [macros] = ctx.state.s.macros;
+  const isMacroEnv = (name) =>
+    name !== null && macros.has(name) && macros.has(`end${name}`);
+  let open = 1;
+  for (let cell = tail(first); cell !== null; cell = tail(cell)) {
+    const { type, name } = cell.tok;
+    if (type !== 'CtrlSeq') continue;
+    if (GROUP_OPENERS.has(name)) open++;
+    else if (GROUP_CLOSERS.has(name)) open--;
+    else if (name === 'begin' || name === 'end') {
+      if (isMacroEnv(nameInBraces(tail(cell)))) open += name === 'end' ? -1 : 1;
+    }
+    if (open === 0) return undefined;
+  }
+  return FAIL;
+}
+
+/**
+ * A group's delimiter `grouped` could not pair, skipped: TeX reports it and
+ * goes on.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.unmatchedGroupDelimiter
+ */
+const unmatchedGroupDelimiter = discarding(
+  satisfyTok((t) => t.type === 'CtrlSeq' && isGroupDelimiter(t.name)),
+);
+
 const startCommand = attempt((ctx) => {
   const t = anyControlSeq(ctx);
   return t === FAIL || !t.name.startsWith('start') ? FAIL : t;
@@ -2756,7 +3164,7 @@ const blockStar = option('', (ctx) =>
 );
 
 /**
- * A command not `\begin`, `\end` or `\and`, as a block: by the table
+ * A command not `\begin`, `\end` or a group's delimiter, as a block: by the table
  * where it has an entry; else raw where it is a block command, or where
  * it is no inline command and block commands follow it to a blank line or
  * a `\start…` (raw ConTeXt).
@@ -2769,7 +3177,7 @@ export const blockCommand = attempt((ctx) => {
   const cs = anyControlSeq(ctx);
   if (cs === FAIL) return FAIL;
   const { name, text: txt } = cs;
-  if (name === 'begin' || name === 'end' || name === 'and') return FAIL;
+  if (name === 'begin' || name === 'end' || isGroupDelimiter(name)) return FAIL;
   const star = blockStar(ctx);
   if (star === FAIL) return FAIL;
   const rawContents = (c) => {
@@ -2875,6 +3283,19 @@ function minipage(ctx, start) {
 }
 
 /**
+ * `adjustbox{options}`: a div of its blocks.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.environments
+ * @param {object} ctx
+ * @param {number} start
+ */
+function adjustbox(ctx, start) {
+  const bs = env('adjustbox', boxed([braced], blocks))(ctx);
+  if (bs === FAIL) return FAIL;
+  return B.divWith(['', ['adjustbox'], []], bs, start, ctx.state.at);
+}
+
+/**
  * A letter's blocks, its address before them; the signature comes with
  * `\closing`.
  *
@@ -2887,15 +3308,13 @@ function letterContents(ctx) {
   if (bs === FAIL) return FAIL;
   // add signature (author) and address (title)
   const address = ctx.state.s.meta.address;
-  const [b] = address?.t === 'MetaBlocks' ? address.c : [];
-  const addr =
-    address?.c.length === 1 && b?.t === 'Plain'
-      ? mapSpans(
-          B.para(B.trimInlines(b.c)),
-          () => start,
-          () => start,
-        )
-      : [];
+  const given = address?.t === 'MetaBlocks' ? address.c : [];
+  const [b] = given;
+  const addr = mapSpans(
+    given.length === 1 && b.t === 'Plain' ? B.para(B.trimInlines(b.c)) : given,
+    () => start,
+    () => start,
+  );
   return [...addr, ...bs];
 }
 
@@ -2927,7 +3346,6 @@ const figureContent = many(
  */
 function figureEnv(name, sub) {
   const figure = attempt((ctx) => {
-    if (sp(ctx) === FAIL) return FAIL;
     const hint = option('', (c) => {
       const t = bracketedToks(c);
       return t === FAIL ? FAIL : untokenize(t);
@@ -3119,7 +3537,7 @@ function item(ctx) {
  */
 function descItem(ctx) {
   if (optional(spaces1)(ctx) === FAIL) return FAIL;
-  if (controlSeq('item')(ctx) === FAIL || sp(ctx) === FAIL) return FAIL;
+  if (controlSeq('item')(ctx) === FAIL) return FAIL;
   const ils = opt(ctx);
   if (ils === FAIL) return FAIL;
   const bs = blocks(ctx);
@@ -3184,7 +3602,6 @@ const setcounter = option(
     const ctr = untokenize(ctrToks);
     if (!ctr.startsWith('enum')) return FAIL;
     if (![...ctr.slice(4)].every((c) => c === 'i' || c === 'v')) return FAIL;
-    if (sp(ctx) === FAIL) return FAIL;
     const num = braced(ctx);
     if (num === FAIL) return FAIL;
     // Haskell's `read` of an `Int`.
@@ -3296,8 +3713,8 @@ function rawEnv(name, start) {
 }
 
 /**
- * An environment read verbatim to its end: raw where `raw_tex` is on, else
- * nothing.
+ * An environment read verbatim to its end, one of its name in it whole: raw
+ * where `raw_tex` is on, else nothing.
  *
  * @see Text.Pandoc.Readers.LaTeX.rawVerbEnv
  * @param {string} name
@@ -3305,7 +3722,12 @@ function rawEnv(name, start) {
  * @returns {Parser<Blocks>}
  */
 function rawVerbEnv(name, start) {
-  const read = withRaw(verbEnv(name));
+  const nested = begin_(name);
+  const body = manyTill(
+    alt((ctx) => (nested(ctx) === FAIL ? FAIL : body(ctx)), anyTok),
+    end_(name),
+  );
+  const read = withRaw(withVerbatimMode(body));
   return (ctx) => {
     const pos = ctx.state.at;
     const r = read(ctx);
@@ -3368,8 +3790,34 @@ export function block(ctx) {
     default:
       first = () => FAIL;
   }
-  return alt(first, paragraph, groupedBlock)(ctx);
+  return alt(
+    first,
+    paragraph,
+    (c) => (closedGroupAhead(c) === FAIL ? FAIL : groupedBlocks(c)),
+    unmatchedGroupDelimiter,
+  )(ctx);
 }
+
+const endOfDocument = lookAhead(end_('document'));
+const groupEnd = alt(egroup, (ctx) => {
+  if (endOfDocument(ctx) === FAIL) return FAIL;
+  popGroupMacros(ctx);
+  return undefined;
+});
+const toGroupEnd = manyTill(block, groupEnd);
+
+/**
+ * A group's blocks; one still open at `\end{document}` ends there, as in
+ * TeX.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.groupedBlocks
+ * @type {Parser<Blocks>}
+ */
+const groupedBlocks = attempt((ctx) => {
+  if (bgroup(ctx) === FAIL) return FAIL;
+  const bs = toGroupEnd(ctx);
+  return bs === FAIL ? FAIL : bs.flat();
+});
 
 const manyBlocks = many(block);
 

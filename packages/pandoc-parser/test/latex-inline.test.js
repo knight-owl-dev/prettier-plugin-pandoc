@@ -51,8 +51,19 @@ const CASES = {
   'LaTeX3 case changing':
     "\\DeclareUppercaseExclusions{iPhone, eBay}\n\\DeclareTitlecaseExclusions{of,the}\n\\DeclareLowercaseExclusions{NASA}\n\\AddToNoCaseChangeList{\\foo}\n\\DeclareCaseChangeEquivalent\\bar{\\baz}\n\\DeclareUppercaseMapping[de]{x}{y}\n\\DeclareLowercaseMapping{x}{y}\n\\DeclareTitlecaseMapping[de]{x}{y}\n\n\\MakeUppercase{an iPhone and \\emph{eBay}, \\NoCaseChange{keep} $x$ \\texttt{code} \\cite{key} \\textsuperscript{sup} ``q'' \\href{u}{link}}\n\n\\MakeUppercase[lang=de]{straße} \\MakeLowercase{NASA and NATO \\textbf{BOLD}} \\uppercase{ǆx}\n\n\\MakeTitlecase{\\emph{ǆa} of \\textbf{the} world} \\MakeTitlecase[words=all]{war of the worlds ﬂy \\emph{x y}}\n\n\\MakeTitlecase{ßa} \\MakeTitlecase{ა} \\MakeTitlecase{{} \\textsuperscript{s} z}\n\n\\MakeTitlecase{\\NoCaseChange{x}y} \\MakeTitlecase[words=all]{a\\\\b c~d}\n\nx\\CaseSwitch{a}{b}{c}{d}y \\NoCaseChange{n}\n\n\\MakeUppercase{a\\NoCaseChange{b}c} \\MakeUppercase{\\footnote{note} x}\n\n\\MakeTitlecase{ᾷ} \\MakeTitlecase{ﬂ} \\MakeTitlecase[words=all]{ǉ ῳ}\n",
   acronyms: '\\gls{api} \\Glspl{api} \\acf{x} \\acsp{y}',
+  'cleveref labels':
+    '\\section{A}\\label[sec]{s}\n\nSee \\ref{s}. \\label[eq]{e}\\cref{e}\n\n\\begin{figure}\\caption[s]{A \\label[fig]{f}}\\label [fig]\n{g}\\end{figure}',
   'inline code after spaces':
     '\\mintinline{c} |x y| \\lstinline [language=C] {a b} \\lstinline  +q+ \\verb|z|',
+  'plain TeX font setup':
+    '\\font\\tenBbb=msbm10 at 12pt \\font\\x = cmr10 scaled\\magstep1 \\font\\y=a scaled 1200 \\newfam\\Bbbfam \\textfont\\Bbbfam=\\tenBbb \\scriptfont1=\\seveni \\scriptscriptfont\\Bbbfam=\\fiveBbb text',
+  'package messages, struts and paths':
+    'a \\PackageError{p}{m}{h} b\\ClassWarning{c}{d} e\n\n\\PackageInfo{a}{b}\n\n\\strut x\\strut{} \\path{a\\_b}',
+  rules:
+    '\\hrule height 1ex width0.6pt\nText\n\n\\vrule width 1pt text \\hrule\n\na\\vrule height1truecm b \\rule{1em}{2pt}\n\n\\noindent\\rule{\\linewidth}{0.4pt} after\n\n\\rule{0pt}{2pt}\n\nx \\rule[1pt]{0.5\\textwidth}{1pt} y',
+  'boxes in a paragraph':
+    '\\centerline{b} c\n\n\\resizebox{1cm}{!}{x} y\n\n\\rotatebox{9}{r} \\hbox{a b}',
+  'running heads': 'a \\markboth{x}{y} b\n\n\\markright{z} c',
 };
 
 for (const [name, text] of Object.entries(CASES)) {

@@ -42,6 +42,8 @@ const CASES = {
     '\\newif\\iffoo\n\\iffalse \\ifx ab c\\fi d\\else e\\fi\n\n\\iftrue x\\iffoo y\\fi z\\else w\\fi\n\n\\iffalse a\\iffoo b\\else c\\fi d\\else e\\fi f\n\n\\let\\myif\\iftrue \\iffalse \\myif g\\fi h\\else i\\fi\n\n\\iftrue j \\iffalse',
   'expansions: of a special macro, of defaults, of a final newline':
     '\\def\\foo{bar}\\def\\x{a\n}\n\\iftrue\\foo\\fi\n\n\\newcommand{\\opt}[2][#2]{(#1)}\\opt{x} \\opt[y]{z}\n\n\\x\nb\n\n\\x % c\nd\n\n\\x\n\ne\n',
+  'environments defined':
+    '\\newenvironment{e}[1]{[#1:}{]}\n\\begin{e}{x}body\\end{e}\n\n\\DeclareMathOperator{\\op}{op}$\\op x$',
   'number of arguments':
     '\\newcommand{\\qa}[ 2 ]{#1#2}\\qa xy \\newcommand{\\qb}[(1)]{#1}\\qb z \\newcommand{\\qc}[0x2]{#2#1}\\qc pq \\newcommand{\\qd}[-1]{<#1>}\\qd',
   theorems:
