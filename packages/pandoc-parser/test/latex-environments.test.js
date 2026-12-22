@@ -52,8 +52,14 @@ const CASES = {
     '\\begin{longtable}{ll}\n\\toprule h & i \\\\ \\midrule \\endhead\n\\caption{In foot} \\\\ \\bottomrule \\endfoot\n1 & 2 \\\\\\noalign{\\smallskip}\n3 & 4\n\\end{longtable}',
   'a longtable with a last foot':
     '\\begin{longtable}[]{@{}ll@{}}\n\\toprule\\noalign{}\n\\begin{minipage}[b]{1cm}\\raggedright\nH\n\\end{minipage} & B \\\\\n\\midrule\\noalign{}\n\\endhead\n\\bottomrule\\noalign{}\n\\endlastfoot\n\\\\ a & b \\\\\n\\end{longtable}',
+  'ampersands in URLs':
+    '\\begin{tabular}{ll}\n\\url{http://a.b/?x&y} & \\href{http://c&d}{t} \\\\ \\nolinkurl{a&b} & \\path{q} \\\\\n\\end{tabular}',
   'cells with spaced arguments and decorations':
     '\\begin{tabular}{lll}\n\\multicolumn{2}{@{}c@{}}{x} & y \\\\ \\multicolumn {2}\n{>{\\bf}r|}\n{z} & \\multirow [t] {2} [1] {*} [2pt] {m} \\\\ a & b & \\\\ \\multirow{2}{3{c}m}{n} & \\multicolumn{2}{!{x}l<{y}}{o}\\\\ & p & q\n\\end{tabular}',
+  adjustbox:
+    '\\begin{adjustbox}{width=1cm}\n\\begin{tabular}{l}a\\end{tabular}\n\\end{adjustbox}',
+  'a tikzpicture in a tikzpicture':
+    '\\begin{tikzpicture}\\node{\\begin{tikzpicture}x\\end{tikzpicture}};\\end{tikzpicture} after',
 };
 
 for (const [name, text] of Object.entries(CASES)) {

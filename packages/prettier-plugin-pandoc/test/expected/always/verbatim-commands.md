@@ -7,7 +7,8 @@ inline, as do \Verb|\section{y}|, \lstinline[l]|\section{z}| and
 Some words \lstinline{long body here
 with more words} and the tail of it: an `\lstinline` body runs across lines.
 
-A space after a `\mintinline` language opens no body, aaa bbb \mintinline{c} |\section{x}| ccc ddd.
+A space before a `\mintinline` body is skipped, aaa bbb
+\mintinline{c} |\section{x}| ccc ddd.
 
 Options keep their braced values: Call
 \lstinline[morekeywords={__init__,self}]|x| here.

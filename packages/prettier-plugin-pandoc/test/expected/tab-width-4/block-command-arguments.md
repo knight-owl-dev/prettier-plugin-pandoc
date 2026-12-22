@@ -30,7 +30,7 @@ b
 
 \blockquote{A quote}. b
 
-\clearpage .5em{a dimension without a leading digit, and a group
+\vspace .5em{a dimension without a leading digit, and a group
 
 * that Pandoc holds raw
 * list markers and all}
