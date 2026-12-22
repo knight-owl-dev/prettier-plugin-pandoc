@@ -8,9 +8,9 @@
 FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
 
 # renovate: datasource=github-release-attachments depName=jgm/pandoc
-ARG PANDOC_AMD64=3.14@sha256:c5f4720cdefb3f7bdc5d07202ef579feef0d1370773c873804dd8fdaa8c4f1b8
+ARG PANDOC_AMD64=3.15@sha256:b1b952cf00581713d9141f571b1855bc40fc766061ea97e51bba6f48efa0ddac
 # renovate: datasource=github-release-attachments depName=jgm/pandoc
-ARG PANDOC_ARM64=3.14@sha256:c692f3d78a415741bbbac4cdbbbe26fa7edca1f43d2301b982fbf4009cc8cf7f
+ARG PANDOC_ARM64=3.15@sha256:715e5137b7594c243c4f5462ebae6d62d9d3f5bfa826f4ae833ade5e40a07052
 
 ARG TARGETARCH
 
