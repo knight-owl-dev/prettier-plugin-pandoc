@@ -14,7 +14,7 @@ DOCKER_TTY ?= $(if $(IS_TTY),-t)
 .PHONY: resolve test test-image lint lint-fix lint-actions lint-docker lint-js \
 	lint-js-fix lint-md lint-md-fix lint-md-fmt lint-md-fmt-fix lint-sh lint-spell help \
 	fuzz-print fuzz-parser shrink probe snapshots-diff snapshots-write bench \
-	bench-compare pandoc-drift tables pandoc-lint bun-check release
+	bench-compare pandoc-drift pandoc-cases tables pandoc-lint bun-check release
 
 # Node, npm and Pandoc come from the compose services (docker-compose.yaml),
 # never the host. They run as the invoking user, so node_modules on the mount
@@ -79,6 +79,10 @@ bench: test-image node_modules/.package-lock.json
 # In the `fetch` service: it reads Hackage.
 pandoc-drift: test-image
 	@$(COMPOSE) run --rm -T fetch node tools/drift.mjs
+
+# In the `fetch` service: Pandoc's cases come from its sdist.
+pandoc-cases: test-image node_modules/.package-lock.json
+	@$(COMPOSE) run --rm -T fetch node tools/pandoc-cases.mjs '$(MATCH)' '$(SHOW)'
 
 # In the `fetch` service, then formatted as the linter wants them.
 tables: test-image node_modules/.package-lock.json
@@ -201,6 +205,7 @@ help:
 	@echo "  make bench             Benchmark the parser and plugin [WHAT RUNS]"
 	@echo "  make bench-compare     Benchmark against REF (default main) [WHAT RUNS]"
 	@echo "  make pandoc-drift      What moved upstream since the Pandoc the port was reviewed on"
+	@echo "  make pandoc-cases      Read Pandoc's own test cases with both [MATCH SHOW]"
 	@echo "  make tables            Generate the tables taken from upstream data again"
 	@echo "  make pandoc-lint       Lint a manuscript (FILES=<file.md ...> [ARGS])"
 	@echo "  make bun-check         Compile pandoc-lint with Bun; check it lints as Node does"

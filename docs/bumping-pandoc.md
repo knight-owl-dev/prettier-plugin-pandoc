@@ -37,11 +37,14 @@ gh pr checkout <number>
 make test-image
 make pandoc-drift
 make test > .scratch/pandoc-<release>/test.log
+make pandoc-cases SHOW=1000 > .scratch/pandoc-<release>/cases.log
 ```
 
 The test image is one tag for every branch: build it again after switching
 branches, or the oracle is whichever Pandoc built last. `make test`'s failures
-are the regression, each a document the port now reads differently.
+are the regression, each a document the port now reads differently;
+`pandoc-cases` adds those among the new release's own tests (playbook § Read
+Pandoc's own cases).
 
 `pandoc-drift` writes `.scratch/pandoc-<release>/`:
 
@@ -140,6 +143,7 @@ changed (the library's diff shows its `LICENSE`); each package's copy follows.
 ```sh
 make test
 make lint
+make pandoc-cases
 make fuzz-print SEED=1
 make fuzz-parser KIND=markdown SEED=1
 make fuzz-parser KIND=containers SEED=1
@@ -149,7 +153,7 @@ make fuzz-parser KIND=latex EXT=+raw_tex-latex_macros SEED=1
 make fuzz-parser KIND=latex-tables EXT=+raw_tex-latex_macros SEED=1
 ```
 
-Run several seeds of each, as the [playbook](playbook.md) says (§ Fuzz before a
-printer or parser PR). The PR merges once green, by rebase when its commits are
-the ports, one per change, and a port whose reads changed is then released
-(README § Releasing).
+Run several seeds of each fuzzer, as the [playbook](playbook.md) says (§ Fuzz
+before a printer or parser PR). The PR merges once green, by rebase when its
+commits are the ports, one per change, and a port whose reads changed is then
+released (README § Releasing).

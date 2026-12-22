@@ -104,6 +104,20 @@ make pandoc-drift
 Lists what moved upstream since the Pandoc the port was reviewed on, for the
 review that [Bumping Pandoc](bumping-pandoc.md) walks through.
 
+## Read Pandoc's own cases
+
+```sh
+make pandoc-cases
+make pandoc-cases MATCH=9171 SHOW=20
+```
+
+Reads the inputs of Pandoc's `test/command/` and its readers' test files, from
+the oracle's release, with `pandoc-parser` and Pandoc, a LaTeX input as raw TeX
+and in Markdown too. The first `SHOW` differences print with where the two part.
+`MATCH` keeps the cases whose file name contains it. Cases for an extension the
+port does not read are counted as skipped; one ported comes off `UNPORTED` in
+`tools/pandoc-cases.mjs`.
+
 ## Generate the tables again
 
 ```sh
