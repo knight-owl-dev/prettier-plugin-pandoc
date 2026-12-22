@@ -6,45 +6,17 @@
 import { SYNTAXES } from './syntaxes.js';
 
 /**
- * Whether `fn` matches a glob whose `*` matches any run of characters.
- *
- * @see Skylighting.Core.matchGlob
- * @param {string} glob
- * @param {string} fn
- * @returns {boolean}
- */
-export function matchGlob(glob, fn) {
-  const g = [...glob];
-  const f = [...fn];
-  const match = (i, j) => {
-    if (i === g.length) return j === f.length;
-    if (g[i] === '*') {
-      for (let k = j; k <= f.length; k++) if (match(i + 1, k)) return true;
-      return false;
-    }
-    return j < f.length && g[i] === f[j] && match(i + 1, j + 1);
-  };
-  return match(0, 0);
-}
-
-/**
- * The names of the syntaxes for a file name, in the syntax map's order.
- *
- * @see Skylighting.Core.syntaxesByFilename
- * @param {string} fn
- * @returns {string[]}
- */
-export const syntaxesByFilename = (fn) =>
-  SYNTAXES.filter(([, globs]) => globs.some((g) => matchGlob(g, fn))).map(
-    ([name]) => name,
-  );
-
-/**
- * The names of the syntaxes for a file extension, its dot optional.
+ * The names of the syntaxes for a file extension, its dot optional and its
+ * case ignored, in the syntax map's order: those with `*.ext` itself among
+ * their globs, as Skylighting indexes them.
  *
  * @see Skylighting.Core.syntaxesByExtension
  * @param {string} ext
  * @returns {string[]}
  */
-export const syntaxesByExtension = (ext) =>
-  syntaxesByFilename(`*.${ext.startsWith('.') ? ext.slice(1) : ext}`);
+export function syntaxesByExtension(ext) {
+  const glob = (ext.startsWith('.') ? `*${ext}` : `*.${ext}`).toLowerCase();
+  return SYNTAXES.filter(([, globs]) => globs.includes(glob)).map(
+    ([name]) => name,
+  );
+}
