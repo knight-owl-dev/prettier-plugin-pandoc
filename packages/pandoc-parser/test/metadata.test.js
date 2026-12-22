@@ -68,6 +68,7 @@ const CASES = {
     '---\n|\n\nx\n---\n\nBody.',
   'a root scalar at column 0 in a list item': '+ ---\n>\n  }\n  ---\n',
   'a root block scalar indented a column': '---\n>\n x\n---\n\nBody.',
+  'keys of one text': yaml('1: x\nb: {~: p, "~": q}\n"1": y'),
   'flow collections closed further in': yaml(
     'a: [\n b,\n ]\nc:\n  d: {e: 1,\n   f: 2\n   }',
   ),
@@ -86,6 +87,21 @@ for (const [name, text] of Object.entries(CASES)) {
     assertNested(readMarkdown(text).blocks, 0, text.length, 'document');
   });
 }
+
+// `deepEqual` takes keys in any order.
+test("metadata in the order of Pandoc's", () => {
+  const texts = [
+    yaml('title: T\nb:\n  z: 1\n  a: 2\n  m: 3\na: 1\nb_: x\nauthor: A'),
+    yaml('1.5: x\nb: y\n"1.5": z'),
+    '% T\n% A\n% D\n\nBody.',
+    '% T\n\n---\nz: 1\ntitle: U\na: 2\n---\n\n---\nb: 1\nz: 3\n---\n',
+  ];
+  const order = (ast) => JSON.stringify(ast.meta);
+  for (const text of texts) {
+    const read = withoutSpans(readMarkdown(text));
+    assert.equal(order(read), order(pandocAst(text)));
+  }
+});
 
 test("an unclosed flow sequence fails the read, as it does Pandoc's", () => {
   const text = '---\na: [b\n...\n\nBody.';
@@ -137,8 +153,6 @@ const DECODING = {
   'collection keys of one value': '? [a]\n: 1\n? [a]\n: 2',
   'an alias key of the same value': '&a a: b\n*a : c',
   'a merge key given again': '<<: {x: 1}\n<<: {y: 2}',
-  'keys of one text': '1: x\n"1": y',
-  'keys of one text, then a collection key': '1: x\n"1": y\n[a]: z',
   'a collection key, then keys of one text': '[a]: z\n1: x\n"1": y',
   'an alias key of a mapping': 'a: &x {b: 1}\n*x : 2',
   "a value failing before its mapping's key given again": 'a: 1\na: !!int x',

@@ -55,7 +55,10 @@ for (const [name, text] of Object.entries(CASES)) {
   });
 }
 
-test('metadata keys in order, as Pandoc writes them', () => {
-  const { meta } = readLaTeX('\\title{T}\\date{D}\\author{A}');
-  assert.deepEqual(Object.keys(meta), ['author', 'date', 'title']);
+test("metadata in the order of Pandoc's", () => {
+  const text = '\\title{T}\\date{D}\\author{A}\\title{U}\\nocite{x}';
+  assert.deepEqual(
+    Object.keys(readLaTeX(text).meta),
+    Object.keys(pandocLaTeXAst(text).meta),
+  );
 });

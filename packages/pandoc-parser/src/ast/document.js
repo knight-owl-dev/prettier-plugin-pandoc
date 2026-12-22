@@ -4,7 +4,7 @@ import { API_VERSION, Node } from './nodes.js';
 
 /**
  * A document of `blocks`, with `meta` as Aeson encodes Pandoc's `Meta`: a
- * map of `MetaValue`s.
+ * map of `MetaValue`s, in the order each was first set.
  *
  * @see Text.Pandoc.Builder.doc
  * @see Text.Pandoc.Definition.Pandoc
@@ -13,10 +13,7 @@ import { API_VERSION, Node } from './nodes.js';
  */
 export const doc = (blocks, meta = {}) => ({
   'pandoc-api-version': API_VERSION,
-  // A `Map`: Aeson writes its keys in order.
-  meta: Object.fromEntries(
-    Object.entries(meta).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
-  ),
+  meta,
   blocks,
 });
 

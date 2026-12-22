@@ -9,6 +9,10 @@ same text, run by the Pandoc release [`upstream.json`](upstream.json) names. The
 reader runs with Pandoc's default Markdown extensions and reads raw TeX with a
 port of Pandoc's LaTeX reader.
 
+One difference: metadata keys that are whole numbers (`1: x`) come first, in
+ascending order, as JavaScript objects list them. Pandoc keeps the order
+written.
+
 ## Use
 
 ```js
