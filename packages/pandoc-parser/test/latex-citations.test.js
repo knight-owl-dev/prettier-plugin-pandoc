@@ -23,6 +23,11 @@ const CASES = {
     '\\blockquote{A quote.}\n\n\\blockquote[Author]{With text.}\n\n\\blockcquote[p.~5]{key}{With cite.}.\n\n\\foreignblockquote{french}{Bonjour.}\n\n\\hyphenblockcquote{german}[s]{k}{Hallo}',
   keys: '\\cite{ a , b }  \\cite[{x}]{k} \\cite{k:1-2_3}',
   'definitions in an option': '\\cite[\\def\\z{Z}]{k} \\z',
+  "apacite's prenotes":
+    '\\cite<see>[p. 3]{a} \\cite<e.g.,>{b,c} \\citet [a][b]{k}',
+  'a comment in a key': '\\citep[p]{a%b\n}',
+  'braces in keys': '\\cite{{key, x}, b{c}d, a"b|c<d} x',
+  'symbols in keys': '\\cite{a^b,c$d}',
 };
 
 for (const [name, text] of Object.entries(CASES)) {
