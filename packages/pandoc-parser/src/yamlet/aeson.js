@@ -1,10 +1,11 @@
-// A checked document as Aeson's value, as Pandoc reads it: a key is its
-// scalar's text, two of the same text failing; `.inf` text, `.nan` null.
+// A checked document as Pandoc reads it: a scalar as Aeson's value, `.inf`
+// text and `.nan` null; a mapping in its order, a key its scalar's text.
 //
-// Ported from yamlet-aeson's `Yamlet.Aeson`, and the decoder of maps in
-// yamlet's `Yamlet.Internal.FromYaml`.
+// Ported from yamlet-aeson's `Yamlet.Aeson`, and Pandoc's
+// `Text.Pandoc.Readers.Metadata` over yamlet's
+// `Yamlet.Internal.FromYaml`.
 
-import { describeNode, Failure, inputText, scalarValue } from './compose.js';
+import { describeNode, Failure, scalarValue } from './compose.js';
 
 /** @typedef {import('./compose.js').Node} Node */
 /** @typedef {import('./schema.js').Scientific} Scientific */
@@ -21,8 +22,7 @@ const FAILED = Symbol('failed');
 
 /**
  * A checked node as Aeson's value. Throws the failure first in the text;
- * a node's failures are all found, those of a mapping's entries before its
- * keys given again.
+ * a node's failures are all found.
  *
  * @see Yamlet.Internal.FromYaml.runParserWithin
  * @param {Node} n
@@ -49,7 +49,7 @@ function parseValue(n, failures) {
     const xs = n.items.map((x) => parseValue(x, failures));
     return xs.includes(FAILED) ? FAILED : xs;
   }
-  if (n.kind === 'map') return uniqueEntries(n, failures);
+  if (n.kind === 'map') return entries(n, failures);
   const v = scalarValue(n);
   if (typeof v === 'bigint') return { number: { coefficient: v, exponent: 0 } };
   if (v === null || typeof v !== 'object') return v;
@@ -62,18 +62,16 @@ function parseValue(n, failures) {
 }
 
 /**
- * A mapping's entries, each key its scalar's text: a collection key fails,
- * as does a key of the text of one before it, `"1"` after `1`.
+ * A mapping's entries, each key its scalar's text: a collection key fails;
+ * of keys of one text, `1` and `"1"`, the last value in the first's place.
  *
- * @see Yamlet.Internal.FromYaml.uniqueEntries
- * @see Yamlet.Internal.FromYaml.insertUnique
- * @see Yamlet.Aeson.KeyText
+ * @see Text.Pandoc.Readers.Metadata.OrderedYaml
+ * @see Text.Pandoc.MetaFields.fromList
  * @param {Node} n
  * @param {Failure[]} failures
  */
-function uniqueEntries(n, failures) {
+function entries(n, failures) {
   const out = new Map();
-  const again = [];
   let failed = false;
   for (const [k, v] of n.pairs) {
     if (k.kind !== 'scalar') {
@@ -82,14 +80,7 @@ function uniqueEntries(n, failures) {
     }
     const x = parseValue(v, failures);
     if (k.kind !== 'scalar' || x === FAILED) failed = true;
-    else if (out.has(k.text)) again.push(k);
     else out.set(k.text, x);
   }
-  // yamlet gives the keys given again last first.
-  for (const k of again.reverse()) {
-    const text = inputText(k);
-    const message = `duplicate key${text === null ? '' : ` ${text}`} after conversion`;
-    failures.push(new Failure(k.offset, message));
-  }
-  return failed || again.length > 0 ? FAILED : out;
+  return failed ? FAILED : out;
 }

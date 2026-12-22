@@ -7,7 +7,7 @@
 // fields bare. Values are never mutated once built: builders share them.
 
 /** The pandoc-types version Pandoc writes into its JSON. */
-export const API_VERSION = Object.freeze([1, 23, 1, 2]);
+export const API_VERSION = Object.freeze([1, 24]);
 
 /**
  * A `Block` or `Inline`: its constructor `t`, its content `c` (undefined for

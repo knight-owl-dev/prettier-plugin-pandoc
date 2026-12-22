@@ -49,26 +49,24 @@ export function yamlBsToMeta(readBlocks, text, at, place) {
   const [first] = xs;
   // expected YAML object
   if (!(first instanceof Map)) return null;
-  return yamlMap(readBlocks, first, at);
+  return orderedYamlMap(readBlocks, first, at);
 }
 
 /**
- * A mapping as metadata: keys ending in `_` left out.
+ * A mapping as metadata, in its order: keys ending in `_` left out.
  *
- * @see Text.Pandoc.Readers.Metadata.yamlMap
+ * @see Text.Pandoc.Readers.Metadata.orderedYamlMap
  * @param {ReadBlocks} readBlocks
  * @param {Map<string, Value>} o
  * @param {number} at
  * @returns {Record<string, MetaValue>}
  */
-function yamlMap(readBlocks, o, at) {
-  const keys = [...o.keys()].filter((k) => !k.endsWith('_')).sort(compare);
+function orderedYamlMap(readBlocks, o, at) {
+  const keys = [...o.keys()].filter((k) => !k.endsWith('_'));
   return Object.fromEntries(
     keys.map((k) => [k, yamlToMetaValue(readBlocks, o.get(k), at)]),
   );
 }
-
-const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
  * A value as metadata: text and numbers read again, booleans as they are,
@@ -90,7 +88,9 @@ function yamlToMetaValue(readBlocks, v, at) {
       c: v.map((x) => yamlToMetaValue(readBlocks, x, at)),
     };
   }
-  if (v instanceof Map) return { t: 'MetaMap', c: yamlMap(readBlocks, v, at) };
+  if (v instanceof Map) {
+    return { t: 'MetaMap', c: orderedYamlMap(readBlocks, v, at) };
+  }
   return normalizeMetaValue(readBlocks, showNumber(v.number), at);
 }
 
