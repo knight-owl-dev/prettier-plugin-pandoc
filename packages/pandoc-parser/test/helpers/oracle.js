@@ -17,14 +17,15 @@ import { join } from 'node:path';
 export const TAB_STOPS = [2, 4, 8];
 
 /**
- * Pandoc's AST of `text`, as its JSON.
+ * Pandoc's AST of `text`, its extensions changed by `ext`, as its JSON.
  *
  * @param {string} text
  * @param {number} [tabStop]
+ * @param {string} [ext]
  * @returns {object}
  */
-export function pandocAst(text, tabStop = 4) {
-  const args = ['-f', 'markdown', '-t', 'json', `--tab-stop=${tabStop}`];
+export function pandocAst(text, tabStop = 4, ext = '') {
+  const args = ['-f', `markdown${ext}`, '-t', 'json', `--tab-stop=${tabStop}`];
   return JSON.parse(pandoc(args, text));
 }
 
