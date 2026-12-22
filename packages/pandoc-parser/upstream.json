@@ -1,7 +1,7 @@
 {
   "pandoc": {
-    "release": "3.14",
-    "sha256": "94804ddd05c67e9ad91740e7c010ba4ed4da96fada0f0b66d668e90cdd8aea38"
+    "release": "3.15",
+    "sha256": "9709d3fc08d927eabbd158c605490f74bf803fab83287b8e269051c46d9a53b4"
   },
   "modules": {
     "Text.Pandoc.App": "3.11",
@@ -20,22 +20,22 @@
     "Text.Pandoc.Parsing.Lists": "3.13",
     "Text.Pandoc.Parsing.Math": "3.13",
     "Text.Pandoc.Parsing.Smart": "3.11",
-    "Text.Pandoc.Parsing.State": "3.11",
+    "Text.Pandoc.Parsing.State": "3.15",
     "Text.Pandoc.Readers.HTML": "3.15",
     "Text.Pandoc.Readers.HTML.Parsing": "3.15",
     "Text.Pandoc.Readers.HTML.TagCategories": "3.11",
-    "Text.Pandoc.Readers.LaTeX": "3.14",
-    "Text.Pandoc.Readers.LaTeX.Citation": "3.13",
-    "Text.Pandoc.Readers.LaTeX.Inline": "3.13",
+    "Text.Pandoc.Readers.LaTeX": "3.15",
+    "Text.Pandoc.Readers.LaTeX.Citation": "3.15",
+    "Text.Pandoc.Readers.LaTeX.Inline": "3.15",
     "Text.Pandoc.Readers.LaTeX.Lang": "3.11",
-    "Text.Pandoc.Readers.LaTeX.Macro": "3.14",
-    "Text.Pandoc.Readers.LaTeX.Math": "3.11",
-    "Text.Pandoc.Readers.LaTeX.Parsing": "3.14",
+    "Text.Pandoc.Readers.LaTeX.Macro": "3.15",
+    "Text.Pandoc.Readers.LaTeX.Math": "3.15",
+    "Text.Pandoc.Readers.LaTeX.Parsing": "3.15",
     "Text.Pandoc.Readers.LaTeX.SIunitx": "3.11",
-    "Text.Pandoc.Readers.LaTeX.Table": "3.13",
-    "Text.Pandoc.Readers.Markdown": "3.13",
-    "Text.Pandoc.Readers.Metadata": "3.13",
-    "Text.Pandoc.Shared": "3.13",
+    "Text.Pandoc.Readers.LaTeX.Table": "3.15",
+    "Text.Pandoc.Readers.Markdown": "3.15",
+    "Text.Pandoc.Readers.Metadata": "3.15",
+    "Text.Pandoc.Shared": "3.15",
     "Text.Pandoc.Sources": "3.11",
     "Text.Pandoc.TeX": "3.13",
     "Text.Pandoc.Translations": "3.11",
@@ -50,23 +50,23 @@
   },
   "libraries": {
     "aeson": {
-      "version": "2.3.2.0",
-      "sha256": "c30d187d60fb81b0f93f72442ee6b1abd2709fc3b5e3befcf4173f6b30983458",
+      "version": "2.3.3.0",
+      "sha256": "8ad42c9c10f64d51534a61feb5021cdd647999b5a7cbe14f03c5bb91f6ef8353",
       "modules": []
     },
     "commonmark": {
-      "version": "0.3.2",
-      "sha256": "ba4232bdbb529d6869d9eef3100ee8f2252254b79a983c560744c305c9d20e60",
+      "version": "0.4",
+      "sha256": "2baf8668f2d76e8a2ab4484593a0f0246ccf718c50e447d2bae479c56457396f",
       "modules": ["Commonmark.Entity"]
     },
     "doclayout": {
-      "version": "0.6",
-      "sha256": "32b5385063385039eba138c79cabd88fed140fdbc1703a3380664fe96d006c33",
+      "version": "0.6.1",
+      "sha256": "cd1dc16c8ebde9b7d98eb8e303391599d3e194aaf832c0f659443bbb38c4d1d9",
       "modules": ["Text.DocLayout"]
     },
     "emojis": {
-      "version": "0.1.6",
-      "sha256": "8276ce47974cd0dcad1855a6e1e78350c6af00fd89136060762d61b68c0bf265",
+      "version": "0.1.6.1",
+      "sha256": "1334e86528b7a28dd5b9bc6552dc3d7c2e35740b98d9463252c9b96997c5faeb",
       "modules": []
     },
     "filepath": {
@@ -89,11 +89,12 @@
       ]
     },
     "pandoc-types": {
-      "version": "1.23.1.2",
-      "sha256": "81ddadbca8c524dce6cc5d94422598e2ccd72e12a67d8bf242fdcc4ab901519b",
+      "version": "1.24",
+      "sha256": "45732ea80d0f51c28ff293d07b152bf6a577ab67c295f84b696dae62a34e9b70",
       "modules": [
         "Text.Pandoc.Builder",
         "Text.Pandoc.Definition",
+        "Text.Pandoc.MetaFields",
         "Text.Pandoc.Walk"
       ]
     },
@@ -113,8 +114,8 @@
       "modules": ["Data.Scientific"]
     },
     "skylighting-core": {
-      "version": "0.15.0.1",
-      "sha256": "498d56e66175f1a58e5724a5f9ac4fc7c894252ce3886f9fc20e5dfb18c3f6b3",
+      "version": "0.16.1.1",
+      "sha256": "6f98be9b518b7f0446fe70e6e5c13472971fee39a574db59abf2ce3a3a78d242",
       "modules": ["Skylighting.Core"]
     },
     "tagsoup": {
@@ -142,8 +143,8 @@
       "modules": ["Text.Collate.Lang"]
     },
     "yamlet": {
-      "version": "1.0.0.1",
-      "sha256": "615cd15d49adc828d5a509c007a8cf91e9f0b4695e1a2eab7059b1913e29eeea",
+      "version": "1.0.0.2",
+      "sha256": "ac8a0840b3f8b940c2d40dbee13d5c39881c899b8254f1162dbc87787cadf7cf",
       "modules": [
         "Yamlet",
         "Yamlet.Error",
