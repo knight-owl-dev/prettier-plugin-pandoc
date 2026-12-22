@@ -46,6 +46,26 @@ for (const [name, text] of Object.entries(CASES)) {
   });
 }
 
+// Elements read whole, as raw HTML.
+const RAW = {
+  'elements HTML closes':
+    '<p><div>*x*</div></p>\n\n<table><tr><td>*a*<td>*b*</table>\n\n<ul><li>*a*<ul><li>*b*</ul><li>c</ul>\n\n<p>*a*<p>*b*</p>\n\n<td><b>*c*</td>\n\n<h1>*d*<h2>e</h2></h1>',
+  'elements left open':
+    '<table><tr><td>*a*</td>\n\n<section><p>*b*</p>\n\n<table>\n\n<nav>\n\n<nav>*c*</nav>',
+  'void elements': '<hr>*x*</hr>\n\n<meta>*y*</meta>',
+};
+
+for (const [name, text] of Object.entries(RAW)) {
+  test(`${name}, no markdown in them: Pandoc's AST`, () => {
+    const ext = '-markdown_in_html_blocks-native_divs';
+    const extensions = ext.match(/-\w+/g);
+    assert.deepEqual(
+      withoutSpans(readMarkdown(text, { extensions })),
+      pandocAst(text, 4, ext),
+    );
+  });
+}
+
 test('spans: a block tag, its contents and its closing tag', () => {
   const text = '<section>\n\n*a*\n\n</section>\n';
   const blocks = readMarkdown(text).blocks;

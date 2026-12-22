@@ -51,6 +51,8 @@ import { lastStarting } from '../source-text.js';
  *   not found: `references.js` unresolved.
  * @property {Held<{kind: 'yaml' | 'title', start: number, end: number}> | null}
  *   metadataBlocks Each metadata block read: its kind and span.
+ * @property {import('../html.js').UnclosedHtml | null} unclosedHtml The
+ *   HTML elements the text being read is known to leave unclosed.
  * @property {Map<string, import('../latex/parsing.js').Macro>} macros The
  *   TeX macros defined so far.
  * @property {Record<string, unknown>} meta The document's metadata so far.
@@ -121,6 +123,7 @@ export const defaultParserState = (options) => ({
   logMessages: null,
   unresolved: null,
   metadataBlocks: null,
+  unclosedHtml: null,
   sources: null,
 });
 

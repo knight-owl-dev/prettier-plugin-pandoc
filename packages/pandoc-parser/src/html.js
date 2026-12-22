@@ -170,6 +170,64 @@ const BLOCK_TAGS = new Set([
   ...EPUB_TAGS,
 ]);
 
+// cspell:disable
+const CELLS = ['th', 'td'];
+const HEADINGS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'];
+const CLOSE_P = new Set([
+  ...['address', 'article', 'aside', 'blockquote', 'dir', 'div', 'dl'],
+  ...['fieldset', 'footer', 'form', ...HEADINGS, 'header', 'hr', 'main'],
+  ...['menu', 'nav', 'ol', 'p', 'pre', 'section', 'table', 'ul'],
+]);
+// The elements each opening tag closes, first those it names itself.
+const CLOSED_BY = new Map([
+  ['body', ['head']],
+  ['a', ['a']],
+  ['li', ['li']],
+  ['th', CELLS],
+  ['td', CELLS],
+  ['tr', [...CELLS, 'tr', 'colgroup']],
+  ['dd', ['dt', 'dd']],
+  ['dt', ['dt', 'dd']],
+  ['rt', ['rb', 'rt', 'rtc']],
+  ['col', ['col']],
+  ['colgroup', ['col']],
+  ['optgroup', ['optgroup', 'option']],
+  ['form', ['form']],
+  ['label', ['label']],
+  ['map', ['map']],
+  ['object', ['object']],
+  ['thead', ['colgroup']],
+  ['tfoot', ['thead', 'colgroup']],
+  ['tbody', ['tbody', 'tfoot', 'thead', 'colgroup']],
+]);
+const CLOSED_BY_ANY = new Set([
+  ...['meta', 'option', 'style', 'script', 'textarea', 'title'],
+]);
+const CLOSE_HEADINGS = new Set([
+  ...[...HEADINGS, 'dl', 'ol', 'ul', 'table', 'div', 'main', 'p'],
+]);
+const CLOSED_BY_HEADINGS = new Set([...HEADINGS, 'p']);
+// cspell:enable
+
+/**
+ * Whether an opening tag `t1` closes an open element `t2`, by HTML's rules
+ * for tags left out.
+ *
+ * @see Text.Pandoc.Readers.HTML.Parsing.closes
+ * @param {string} t1
+ * @param {string} t2
+ */
+function closes(t1, t2) {
+  if (t2 === 'body' || t2 === 'html') return false;
+  if (CLOSED_BY.get(t1)?.includes(t2) || CLOSED_BY_ANY.has(t2)) return true;
+  if (t2 === 'p' && CLOSE_P.has(t1)) return true;
+  if (t2 === 'select' && t1 !== 'option') return true;
+  if (CLOSE_HEADINGS.has(t1) && CLOSED_BY_HEADINGS.has(t2)) return true;
+  return (
+    BLOCK_TAGS.has(t1) && !BLOCK_TAGS.has(t2) && !EITHER_BLOCK_OR_INLINE.has(t2)
+  );
+}
+
 /** @see Text.HTML.TagSoup.fromAttrib */
 const fromAttrib = (name, tag) =>
   tag.attrs?.find(([k]) => k === name)?.[1] ?? '';
@@ -365,12 +423,47 @@ function balancedTags(open, tags) {
 }
 
 /**
- * An element whose opening tag `f` holds of, to its balanced closing tag,
- * read as written: as many lines as TagSoup counts to the closing tag, as
- * many characters on as its columns differ, then to the next `>`.
+ * The tags of an element, its opening tag `open` first, to its explicit
+ * closing tag, HTML's rules closing the elements in it: `[]` where a tag
+ * closes the element itself, and the offsets of the elements left open
+ * where the text ends first.
  *
- * Pandoc's check that TagSoup warns of nothing at the opening tag tests the
- * opening tag itself, which is no warning: it holds of any.
+ * @see Text.Pandoc.Readers.HTML.htmlElementTags
+ * @param {Tag} open
+ * @param {Iterator<Tag>} tags
+ * @returns {Tag[] | Set<number>}
+ */
+function htmlElementTags(open, tags) {
+  const out = [open];
+  const stack = [{ name: open.name, offset: null }];
+  let offset = 0;
+  for (let next = tags.next(); !next.done; next = tags.next()) {
+    const t = canonicalizeTag(next.value);
+    out.push(t);
+    if (t.t === 'TagPosition') offset = t.offset;
+    else if (t.t === 'TagOpen') {
+      while (stack.length > 0 && closes(t.name, stack.at(-1).name)) stack.pop();
+      if (stack.length === 0) return [];
+      if (!VOID_TAGS.has(t.name)) stack.push({ name: t.name, offset });
+    } else if (t.t === 'TagClose') {
+      const k = stack.findLastIndex(({ name }) => name === t.name);
+      if (k === 0) return out;
+      if (k > 0) stack.length = k;
+    }
+  }
+  return new Set(stack.slice(1).map((e) => e.offset));
+}
+
+/**
+ * Elements a text never closes, by offset: each is one tag, and need not be
+ * lexed to the end again.
+ *
+ * @see Text.Pandoc.Readers.HTML.UnclosedHtml
+ * @typedef {{text: string, offsets: Set<number>}} UnclosedHtml
+ */
+
+/**
+ * An element whose opening tag `f` holds of, to its balanced closing tag.
  *
  * @see Text.Pandoc.Readers.HTML.htmlInBalanced
  * @param {Context} ctx
@@ -378,6 +471,40 @@ function balancedTags(open, tags) {
  * @returns {string | typeof FAIL}
  */
 export function htmlInBalanced(ctx, f) {
+  const read = htmlInBalancedWith(ctx, null, balancedTags, f);
+  return typeof read === 'string' ? read : FAIL;
+}
+
+/**
+ * An element whose opening tag `f` holds of, to its explicit closing tag:
+ * `FAIL` where another tag closes it, and what is unclosed where nothing
+ * does, or `known` holds it.
+ *
+ * @see Text.Pandoc.Readers.HTML.htmlElementInBalanced
+ * @param {Context} ctx
+ * @param {UnclosedHtml | null} known
+ * @param {(tag: Tag) => boolean} f
+ * @returns {string | UnclosedHtml | typeof FAIL}
+ */
+export const htmlElementInBalanced = (ctx, known, f) =>
+  htmlInBalancedWith(ctx, known, htmlElementTags, f);
+
+/**
+ * An element whose opening tag `f` holds of, to the closing tag `matchTags`
+ * finds, read as written: as many lines as TagSoup counts to the closing tag, as
+ * many characters on as its columns differ, then to the next `>`.
+ *
+ * Pandoc's check that TagSoup warns of nothing at the opening tag tests the
+ * opening tag itself, which is no warning: it holds of any.
+ *
+ * @see Text.Pandoc.Readers.HTML.htmlInBalancedWith
+ * @param {Context} ctx
+ * @param {UnclosedHtml | null} known
+ * @param {(open: Tag, tags: Iterator<Tag>) => Tag[] | Set<number>} matchTags
+ * @param {(tag: Tag) => boolean} f
+ * @returns {string | UnclosedHtml | typeof FAIL}
+ */
+function htmlInBalancedWith(ctx, known, matchTags, f) {
   const { text, pos: start } = ctx;
   if (text[start] !== '<') return FAIL;
   // A closing tag is `</` and its name: with none, no element closes, and
@@ -388,8 +515,10 @@ export function htmlInBalanced(ctx, f) {
   const found = tags.next().value;
   if (first?.t !== 'TagPosition' || found?.t !== 'TagOpen') return FAIL;
   const open = canonicalizeTag(found);
-  if (!f(open)) return FAIL;
-  const element = balancedTags(open, tags);
+  if (!f(open) || VOID_TAGS.has(open.name)) return FAIL;
+  if (known?.text === text && known.offsets.has(start)) return known;
+  const element = matchTags(open, tags);
+  if (element instanceof Set) return { text, offsets: element.add(start) };
   const [close, end] = [element.at(-1), element.at(-2)];
   if (close?.t !== 'TagClose' || end?.t !== 'TagPosition') return FAIL;
   let at = start;

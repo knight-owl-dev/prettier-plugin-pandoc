@@ -11,6 +11,7 @@ import * as B from '../ast/builder.js';
 import { isSpace } from '../char.js';
 import { attempt, FAIL, many, manyTill } from '../core.js';
 import {
+  htmlElementInBalanced,
   htmlInBalanced,
   htmlTag,
   isBlockTag,
@@ -121,13 +122,24 @@ const isVerbTag = (tag) =>
 const rawVerbatimBlock = (ctx) => htmlInBalanced(ctx, isVerbTag);
 
 /**
- * An element of a block tag to its closing tag, as written.
+ * An element of a block tag to its closing tag, as written; one never
+ * closed, its tag alone, and what the text leaves unclosed kept.
  *
  * @see Text.Pandoc.Readers.Markdown.strictHtmlBlock
  * @param {Context} ctx
  */
-const strictHtmlBlock = (ctx) =>
-  htmlInBalanced(ctx, (tag) => !isInlineTag(tag));
+function strictHtmlBlock(ctx) {
+  const known = ctx.state.unclosedHtml;
+  const read = htmlElementInBalanced(ctx, known, (tag) => !isInlineTag(tag));
+  if (read === FAIL || typeof read === 'string') return read;
+  updateState(ctx, { unclosedHtml: read });
+  return blockTag(ctx);
+}
+
+const blockTag = (ctx) => {
+  const found = htmlTag(ctx, isBlockTag);
+  return found === FAIL ? FAIL : found.raw;
+};
 
 /**
  * A verbatim element, a block tag's element, or a block tag alone, as
@@ -140,9 +152,7 @@ function htmlElement(ctx) {
   const verbatim = rawVerbatimBlock(ctx);
   if (verbatim !== FAIL) return verbatim;
   const strict = strictHtmlBlock(ctx);
-  if (strict !== FAIL) return strict;
-  const found = htmlTag(ctx, isBlockTag);
-  return found === FAIL ? FAIL : found.raw;
+  return strict === FAIL ? blockTag(ctx) : strict;
 }
 
 /**
