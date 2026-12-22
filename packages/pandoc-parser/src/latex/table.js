@@ -26,7 +26,6 @@ import {
   lookAhead,
   many,
   many1,
-  manyTill,
   notFollowedBy,
   option,
   optional,
@@ -40,6 +39,7 @@ import {
   bgroup,
   braced,
   bracedOrToken,
+  bracketedToks,
   controlSeq,
   egroup,
   end_,
@@ -96,19 +96,18 @@ export function tableEnvironments(block, inline) {
     const bs = many(block)(ctx);
     return bs === FAIL ? FAIL : bs.flat();
   };
+  const captioned = (name, hasWidth) =>
+    toEnd((ctx, start) =>
+      env(name, (c) => {
+        resetCaption(c);
+        const bs = simpTable(block, inline, name, hasWidth)(c, start);
+        return bs === FAIL ? FAIL : addTableCaption(c, bs);
+      })(ctx),
+    );
   const simple = (name, hasWidth) => (ctx, start) =>
     env(name, (c) => simpTable(block, inline, name, hasWidth)(c, start))(ctx);
   return new Map([
-    [
-      'longtable',
-      toEnd((ctx, start) =>
-        env('longtable', (c) => {
-          resetCaption(c);
-          const bs = simpTable(block, inline, 'longtable', false)(c, start);
-          return bs === FAIL ? FAIL : addTableCaption(c, bs);
-        })(ctx),
-      ),
-    ],
+    ['longtable', captioned('longtable', false)],
     [
       'table',
       (ctx) =>
@@ -122,6 +121,7 @@ export function tableEnvironments(block, inline) {
     ['tabular*', toEnd(simple('tabular*', true))],
     ['tabularx', toEnd(simple('tabularx', true))],
     ['tabular', toEnd(simple('tabular', false))],
+    ['xltabular', captioned('xltabular', true)],
     ['supertabular', toEnd(simple('supertabular', false))],
     ['supertabular*', toEnd(simple('supertabular*', false))],
   ]);
@@ -135,10 +135,12 @@ const RULES = [
   ['toprule', true],
   ['bottomrule', true],
   ['midrule', true],
-  ['endhead', true],
-  ['endfirsthead', true],
 ];
 const ruleCommand = alt(
+  (ctx) => {
+    if (controlSeq('noalign')(ctx) === FAIL) return FAIL;
+    return spaces(ctx) === FAIL || braced(ctx) === FAIL ? FAIL : false;
+  },
   ...RULES.map(
     ([name, paren]) =>
       (ctx) =>
@@ -164,6 +166,87 @@ const hline = attempt((ctx) => {
   if (hasParenArg === FAIL || optional(rawopt)(ctx) === FAIL) return FAIL;
   return hasParenArg ? parenArg(ctx) : undefined;
 });
+
+const SECTION_ENDS = ['endfirsthead', 'endhead', 'endfoot', 'endlastfoot'];
+
+/**
+ * The end of a longtable's part before its body, by its command: the first
+ * head's, the head's of later pages, the foot's, or the last foot's.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Table.sectionEnd
+ */
+const sectionEnd = alt(
+  ...SECTION_ENDS.map(
+    (name) => (ctx) => (controlSeq(name)(ctx) === FAIL ? FAIL : name),
+  ),
+);
+const notSectionEnd = notFollowedBy(sectionEnd);
+
+/**
+ * Whether a section ends before `\end{envname}`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Table.hasSections
+ * @param {string} envname
+ * @param {import('./parsing.js').TokList} list
+ */
+function hasSections(envname, list) {
+  for (let cell = list; cell !== null; cell = tail(cell)) {
+    const { type, name } = cell.tok;
+    if (type !== 'CtrlSeq') continue;
+    if (SECTION_ENDS.includes(name)) return true;
+    if (name !== 'end') continue;
+    let next = tail(cell);
+    if (next?.tok.type !== 'Symbol' || next.tok.text !== '{') continue;
+    const inner = [];
+    for (next = tail(next); next !== null; next = tail(next)) {
+      if (next.tok.type === 'Symbol' && next.tok.text === '}') break;
+      inner.push(next.tok);
+    }
+    if (untokenize(inner) === envname) return false;
+  }
+  return false;
+}
+
+/**
+ * A head or foot section: its end's command, its rows, and the caption and
+ * label set when it ends. Rules and empty lines in it are skipped.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Table.tableSection
+ * @param {Parser<Blocks>} block
+ * @param {Parser<Inlines>} inline
+ * @param {Parser<Row>} row
+ */
+function tableSection(block, inline, row) {
+  const setSectionCaption = setCaption(block, inline);
+  const captionLine = attempt((ctx) => {
+    if (spaces(ctx) === FAIL || controlSeq('caption')(ctx) === FAIL) {
+      return FAIL;
+    }
+    if (setSectionCaption(ctx) === FAIL || spaces(ctx) === FAIL) return FAIL;
+    if (optionalLabel(ctx) === FAIL || spaces(ctx) === FAIL) return FAIL;
+    return optionalLbreak(ctx);
+  });
+  const emptyLine = attempt((ctx) =>
+    spaces(ctx) === FAIL ? FAIL : lbreak(ctx),
+  );
+  const rowLine = attempt((ctx) => {
+    if (spaces(ctx) === FAIL || notSectionEnd(ctx) === FAIL) return FAIL;
+    const r = row(ctx);
+    return r === FAIL || lbreak(ctx) === FAIL ? FAIL : r;
+  });
+  const none = (p) => (ctx) => (p(ctx) === FAIL ? FAIL : null);
+  const items = many(
+    alt(none(captionLine), none(hline), none(emptyLine), rowLine),
+  );
+  return attempt((ctx) => {
+    const read = items(ctx);
+    if (read === FAIL || spaces(ctx) === FAIL) return FAIL;
+    const kind = sectionEnd(ctx);
+    if (kind === FAIL) return FAIL;
+    const { caption, lastLabel } = ctx.state.s;
+    return { kind, rows: read.filter((r) => r !== null), caption, lastLabel };
+  });
+}
 
 const lineEnd = alt(controlSeq('\\'), controlSeq('tabularnewline'));
 const optRawopt = optional(rawopt);
@@ -331,7 +414,7 @@ const parseAligns = attempt((ctx) => {
 // The tokens that may hold a `&` that is no column separator.
 const canContainAmp = (t) =>
   t.type === 'CtrlSeq' &&
-  (t.name === 'begin' || t.name === 'verb' || t.name === 'Verb');
+  ['begin', 'verb', 'Verb', 'url', 'href', 'nolinkurl'].includes(t.name);
 
 // A token at `at`'s position, spanning nothing there.
 const setposAt = (ctx) => (t) => ({
@@ -453,7 +536,15 @@ function parseTableCell(block) {
   };
 }
 
-const bars = skipMany(symbol('|'));
+const decorated = alt(symbol('@'), symbol('!'), symbol('>'), symbol('<'));
+const decorations = skipMany(
+  attempt((ctx) => {
+    if (spaces(ctx) === FAIL) return FAIL;
+    return alt(symbol('|'), (c) =>
+      decorated(c) === FAIL || spaces(c) === FAIL ? FAIL : braced(c),
+    )(ctx);
+  }),
+);
 const alignmentArg = optional(braced); // ignore args
 
 /**
@@ -463,10 +554,10 @@ const alignmentArg = optional(braced); // ignore args
  * @type {Parser<{t: string}>}
  */
 function cellAlignment(ctx) {
-  if (bars(ctx) === FAIL) return FAIL;
+  if (decorations(ctx) === FAIL) return FAIL;
   const t = singleChar(ctx);
   if (t === FAIL || alignmentArg(ctx) === FAIL) return FAIL;
-  if (bars(ctx) === FAIL) return FAIL;
+  if (decorations(ctx) === FAIL) return FAIL;
   const c = untoken(t);
   return c === 'l'
     ? AlignLeft
@@ -477,18 +568,23 @@ function cellAlignment(ctx) {
         : AlignDefault;
 }
 
-const inBrackets = (p) => (ctx) =>
-  symbol('[')(ctx) === FAIL
-    ? FAIL
-    : (() => {
-        const x = p(ctx);
-        return x === FAIL || symbol(']')(ctx) === FAIL ? FAIL : x;
-      })();
-const skipBracketed = optional((ctx) =>
-  symbol('[')(ctx) === FAIL ? FAIL : manyTill(anyTok, symbol(']'))(ctx),
-);
-const skipBraced = (ctx) =>
-  symbol('{')(ctx) === FAIL ? FAIL : manyTill(anyTok, symbol('}'))(ctx);
+/**
+ * The opening delimiter of an argument, after spaces and one newline, as in
+ * TeX.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Table.argOpen
+ * @param {string} c
+ */
+const argOpen = (c) =>
+  attempt((ctx) => (sp(ctx) === FAIL ? FAIL : symbol(c)(ctx)));
+const argIn = (open, close) => (p) => (ctx) => {
+  if (argOpen(open)(ctx) === FAIL) return FAIL;
+  const x = p(ctx);
+  return x === FAIL || symbol(close)(ctx) === FAIL ? FAIL : x;
+};
+const inBrackets = argIn('[', ']');
+const inBraces = argIn('{', '}');
+const skipBracketed = optional(bracketedToks);
 const spanOf = (ctx) => {
   const t = braced(ctx);
   return t === FAIL ? FAIL : (readInt(untokenize(t)) ?? 1);
@@ -502,12 +598,10 @@ const spanOf = (ctx) => {
  * @param {Parser<Blocks>} block
  */
 function multirowCell(block) {
-  const contents = (ctx) => {
-    if (symbol('{')(ctx) === FAIL) return FAIL;
+  const contents = inBraces((ctx) => {
     const bs = many(block)(ctx);
-    if (bs === FAIL || symbol('}')(ctx) === FAIL) return FAIL;
-    return bs.flat();
-  };
+    return bs === FAIL ? FAIL : bs.flat();
+  });
   return (ctx) => {
     if (controlSeq('multirow')(ctx) === FAIL) return FAIL;
     // vertical position
@@ -515,7 +609,7 @@ function multirowCell(block) {
     const nrows = spanOf(ctx);
     if (nrows === FAIL) return FAIL;
     if (skipBracketed(ctx) === FAIL) return FAIL; // bigstrut-related
-    if (skipBraced(ctx) === FAIL) return FAIL; // Cell width
+    if (braced(ctx) === FAIL) return FAIL; // Cell width
     if (skipBracketed(ctx) === FAIL) return FAIL; // fine-tuning
     const content = contents(ctx);
     if (content === FAIL) return FAIL;
@@ -552,12 +646,6 @@ function multicolumnCell(block) {
     return inBraces(alt(nestedCell, singleCell))(ctx);
   };
 }
-
-const inBraces = (p) => (ctx) => {
-  if (symbol('{')(ctx) === FAIL) return FAIL;
-  const x = p(ctx);
-  return x === FAIL || symbol('}')(ctx) === FAIL ? FAIL : x;
-};
 
 /**
  * Rows with the empty cells under multirow cells dropped: LaTeX stores
@@ -639,8 +727,8 @@ const hlines = skipMany(hline);
 const ruleRows = many1(hline);
 
 /**
- * A tabular's column spec and rows, its first row the head where rules
- * follow it.
+ * A tabular's column spec and rows: its head a longtable's, else its first
+ * row where rules follow it.
  *
  * @see Text.Pandoc.Readers.LaTeX.Table.simpTable
  * @param {Parser<Blocks>} block
@@ -670,7 +758,28 @@ function simpTable(block, inline, envname, hasWidthParameter) {
       ];
       for (const p of tail) if (p(c) === FAIL) return FAIL;
       if (hlines(c) === FAIL || spaces(c) === FAIL) return FAIL;
-      const header = option(
+      let { caption: capt, lastLabel } = c.state.s;
+      const sections = hasSections(envname, c.state.input)
+        ? many(tableSection(block, inline, row))(c)
+        : [];
+      if (sections === FAIL) return FAIL;
+      const section = (kind) => sections.find((x) => x.kind === kind);
+      // The first head's caption is the table's; another section's repeats
+      // it.
+      const firstHead = section('endfirsthead');
+      if (firstHead !== undefined) {
+        ({ caption: capt, lastLabel } = firstHead);
+      } else {
+        for (const x of sections) {
+          capt ??= x.caption;
+          lastLabel ??= x.lastLabel;
+        }
+      }
+      updateLaTeXState(c, { caption: capt, lastLabel });
+      const head = firstHead ?? section('endhead');
+      const foot = section('endlastfoot') ?? section('endfoot');
+      if (spaces(c) === FAIL) return FAIL;
+      const firstRow = option(
         [],
         attempt((d) => {
           const r = row(d);
@@ -679,7 +788,8 @@ function simpTable(block, inline, envname, hasWidthParameter) {
           }
           return [r];
         }),
-      )(c);
+      );
+      const header = head === undefined ? firstRow(c) : head.rows;
       if (header === FAIL || spaces(c) === FAIL) return FAIL;
       const rowSep = (d) => (lbreak(d) === FAIL ? FAIL : optional(hlines)(d));
       const rows = sepEndBy(row, rowSep)(c);
@@ -694,7 +804,7 @@ function simpTable(block, inline, envname, hasWidthParameter) {
           specs,
           [nullAttr, fixTableRows(header)],
           [[nullAttr, 0, [], fixTableRows(rows)]],
-          [nullAttr, []],
+          [nullAttr, fixTableRows(foot?.rows ?? [])],
           start,
           c.state.at,
         ),

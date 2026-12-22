@@ -46,6 +46,14 @@ const CASES = {
     '\\begin{letter}{Address}\n\\opening{Dear}\nBody.\n\\closing{Bye}\n\\end{letter}',
   'captions of paragraphs':
     '\\begin{figure}\n\\caption[short]{One.\n\nTwo.}\n\\end{figure}\n\n\\begin{table}\\caption{a\n\nb}\\begin{tabular}{l}x\\end{tabular}\\end{table}',
+  xltabular:
+    '\\begin{xltabular}{\\textwidth}{lX}\n\\caption{Cap}\\label{t}\\\\\n\\hline a & b \\\\ \\hline\n\\endfirsthead\n\\hline a2 & b2 \\\\ \\hline\n\\endhead\nmore & x \\\\\n\\endfoot\n\\hline end & y \\\\\n\\endlastfoot\n1 & 2 \\\\\n3 & 4 \\\\\n\\end{xltabular}\\ref{t}',
+  'a longtable with a repeated head and a foot':
+    '\\begin{longtable}{ll}\n\\toprule h & i \\\\ \\midrule \\endhead\n\\caption{In foot} \\\\ \\bottomrule \\endfoot\n1 & 2 \\\\\\noalign{\\smallskip}\n3 & 4\n\\end{longtable}',
+  'a longtable with a last foot':
+    '\\begin{longtable}[]{@{}ll@{}}\n\\toprule\\noalign{}\n\\begin{minipage}[b]{1cm}\\raggedright\nH\n\\end{minipage} & B \\\\\n\\midrule\\noalign{}\n\\endhead\n\\bottomrule\\noalign{}\n\\endlastfoot\n\\\\ a & b \\\\\n\\end{longtable}',
+  'cells with spaced arguments and decorations':
+    '\\begin{tabular}{lll}\n\\multicolumn{2}{@{}c@{}}{x} & y \\\\ \\multicolumn {2}\n{>{\\bf}r|}\n{z} & \\multirow [t] {2} [1] {*} [2pt] {m} \\\\ a & b & \\\\ \\multirow{2}{3{c}m}{n} & \\multicolumn{2}{!{x}l<{y}}{o}\\\\ & p & q\n\\end{tabular}',
 };
 
 for (const [name, text] of Object.entries(CASES)) {

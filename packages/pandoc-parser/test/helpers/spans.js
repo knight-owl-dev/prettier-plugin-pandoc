@@ -4,7 +4,8 @@
 // a cell spanning rows within the table, past its own row. A
 // caption is checked apart from what it captions: a table's may follow its
 // rows, or precede them in a LaTeX float, so it is within the table's
-// parent; an implicit figure's is its image's description. A note's
+// parent; an implicit figure's is its image's description. A table's foot is
+// checked apart too: a longtable's precedes its body. A note's
 // contents span its definition, wherever that is; so does a block quote's
 // citation (csquotes'), read before the quote and placed after it.
 
@@ -53,10 +54,12 @@ export function assertNested(nodes, start, end, path) {
       if (moved) assertNested([last], node.start, node.end, `${at} > Citation`);
     } else if (node.t === 'Table' || node.t === 'Figure') {
       const [, caption, ...parts] = node.c;
+      const foot = node.t === 'Table' ? parts.splice(-1) : [];
       const [from, to] =
         node.t === 'Table' ? [start, end] : [node.start, node.end];
       assertNested(collect(caption), from, to, `${at} > Caption`);
       assertNested(collect(parts), node.start, node.end, at);
+      assertNested(collect(foot), node.start, node.end, `${at} > Foot`);
     } else {
       assertNested(childrenOf(node), node.start, node.end, at);
     }
