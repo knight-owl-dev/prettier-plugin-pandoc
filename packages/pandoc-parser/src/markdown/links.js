@@ -339,9 +339,9 @@ const linkAt = attempt((ctx) => {
  * @returns {Attr}
  */
 function combineAttr([id1, classes1, kvs1], [id2, classes2, kvs2]) {
-  let kvs = kvs2;
-  for (let i = kvs1.length - 1; i >= 0; i--) {
-    const [k, v] = kvs1[i];
+  let kvs = kvs1;
+  for (let i = kvs2.length - 1; i >= 0; i--) {
+    const [k, v] = kvs2[i];
     if (!kvs.some(([key]) => key === k)) kvs = [[k, v], ...kvs];
   }
   return [
