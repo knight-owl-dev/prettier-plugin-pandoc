@@ -15,6 +15,12 @@
  * @property {(name: string) => boolean} rawTag
  */
 
+/**
+ * What stands for each character `escapeHTML` escapes.
+ *
+ * @see Text.HTML.TagSoup.Render.escapeHTML
+ * @type {Map<string, string>}
+ */
 const XML_ESCAPES = new Map([
   ['&', '&amp;'],
   ['"', '&quot;'],
@@ -28,6 +34,7 @@ const XML_ESCAPES = new Map([
  *
  * @see Text.HTML.TagSoup.Render.escapeHTML
  * @param {string} text
+ * @returns {string}
  */
 export const escapeHTML = (text) =>
   text.replace(/[&"<>']/g, (c) => XML_ESCAPES.get(c));
@@ -50,6 +57,7 @@ export const renderOptions = {
  * @see Text.HTML.TagSoup.Render.renderTagsOptions
  * @param {RenderOptions} options
  * @param {Tag[]} tags
+ * @returns {string}
  */
 export function renderTagsOptions(options, tags) {
   const txt = options.escape;

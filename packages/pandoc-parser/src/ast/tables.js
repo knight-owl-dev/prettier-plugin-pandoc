@@ -8,11 +8,39 @@
 import { AlignDefault, Node, nullAttr, Row } from './nodes.js';
 
 /** @typedef {import('./builder.js').Blocks} Blocks */
-/** @typedef {[unknown, {t: string}, number, number, Blocks]} Cell */
+/** @typedef {import('./nodes.js').Attr} Attr */
+/** @typedef {import('./nodes.js').Caption} Caption */
+/** @typedef {import('./nodes.js').ColSpec} ColSpec */
+/** @typedef {import('./nodes.js').Nullary} Nullary */
 
 /**
+ * A cell: its attributes, alignment, row span, column span and blocks.
+ *
+ * @see Text.Pandoc.Definition.Cell
+ * @typedef {[Attr, Nullary, number, number, Blocks]} Cell
+ */
+
+/**
+ * A table's head or foot: its attributes and rows.
+ *
+ * @see Text.Pandoc.Definition.TableHead
+ * @see Text.Pandoc.Definition.TableFoot
+ * @typedef {[Attr, Row[]]} TableHead
+ */
+
+/**
+ * A table's body: its attributes, how many of its columns are its row head,
+ * the rows of its own head, and its other rows.
+ *
+ * @see Text.Pandoc.Definition.TableBody
+ * @typedef {[Attr, number, Row[], Row[]]} TableBody
+ */
+
+/**
+ * A cell without attributes.
+ *
  * @see Text.Pandoc.Builder.cell
- * @param {{t: string}} align
+ * @param {Nullary} align
  * @param {number} rowSpan
  * @param {number} colSpan
  * @param {Blocks} blocks
@@ -26,7 +54,11 @@ export const cell = (align, rowSpan, colSpan, blocks) => [
   blocks,
 ];
 
-/** @see Text.Pandoc.Builder.emptyCell */
+/**
+ * What fills the grid where a row has no cell.
+ *
+ * @see Text.Pandoc.Builder.emptyCell
+ */
 const emptyCell = Object.freeze(cell(AlignDefault, 1, 1, Object.freeze([])));
 
 /**
@@ -34,14 +66,15 @@ const emptyCell = Object.freeze(cell(AlignDefault, 1, 1, Object.freeze([])));
  * `specs` gives.
  *
  * @see Text.Pandoc.Builder.tableWith
- * @param {unknown} attr
- * @param {unknown} caption
- * @param {unknown[]} specs
- * @param {[unknown, Row[]]} head
- * @param {[unknown, number, Row[], Row[]][]} bodies
- * @param {[unknown, Row[]]} foot
- * @param {number} start
- * @param {number} end
+ * @param {Attr} attr
+ * @param {Caption} caption
+ * @param {ColSpec[]} specs
+ * @param {TableHead} head
+ * @param {TableBody[]} bodies
+ * @param {TableHead} foot
+ * @param {number} [start]
+ * @param {number} [end]
+ * @returns {Blocks}
  */
 export function tableWith(
   attr,
@@ -71,7 +104,8 @@ export function tableWith(
  *
  * @see Text.Pandoc.Builder.normalizeTableBody
  * @param {number} width
- * @param {[unknown, number, Row[], Row[]]} body
+ * @param {TableBody} body
+ * @returns {TableBody}
  */
 function tableBody(width, [attr, rowHead, head, rows]) {
   const headWidth = Math.max(0, Math.min(width, rowHead));
@@ -89,6 +123,7 @@ function tableBody(width, [attr, rowHead, head, rows]) {
  * @see Text.Pandoc.Builder.normalizeHeaderSection
  * @param {number} width
  * @param {Row[]} rows
+ * @returns {Row[]}
  */
 function headerSection(width, rows) {
   let hang = Array(width).fill(1);
@@ -107,6 +142,7 @@ function headerSection(width, rows) {
  * @param {number} width
  * @param {number} headWidth
  * @param {Row[]} rows
+ * @returns {Row[]}
  */
 function bodySection(width, headWidth, rows) {
   let headHang = Array(headWidth).fill(1);
@@ -160,6 +196,14 @@ function placeRowSection(oldHang, cells, next) {
   return { hang, cells: placed, next };
 }
 
+/**
+ * A cell made `colSpan` columns wide.
+ *
+ * @see Text.Pandoc.Builder.placeRowSection
+ * @param {Cell} cell
+ * @param {number} colSpan
+ * @returns {Cell}
+ */
 const withColSpan = ([attr, align, rowSpan, , blocks], colSpan) => [
   attr,
   align,
@@ -173,6 +217,7 @@ const withColSpan = ([attr, align, rowSpan, , blocks], colSpan) => [
  *
  * @see Text.Pandoc.Builder.clipRows
  * @param {Row[]} rows
+ * @returns {Row[]}
  */
 function clipRows(rows) {
   return rows.map((row, i) => {

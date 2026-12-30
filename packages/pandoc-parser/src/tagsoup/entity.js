@@ -151,6 +151,7 @@ export function lookupNumericEntity(body) {
  *
  * @see Text.HTML.TagSoup.Entity.lookupEntity
  * @param {string} body
+ * @returns {string | undefined}
  */
 export const lookupEntity = (body) =>
   body[0] === '#'
@@ -161,7 +162,9 @@ export const lookupEntity = (body) =>
  * A code point as text: a surrogate, which Haskell's `Text` cannot hold,
  * U+FFFD, as Pandoc's `T.pack` makes it.
  *
+ * @see Data.Text.Internal.safe
  * @param {number} code
+ * @returns {string}
  */
 export const codePointText = (code) =>
   code >= 0xd800 && code <= 0xdfff ? '�' : String.fromCodePoint(code);

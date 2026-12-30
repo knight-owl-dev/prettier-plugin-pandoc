@@ -17,6 +17,15 @@ import { keepContents } from './spans.js';
  */
 
 /**
+ * A visitor's walks: of a list of inlines, a list of blocks, a block.
+ *
+ * @typedef {object} Walker
+ * @property {(xs: Node[]) => Node[]} inlines
+ * @property {(bs: Node[]) => Node[]} blocks
+ * @property {(x: Node) => Node} block
+ */
+
+/**
  * `value`, a block or list of blocks, with `visitor` applied throughout.
  *
  * @see Text.Pandoc.Walk.walk
@@ -40,7 +49,14 @@ export function walk(visitor, value) {
  */
 export const walkInlines = (visitor, xs) => walker(visitor).inlines(xs);
 
-// The traversals of each kind, applying `visitor`.
+/**
+ * The traversals of each kind, applying `visitor`.
+ *
+ * @see Text.Pandoc.Walk.walkInlineM
+ * @see Text.Pandoc.Walk.walkBlockM
+ * @param {Visitor} visitor
+ * @returns {Walker}
+ */
 function walker(visitor) {
   const inlines = (xs) => {
     const ys = xs.map(inline);

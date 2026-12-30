@@ -27,9 +27,13 @@ import {
 /**
  * A document Pandoc cannot decode: its error, and the span in the text of
  * what fails.
+ *
+ * @see Yamlet.Error.Error
  */
 export class YamlError extends Error {
   /**
+   * An error over `span`, empty for a point.
+   *
    * @param {string} message
    * @param {[number, number]} span
    */
@@ -432,6 +436,7 @@ function closing(token, text, indent) {
  * The path to the outermost node at `offset`: a key's node, and any node
  * within it, has its mapping's.
  *
+ * @see Yamlet.Error.nodePath
  * @see Yamlet.Error.nodePaths
  * @param {number} offset
  * @param {Node} root

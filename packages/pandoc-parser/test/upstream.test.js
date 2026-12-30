@@ -64,8 +64,8 @@ test('the AST carries the pandoc-types version the port follows', () => {
   );
 });
 
-// A target falls under the longest listed module it starts with: past it, a
-// type or function.
+// A target falls under the longest listed module it starts with: past it, one
+// name, a type or function. More are an unlisted module's.
 test('every module a port names is listed, each listed one named', () => {
   const listed = [
     ...Object.keys(upstream.modules),
@@ -77,7 +77,12 @@ test('every module a port names is listed, each listed one named', () => {
     const text = readFileSync(file, 'utf8');
     for (const [, target] of text.matchAll(/@see +`?([A-Z]\w*(?:\.\w+)+)/g)) {
       const module = listed
-        .filter((m) => target === m || target.startsWith(`${m}.`))
+        .filter(
+          (m) =>
+            target === m ||
+            (target.startsWith(`${m}.`) &&
+              !target.slice(m.length + 1).includes('.')),
+        )
         .sort((a, b) => b.length - a.length)[0];
       if (module) named.add(module);
       else unlisted.add(target);

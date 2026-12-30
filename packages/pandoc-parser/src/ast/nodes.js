@@ -6,6 +6,63 @@
 // `Nothing` null, and a single-constructor type (`Caption`, `Citation`) its
 // fields bare. Values are never mutated once built: builders share them.
 
+/** @typedef {import('./tables.js').Cell} Cell */
+
+/**
+ * An element's identifier, classes and key-value pairs.
+ *
+ * @see Text.Pandoc.Definition.Attr
+ * @typedef {[string, string[], [string, string][]]} Attr
+ */
+
+/**
+ * A constructor of an enumeration.
+ *
+ * @typedef {Readonly<{t: string}>} Nullary
+ */
+
+/**
+ * A column's width: `ColWidthDefault`, or a fraction of the text's.
+ *
+ * @see Text.Pandoc.Definition.ColWidth
+ * @typedef {Nullary | Readonly<{t: 'ColWidth', c: number}>} ColWidth
+ */
+
+/**
+ * A column's alignment and width.
+ *
+ * @see Text.Pandoc.Definition.ColSpec
+ * @typedef {[Nullary, ColWidth]} ColSpec
+ */
+
+/**
+ * An ordered list's first number, style and delimiter.
+ *
+ * @see Text.Pandoc.Definition.ListAttributes
+ * @typedef {[number, Nullary, Nullary]} ListAttributes
+ */
+
+/**
+ * A table's or figure's caption: its short form, null for none, and its
+ * blocks.
+ *
+ * @see Text.Pandoc.Definition.Caption
+ * @typedef {[Node[] | null, Node[]]} Caption
+ */
+
+/**
+ * A citation as Pandoc's JSON has it.
+ *
+ * @see Text.Pandoc.Definition.Citation
+ * @typedef {object} Citation
+ * @property {string} citationId
+ * @property {Node[]} citationPrefix
+ * @property {Node[]} citationSuffix
+ * @property {Nullary} citationMode
+ * @property {number} citationNoteNum
+ * @property {number} citationHash
+ */
+
 /** The pandoc-types version Pandoc writes into its JSON. */
 export const API_VERSION = Object.freeze([1, 24]);
 
@@ -19,6 +76,8 @@ export const API_VERSION = Object.freeze([1, 24]);
  */
 export class Node {
   /**
+   * A node of `t`; one the source does not hold may go without a span.
+   *
    * @param {string} t
    * @param {unknown} c
    * @param {number} [start]
@@ -42,8 +101,10 @@ export class Node {
  */
 export class Row {
   /**
-   * @param {unknown} attr
-   * @param {unknown[]} cells
+   * A row of `cells`; one the source does not hold may go without a span.
+   *
+   * @param {Attr} attr
+   * @param {Cell[]} cells
    * @param {number} [start]
    * @param {number} [end]
    */
@@ -54,12 +115,24 @@ export class Row {
     this.end = end;
   }
 
+  /**
+   * The row as Pandoc's JSON has it, its span left out.
+   *
+   * @see Text.Pandoc.Definition.Row
+   * @returns {[Attr, Cell[]]}
+   */
   toJSON() {
     return [this.attr, this.cells];
   }
 }
 
-// A nullary constructor of an enumeration, as Aeson tags it.
+/**
+ * A nullary constructor of an enumeration, as Aeson tags it.
+ *
+ * @see Text.Pandoc.Definition.jsonOpts
+ * @param {string} t
+ * @returns {Nullary}
+ */
 const tag = (t) => Object.freeze({ t });
 
 /** @see Text.Pandoc.Definition.nullAttr */
@@ -105,6 +178,7 @@ export const ColWidthDefault = tag('ColWidthDefault');
  *
  * @see Text.Pandoc.Definition.ColWidth
  * @param {number} fraction
+ * @returns {ColWidth}
  */
 export const colWidth = (fraction) =>
   Object.freeze({ t: 'ColWidth', c: fraction });
@@ -116,16 +190,23 @@ export const OneParen = tag('OneParen');
 export const TwoParens = tag('TwoParens');
 
 /**
+ * What `citation` makes a citation of: all but its `id` has a default.
+ *
+ * @typedef {object} CitationFields
+ * @property {string} id
+ * @property {Node[]} [prefix]
+ * @property {Node[]} [suffix]
+ * @property {Nullary} [mode]
+ * @property {number} [noteNum]
+ * @property {number} [hash]
+ */
+
+/**
  * A citation: Aeson encodes the record's fields by name.
  *
  * @see Text.Pandoc.Definition.Citation
- * @param {object} fields
- * @param {string} fields.id
- * @param {Node[]} [fields.prefix]
- * @param {Node[]} [fields.suffix]
- * @param {{t: string}} [fields.mode]
- * @param {number} [fields.noteNum]
- * @param {number} [fields.hash]
+ * @param {CitationFields} fields
+ * @returns {Citation}
  */
 export const citation = ({
   id,

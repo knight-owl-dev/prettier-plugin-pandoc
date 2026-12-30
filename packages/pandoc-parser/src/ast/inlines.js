@@ -24,7 +24,15 @@ const MERGES = new Set([
   'Strikeout',
 ]);
 
-// `x` and `y` as one node where they meet, spanning both, or null.
+/**
+ * `x` and `y` as one node where they meet, spanning both, or null for two
+ * that stay two.
+ *
+ * @see Text.Pandoc.Builder.<> (Semigroup Inlines)
+ * @param {Node} x
+ * @param {Node} y
+ * @returns {Node | null}
+ */
 function meld(x, y) {
   if (x.t === 'Str' && y.t === 'Str') {
     return new Node('Str', x.c + y.c, x.start, y.end);
@@ -41,7 +49,13 @@ function meld(x, y) {
   return null;
 }
 
-// Append `ys` to `out`, melding its first node with `out`'s last.
+/**
+ * Append `ys` to `out` in place, melding its first node with `out`'s last.
+ *
+ * @see Text.Pandoc.Builder.<> (Semigroup Inlines)
+ * @param {Inlines} out
+ * @param {Inlines} ys
+ */
 function appendTo(out, ys) {
   if (ys.length === 0) return;
   const melded = out.length > 0 ? meld(out[out.length - 1], ys[0]) : null;
@@ -69,7 +83,7 @@ export function join(xs, ys) {
 /**
  * The lists in order, melded where each meets the next.
  *
- * @see Text.Pandoc.Builder.mconcat (Monoid Inlines)
+ * @see Text.Pandoc.Builder.mappend (Monoid Inlines)
  * @param {Inlines[]} lists
  * @returns {Inlines}
  */
@@ -79,6 +93,13 @@ export function concat(lists) {
   return out;
 }
 
+/**
+ * Whether `trimInlines` drops a node; a line break stays.
+ *
+ * @see Text.Pandoc.Builder.trimInlines
+ * @param {Node} x
+ * @returns {boolean}
+ */
 const isSpace = (x) => x.t === 'Space' || x.t === 'SoftBreak';
 
 /**

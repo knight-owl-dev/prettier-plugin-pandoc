@@ -39,6 +39,11 @@ export const ENTITY_END = 'EntityEnd';
 export const WARN = 'Warn';
 export const POS = 'Pos';
 
+/**
+ * The token of each kind of mark, one for all its uses.
+ *
+ * @type {Map<string, {t: string}>}
+ */
 const MARKS = new Map(
   [
     TAG,
@@ -55,25 +60,87 @@ const MARKS = new Map(
   ].map((t) => [t, Object.freeze({ t })]),
 );
 
-// Kinds of tag: `<foo`, `<?foo`, `<!foo`, `<script`.
+/**
+ * A state: emits what the character at `i` makes, and names the state to run
+ * next, if any. States with more arguments take them after `i`.
+ *
+ * @see Text.HTML.TagSoup.Specification.Parser
+ * @typedef {(L: Lexer, i: number, ...args: unknown[]) => void} State
+ */
+
+/**
+ * A state to resume after a character reference, and its arguments but the
+ * offset, which the reference gives.
+ *
+ * @typedef {{state: State, args: unknown[]}} Resume
+ */
+
+/**
+ * A kind of tag: in order, `<foo`, `<?foo`, `<!foo` and `<script`.
+ *
+ * @see Text.HTML.TagSoup.Specification.TypeTag
+ * @typedef {0 | 1 | 2 | 3} TypeTag
+ */
+
 const NORMAL = 0;
 const XML = 1;
 const DECL = 2;
 const SCRIPT = 3;
 
-// Haskell's `show` of a string, near enough for a warning.
+/**
+ * Haskell's `show` of a string, near enough for a warning.
+ *
+ * @see none: stands in for GHC's show
+ * @param {string} s
+ * @returns {string}
+ */
 const show = (s) => JSON.stringify(s);
+
+/**
+ * The warning of what should not be there.
+ *
+ * @see Text.HTML.TagSoup.Implementation.errSeen
+ * @param {string} x
+ * @returns {Out}
+ */
 const errSeen = (x) => ({ t: WARN, warn: `Unexpected ${show(x)}` });
+
+/**
+ * The warning of what is missing.
+ *
+ * @see Text.HTML.TagSoup.Implementation.errWant
+ * @param {string} x
+ * @returns {Out}
+ */
 const errWant = (x) => ({ t: WARN, warn: `Expected ${show(x)}` });
 
-/** @see Text.HTML.TagSoup.Specification.white */
+/**
+ * A space HTML allows between a tag's parts.
+ *
+ * @see Text.HTML.TagSoup.Specification.white
+ * @param {string} c
+ * @returns {boolean}
+ */
 const white = (c) =>
   c === ' ' || c === '\t' || c === '\n' || c === '\f' || c === '\r';
 
-/** @see Text.HTML.TagSoup.Specification.alphaChar */
+/**
+ * A character of a named reference after its first.
+ *
+ * @see Text.HTML.TagSoup.Specification.alphaChar
+ * @param {string} c
+ * @returns {boolean}
+ */
 const alphaChar = (c) => isAlphaNum(c) || c === ':' || c === '-' || c === '_';
 
-/** @see Text.HTML.TagSoup.Specification.hexChar */
+/**
+ * A digit of a numeric reference, hexadecimal where `hex`.
+ *
+ * @see Text.HTML.TagSoup.Specification.hexChar
+ * @param {boolean} hex
+ * @param {string} c
+ * @returns {boolean}
+ */
 const hexChar = (hex, c) =>
   isDigit(c) || (hex && ((c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')));
 
@@ -85,6 +152,8 @@ const hexChar = (hex, c) =>
  */
 export class Lexer {
   /**
+   * A lexer in the data state at `from`.
+   *
    * @param {string} text
    * @param {number} [from]
    * @param {string} [suffix]
@@ -103,6 +172,7 @@ export class Lexer {
   /**
    * The next token, or undefined after the last.
    *
+   * @see none: Haskell's laziness gives the tokens on demand
    * @returns {Out | undefined}
    */
   next() {
@@ -117,24 +187,50 @@ export class Lexer {
     return this.out[this.read++];
   }
 
-  // The character at `i`, a code point; `\0` at the end, as TagSoup's.
+  /**
+   * The character at `i`, a code point; `\0` at the end, as TagSoup's.
+   *
+   * @see Text.HTML.TagSoup.Implementation.hd
+   * @param {number} i
+   * @returns {string}
+   */
   hd(i) {
     if (i >= this.length) return '\0';
     if (i >= this.text.length) return this.suffix[i - this.text.length];
     return this.text.slice(i, i + codePointLength(this.text, i));
   }
 
-  // The offset after the character at `i`.
+  /**
+   * The offset after the character at `i`.
+   *
+   * @see Text.HTML.TagSoup.Implementation.tl
+   * @param {number} i
+   * @returns {number}
+   */
   tl(i) {
     if (i >= this.length) return i;
     return i >= this.text.length ? i + 1 : i + codePointLength(this.text, i);
   }
 
+  /**
+   * Whether the text and its suffix end at `i`: a `\0` may be written.
+   *
+   * @see Text.HTML.TagSoup.Implementation.eof
+   * @param {number} i
+   * @returns {boolean}
+   */
   eof(i) {
     return i >= this.length;
   }
 
-  // Where `s` ends if the text at `i` starts with it; -1 if not.
+  /**
+   * Where `s` ends if the text at `i` starts with it; -1 if not.
+   *
+   * @see Text.HTML.TagSoup.Implementation.next
+   * @param {number} i
+   * @param {string} s
+   * @returns {number}
+   */
   nextAfter(i, s) {
     const end = i + s.length;
     const own = this.text.slice(i, end);
@@ -143,12 +239,23 @@ export class Lexer {
     return own + tail === s ? end : -1;
   }
 
+  /**
+   * Emit the position `i`.
+   *
+   * @see Text.HTML.TagSoup.Implementation.pos
+   * @param {number} i
+   */
   pos(i) {
     this.out.push({ t: POS, at: i });
   }
 
-  // Each of `outs`: a mark by its kind, a token as itself, else text, a
-  // character token each. A kind is no character: each is a longer name.
+  /**
+   * Emit each of `outs`: a mark by its kind, a token as itself, else text, a
+   * character token each. A kind is no character: each is a longer name.
+   *
+   * @see Text.HTML.TagSoup.Implementation.(&)
+   * @param {...(string | Out)} outs
+   */
   emit(...outs) {
     for (const o of outs) {
       const mark = MARKS.get(o);
@@ -158,20 +265,59 @@ export class Lexer {
     }
   }
 
+  /**
+   * Set the state to run once the tokens so far are read, `args` after the
+   * lexer.
+   *
+   * @see none: a lazy tail in Haskell
+   * @param {State} state
+   * @param {...unknown} args
+   */
   continueWith(state, ...args) {
     this.k = [state, ...args];
   }
 }
 
-// A state to resume after a character reference: a state and its arguments
-// but the offset, which the reference gives.
+/**
+ * `state` with its arguments but the offset, to resume after a reference.
+ *
+ * @see none: a partial application in Haskell
+ * @param {State} state
+ * @param {...unknown} args
+ * @returns {Resume}
+ */
 const resumeWith = (state, ...args) => ({ state, args });
+
+/**
+ * Continue with `r` at `i`.
+ *
+ * @see none: a function's application in Haskell
+ * @param {Lexer} L
+ * @param {Resume} r
+ * @param {number} i
+ * @returns {void}
+ */
 const resume = (L, r, i) => L.continueWith(r.state, i, ...r.args);
 
 const DAT = resumeWith(dat);
+
+/**
+ * The warning of a tag the input's end leaves open.
+ *
+ * @see Text.HTML.TagSoup.Specification.tagName
+ * @param {TypeTag} typ
+ * @returns {Out}
+ */
 const wantEnd = (typ) => errWant(typ === XML ? '?>' : '>');
 
-/** 8.2.4.1 Data state. */
+/**
+ * 8.2.4.1 Data state.
+ *
+ * @see Text.HTML.TagSoup.Specification.dat
+ * @param {Lexer} L
+ * @param {number} i
+ * @returns {void}
+ */
 function dat(L, i) {
   L.pos(i);
   const c = L.hd(i);
@@ -182,7 +328,14 @@ function dat(L, i) {
   L.continueWith(dat, L.tl(i));
 }
 
-/** Whether `script` starts at `i`, any case, then a tag's name ends. */
+/**
+ * Whether `script` starts at `i`, any case, then a tag's name ends.
+ *
+ * @see Text.HTML.TagSoup.Specification.isScript
+ * @param {Lexer} L
+ * @param {number} i
+ * @returns {boolean}
+ */
 function isScript(L, i) {
   let at = i;
   for (const c of 'script') {
@@ -193,7 +346,14 @@ function isScript(L, i) {
   return L.eof(at) || white(c) || c === '/' || c === '>' || c === '?';
 }
 
-/** 8.2.4.3 Tag open state. */
+/**
+ * 8.2.4.3 Tag open state.
+ *
+ * @see Text.HTML.TagSoup.Specification.tagOpen
+ * @param {Lexer} L
+ * @param {number} i
+ * @returns {void}
+ */
 function tagOpen(L, i) {
   const c = L.hd(i);
   if (L.eof(i)) {
@@ -215,7 +375,14 @@ function tagOpen(L, i) {
   L.continueWith(dat, i);
 }
 
-/** Seen `<?`, nothing emitted. */
+/**
+ * Seen `<?`, nothing emitted.
+ *
+ * @see Text.HTML.TagSoup.Specification.neilXmlTagOpen
+ * @param {Lexer} L
+ * @param {number} i
+ * @returns {void}
+ */
 function neilXmlTagOpen(L, i) {
   const c = L.hd(i);
   if (!L.eof(i) && isAlpha(c)) {
@@ -226,7 +393,14 @@ function neilXmlTagOpen(L, i) {
   L.continueWith(dat, i);
 }
 
-/** Seen `?`, a `>` wanted. */
+/**
+ * Seen `?`, a `>` wanted.
+ *
+ * @see Text.HTML.TagSoup.Specification.neilXmlTagClose
+ * @param {Lexer} L
+ * @param {number} i
+ * @returns {void}
+ */
 function neilXmlTagClose(L, i) {
   L.pos(i);
   if (!L.eof(i) && L.hd(i) === '>') {
@@ -237,7 +411,15 @@ function neilXmlTagClose(L, i) {
   L.continueWith(beforeAttName, i, XML);
 }
 
-/** Just after a tag's `>`: `i` is past it. */
+/**
+ * Just after a tag's `>`: `i` is past it.
+ *
+ * @see Text.HTML.TagSoup.Specification.neilTagEnd
+ * @param {Lexer} L
+ * @param {number} i
+ * @param {TypeTag} typ
+ * @returns {void}
+ */
 function neilTagEnd(L, i, typ) {
   L.pos(i);
   if (typ === XML) {
@@ -248,7 +430,14 @@ function neilTagEnd(L, i, typ) {
   L.continueWith(typ === SCRIPT ? neilScriptBody : dat, i);
 }
 
-/** Inside `<script>`: text up to `</script`. */
+/**
+ * Inside `<script>`: text up to `</script`.
+ *
+ * @see Text.HTML.TagSoup.Specification.neilScriptBody
+ * @param {Lexer} L
+ * @param {number} i
+ * @returns {void}
+ */
 function neilScriptBody(L, i) {
   if (L.hd(i) === '<' && !L.eof(i)) {
     const j = L.tl(i);
@@ -262,7 +451,14 @@ function neilScriptBody(L, i) {
   L.continueWith(neilScriptBody, L.tl(i));
 }
 
-/** 8.2.4.4 Close tag open state: `</!name>` closes a tag too. */
+/**
+ * 8.2.4.4 Close tag open state: `</!name>` closes a tag too.
+ *
+ * @see Text.HTML.TagSoup.Specification.closeTagOpen
+ * @param {Lexer} L
+ * @param {number} i
+ * @returns {void}
+ */
 function closeTagOpen(L, i) {
   const c = L.hd(i);
   if (!L.eof(i) && (isAlpha(c) || c === '?' || c === '!')) {
@@ -281,8 +477,17 @@ function closeTagOpen(L, i) {
   bogusComment(L, i);
 }
 
-// What every state in a tag does at its end, a `?` in an XML tag, or the
-// input's end; true where it handled the character.
+/**
+ * What every state in a tag does at its end, a `?` in an XML tag, or the
+ * input's end; true where it handled the character.
+ *
+ * @see Text.HTML.TagSoup.Specification.tagName
+ * @param {Lexer} L
+ * @param {number} i
+ * @param {TypeTag} typ
+ * @param {string} c The character at `i`.
+ * @returns {boolean}
+ */
 function tagCommon(L, i, typ, c) {
   if (L.eof(i)) {
     L.emit(wantEnd(typ));
@@ -300,7 +505,15 @@ function tagCommon(L, i, typ, c) {
   return false;
 }
 
-/** 8.2.4.5 Tag name state. */
+/**
+ * 8.2.4.5 Tag name state.
+ *
+ * @see Text.HTML.TagSoup.Specification.tagName
+ * @param {Lexer} L
+ * @param {number} i
+ * @param {TypeTag} typ
+ * @returns {void}
+ */
 function tagName(L, i, typ) {
   L.pos(i);
   const c = L.hd(i);
@@ -312,7 +525,15 @@ function tagName(L, i, typ) {
   L.continueWith(tagName, L.tl(i), typ);
 }
 
-/** 8.2.4.6 Before attribute name state. */
+/**
+ * 8.2.4.6 Before attribute name state.
+ *
+ * @see Text.HTML.TagSoup.Specification.beforeAttName
+ * @param {Lexer} L
+ * @param {number} i
+ * @param {TypeTag} typ
+ * @returns {void}
+ */
 function beforeAttName(L, i, typ) {
   L.pos(i);
   const c = L.hd(i);
@@ -331,7 +552,15 @@ function beforeAttName(L, i, typ) {
   L.continueWith(attName, L.tl(i), typ);
 }
 
-/** 8.2.4.7 Attribute name state. */
+/**
+ * 8.2.4.7 Attribute name state.
+ *
+ * @see Text.HTML.TagSoup.Specification.attName
+ * @param {Lexer} L
+ * @param {number} i
+ * @param {TypeTag} typ
+ * @returns {void}
+ */
 function attName(L, i, typ) {
   L.pos(i);
   const c = L.hd(i);
@@ -346,7 +575,15 @@ function attName(L, i, typ) {
   L.continueWith(attName, L.tl(i), typ);
 }
 
-/** 8.2.4.8 After attribute name state. */
+/**
+ * 8.2.4.8 After attribute name state.
+ *
+ * @see Text.HTML.TagSoup.Specification.afterAttName
+ * @param {Lexer} L
+ * @param {number} i
+ * @param {TypeTag} typ
+ * @returns {void}
+ */
 function afterAttName(L, i, typ) {
   L.pos(i);
   const c = L.hd(i);
@@ -365,7 +602,15 @@ function afterAttName(L, i, typ) {
   L.continueWith(attName, L.tl(i), typ);
 }
 
-/** 8.2.4.9 Before attribute value state. */
+/**
+ * 8.2.4.9 Before attribute value state.
+ *
+ * @see Text.HTML.TagSoup.Specification.beforeAttValue
+ * @param {Lexer} L
+ * @param {number} i
+ * @param {TypeTag} typ
+ * @returns {void}
+ */
 function beforeAttValue(L, i, typ) {
   L.pos(i);
   const c = L.hd(i);
@@ -393,7 +638,17 @@ function beforeAttValue(L, i, typ) {
   L.continueWith(attValueUnquoted, L.tl(i), typ);
 }
 
-/** 8.2.4.10 and 8.2.4.11 Attribute value (double- and single-quoted) states. */
+/**
+ * 8.2.4.10 and 8.2.4.11 Attribute value (double- and single-quoted) states.
+ *
+ * @see Text.HTML.TagSoup.Specification.attValueDQuoted
+ * @see Text.HTML.TagSoup.Specification.attValueSQuoted
+ * @param {Lexer} L
+ * @param {number} i
+ * @param {TypeTag} typ
+ * @param {string} quote
+ * @returns {void}
+ */
 function attValueQuoted(L, i, typ, quote) {
   L.pos(i);
   const c = L.hd(i);
@@ -410,7 +665,15 @@ function attValueQuoted(L, i, typ, quote) {
   L.continueWith(attValueQuoted, L.tl(i), typ, quote);
 }
 
-/** 8.2.4.12 Attribute value (unquoted) state. */
+/**
+ * 8.2.4.12 Attribute value (unquoted) state.
+ *
+ * @see Text.HTML.TagSoup.Specification.attValueUnquoted
+ * @param {Lexer} L
+ * @param {number} i
+ * @param {TypeTag} typ
+ * @returns {void}
+ */
 function attValueUnquoted(L, i, typ) {
   L.pos(i);
   const c = L.hd(i);
@@ -425,7 +688,15 @@ function attValueUnquoted(L, i, typ) {
   L.continueWith(attValueUnquoted, L.tl(i), typ);
 }
 
-/** 8.2.4.14 After attribute value (quoted) state. */
+/**
+ * 8.2.4.14 After attribute value (quoted) state.
+ *
+ * @see Text.HTML.TagSoup.Specification.afterAttValueQuoted
+ * @param {Lexer} L
+ * @param {number} i
+ * @param {TypeTag} typ
+ * @returns {void}
+ */
 function afterAttValueQuoted(L, i, typ) {
   L.pos(i);
   const c = L.hd(i);
@@ -441,7 +712,15 @@ function afterAttValueQuoted(L, i, typ) {
   L.continueWith(beforeAttName, i, typ);
 }
 
-/** 8.2.4.15 Self-closing start tag state. */
+/**
+ * 8.2.4.15 Self-closing start tag state.
+ *
+ * @see Text.HTML.TagSoup.Specification.selfClosingStartTag
+ * @param {Lexer} L
+ * @param {number} i
+ * @param {TypeTag} typ
+ * @returns {void}
+ */
 function selfClosingStartTag(L, i, typ) {
   L.pos(i);
   const c = L.hd(i);
@@ -461,12 +740,26 @@ function selfClosingStartTag(L, i, typ) {
   L.continueWith(beforeAttName, i, typ);
 }
 
-/** 8.2.4.16 Bogus comment state. */
+/**
+ * 8.2.4.16 Bogus comment state.
+ *
+ * @see Text.HTML.TagSoup.Specification.bogusComment
+ * @param {Lexer} L
+ * @param {number} i
+ */
 function bogusComment(L, i) {
   L.emit(COMMENT);
   bogusComment1(L, i);
 }
 
+/**
+ * A bogus comment's text, up to `>`.
+ *
+ * @see Text.HTML.TagSoup.Specification.bogusComment1
+ * @param {Lexer} L
+ * @param {number} i
+ * @returns {void}
+ */
 function bogusComment1(L, i) {
   L.pos(i);
   if (L.eof(i)) {
@@ -482,7 +775,14 @@ function bogusComment1(L, i) {
   L.continueWith(bogusComment1, L.tl(i));
 }
 
-/** 8.2.4.17 Markup declaration open state. */
+/**
+ * 8.2.4.17 Markup declaration open state.
+ *
+ * @see Text.HTML.TagSoup.Specification.markupDeclOpen
+ * @param {Lexer} L
+ * @param {number} i
+ * @returns {void}
+ */
 function markupDeclOpen(L, i) {
   const dashes = L.nextAfter(i, '--');
   if (dashes !== -1) {
@@ -500,13 +800,26 @@ function markupDeclOpen(L, i) {
   bogusComment(L, i);
 }
 
-// A comment state's end: `-->` wanted at the input's end.
+/**
+ * What every comment state does at the input's end: `-->` wanted.
+ *
+ * @see Text.HTML.TagSoup.Specification.comment
+ * @param {Lexer} L
+ * @param {number} i
+ */
 function commentEof(L, i) {
   L.emit(errWant('-->'), COMMENT_END);
   L.continueWith(dat, i);
 }
 
-/** 8.2.4.18 Comment start state. */
+/**
+ * 8.2.4.18 Comment start state.
+ *
+ * @see Text.HTML.TagSoup.Specification.commentStart
+ * @param {Lexer} L
+ * @param {number} i
+ * @returns {void}
+ */
 function commentStart(L, i) {
   L.pos(i);
   const c = L.hd(i);
@@ -520,7 +833,14 @@ function commentStart(L, i) {
   L.continueWith(comment, L.tl(i));
 }
 
-/** 8.2.4.19 Comment start dash state. */
+/**
+ * 8.2.4.19 Comment start dash state.
+ *
+ * @see Text.HTML.TagSoup.Specification.commentStartDash
+ * @param {Lexer} L
+ * @param {number} i
+ * @returns {void}
+ */
 function commentStartDash(L, i) {
   L.pos(i);
   const c = L.hd(i);
@@ -534,7 +854,14 @@ function commentStartDash(L, i) {
   L.continueWith(comment, L.tl(i));
 }
 
-/** 8.2.4.20 Comment state. */
+/**
+ * 8.2.4.20 Comment state.
+ *
+ * @see Text.HTML.TagSoup.Specification.comment
+ * @param {Lexer} L
+ * @param {number} i
+ * @returns {void}
+ */
 function comment(L, i) {
   L.pos(i);
   const c = L.hd(i);
@@ -544,7 +871,14 @@ function comment(L, i) {
   L.continueWith(comment, L.tl(i));
 }
 
-/** 8.2.4.21 Comment end dash state. */
+/**
+ * 8.2.4.21 Comment end dash state.
+ *
+ * @see Text.HTML.TagSoup.Specification.commentEndDash
+ * @param {Lexer} L
+ * @param {number} i
+ * @returns {void}
+ */
 function commentEndDash(L, i) {
   L.pos(i);
   const c = L.hd(i);
@@ -554,7 +888,14 @@ function commentEndDash(L, i) {
   L.continueWith(comment, L.tl(i));
 }
 
-/** 8.2.4.22 Comment end state. */
+/**
+ * 8.2.4.22 Comment end state.
+ *
+ * @see Text.HTML.TagSoup.Specification.commentEnd
+ * @param {Lexer} L
+ * @param {number} i
+ * @returns {void}
+ */
 function commentEnd(L, i) {
   L.pos(i);
   const c = L.hd(i);
@@ -579,7 +920,14 @@ function commentEnd(L, i) {
   L.continueWith(comment, L.tl(i));
 }
 
-/** 8.2.4.23 Comment end bang state. */
+/**
+ * 8.2.4.23 Comment end bang state.
+ *
+ * @see Text.HTML.TagSoup.Specification.commentEndBang
+ * @param {Lexer} L
+ * @param {number} i
+ * @returns {void}
+ */
 function commentEndBang(L, i) {
   L.pos(i);
   const c = L.hd(i);
@@ -596,7 +944,14 @@ function commentEndBang(L, i) {
   L.continueWith(comment, L.tl(i));
 }
 
-/** 8.2.4.24 Comment end space state. */
+/**
+ * 8.2.4.24 Comment end space state.
+ *
+ * @see Text.HTML.TagSoup.Specification.commentEndSpace
+ * @param {Lexer} L
+ * @param {number} i
+ * @returns {void}
+ */
 function commentEndSpace(L, i) {
   L.pos(i);
   const c = L.hd(i);
@@ -610,7 +965,14 @@ function commentEndSpace(L, i) {
   L.continueWith(white(c) ? commentEndSpace : comment, L.tl(i));
 }
 
-/** 8.2.4.38 CDATA section state: its text as text. */
+/**
+ * 8.2.4.38 CDATA section state: its text as text.
+ *
+ * @see Text.HTML.TagSoup.Specification.cdataSection
+ * @param {Lexer} L
+ * @param {number} i
+ * @returns {void}
+ */
 function cdataSection(L, i) {
   L.pos(i);
   const end = L.nextAfter(i, ']]>');
@@ -624,11 +986,13 @@ function cdataSection(L, i) {
  * 8.2.4.39 Tokenizing character references: after `&`, a reference's marks
  * and characters, or the `&` itself where none follows.
  *
+ * @see Text.HTML.TagSoup.Specification.charRef
  * @param {Lexer} L
- * @param {{state: Function, args: unknown[]}} r The state to resume.
+ * @param {Resume} r
  * @param {boolean} att Whether in an attribute value.
  * @param {string | null} end An attribute value's closing quote.
  * @param {number} i
+ * @returns {void}
  */
 function charRef(L, r, att, end, i) {
   const c = L.hd(i);
@@ -640,13 +1004,32 @@ function charRef(L, r, att, end, i) {
   charRefAlpha(L, r, att, i);
 }
 
-// After `&#`: `x` makes it hexadecimal. `o` is where the `#` was.
+/**
+ * After `&#`: `x` makes it hexadecimal.
+ *
+ * @see Text.HTML.TagSoup.Specification.charRefNum
+ * @param {Lexer} L
+ * @param {Resume} r
+ * @param {number} o Where the `#` was.
+ * @param {number} i
+ */
 function charRefNum(L, r, o, i) {
   const c = L.hd(i);
   const hex = !L.eof(i) && (c === 'x' || c === 'X');
   charRefNum2(L, r, o, hex, hex ? L.tl(i) : i);
 }
 
+/**
+ * A numeric reference's first digit; without one, text from the `&` on.
+ *
+ * @see Text.HTML.TagSoup.Specification.charRefNum2
+ * @param {Lexer} L
+ * @param {Resume} r
+ * @param {number} o Where the `#` was.
+ * @param {boolean} hex
+ * @param {number} i
+ * @returns {void}
+ */
 function charRefNum2(L, r, o, hex, i) {
   const c = L.hd(i);
   if (!L.eof(i) && hexChar(hex, c)) {
@@ -657,6 +1040,16 @@ function charRefNum2(L, r, o, hex, i) {
   resume(L, r, o);
 }
 
+/**
+ * A numeric reference's other digits and its `;`, warned of where missing.
+ *
+ * @see Text.HTML.TagSoup.Specification.charRefNum3
+ * @param {Lexer} L
+ * @param {Resume} r
+ * @param {boolean} hex
+ * @param {number} i
+ * @returns {void}
+ */
 function charRefNum3(L, r, hex, i) {
   for (;;) {
     const c = L.hd(i);
@@ -674,6 +1067,16 @@ function charRefNum3(L, r, hex, i) {
   }
 }
 
+/**
+ * A named reference's first letter; without one, the `&` is text.
+ *
+ * @see Text.HTML.TagSoup.Specification.charRefAlpha
+ * @param {Lexer} L
+ * @param {Resume} r
+ * @param {boolean} att Whether in an attribute value.
+ * @param {number} i
+ * @returns {void}
+ */
 function charRefAlpha(L, r, att, i) {
   const c = L.hd(i);
   if (!L.eof(i) && isAlpha(c)) {
@@ -684,6 +1087,17 @@ function charRefAlpha(L, r, att, i) {
   resume(L, r, i);
 }
 
+/**
+ * The rest of a named reference and its `;`, which an attribute value may
+ * leave out without a warning.
+ *
+ * @see Text.HTML.TagSoup.Specification.charRefAlpha2
+ * @param {Lexer} L
+ * @param {Resume} r
+ * @param {boolean} att Whether in an attribute value.
+ * @param {number} i
+ * @returns {void}
+ */
 function charRefAlpha2(L, r, att, i) {
   for (;;) {
     const c = L.hd(i);

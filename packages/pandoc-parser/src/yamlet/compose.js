@@ -43,6 +43,19 @@ import {
 /** @typedef {import('./schema.js').Value} Value */
 
 /**
+ * A node, its aliases replaced, and the number equal values share.
+ *
+ * @typedef {{node: Node, id: number}} Numbered
+ */
+
+/**
+ * What makes a scalar's value equal to another, fit for `JSON.stringify`.
+ *
+ * @see Yamlet.Internal.Compose.Shape
+ * @typedef {null | boolean | string | [string, ...(string | number | Shape)[]]} Shape
+ */
+
+/**
  * What fails a document: the offset of its node, and why. Pandoc prints a
  * note after some, at the first of two keys; the port reports one error.
  *
@@ -50,6 +63,8 @@ import {
  */
 export class Failure extends Error {
   /**
+   * A failure at the node that starts at `offset`.
+   *
    * @param {number} offset
    * @param {string} message
    */
@@ -60,7 +75,7 @@ export class Failure extends Error {
 }
 
 /**
- * The visits a document's aliases can add, when each document's are few.
+ * The visits a stream's aliases can always add, however small its documents.
  *
  * @see Yamlet.Internal.Utils.minExpansion
  */
@@ -72,6 +87,7 @@ const MIN_EXPANSION = 100000;
  *
  * @see Yamlet.Internal.Compose.aliasLimit
  * @param {Node[]} roots
+ * @returns {number}
  */
 export const aliasLimit = (roots) =>
   Math.max(
@@ -79,12 +95,26 @@ export const aliasLimit = (roots) =>
     roots.reduce((n, r) => n + syntaxSize(r), 0),
   );
 
+/**
+ * The visits of a node and all within it, an alias's node not followed.
+ *
+ * @see Yamlet.Internal.Compose.syntaxSize
+ * @param {Node} n
+ * @returns {number}
+ */
 const syntaxSize = (n) =>
   ownVisits(n) +
   (n.items ?? []).reduce((s, x) => s + syntaxSize(x), 0) +
   (n.pairs ?? []).reduce((s, [k, v]) => s + syntaxSize(k) + syntaxSize(v), 0);
 
-// A node is one visit, each character of its anchor, tag and text one more.
+/**
+ * The visits of a node alone: one, and one more for each character of its
+ * anchor, tag and text.
+ *
+ * @see Yamlet.Internal.Compose.ownVisits
+ * @param {Node} n
+ * @returns {number}
+ */
 const ownVisits = (n) =>
   1 +
   (n.anchor?.length ?? 0) +
@@ -194,9 +224,24 @@ export function prepareWithin(limit, added, root) {
   return [node, st.added];
 }
 
+/**
+ * The order of a mapping's entries by their numbers: the text's order does not
+ * tell mappings apart.
+ *
+ * @see Yamlet.Internal.Compose.numberWithin
+ * @param {[number, number]} a
+ * @param {[number, number]} b
+ * @returns {number}
+ */
 const byIds = ([a, b], [c, d]) => a - c || b - d;
 
-// The first key equal to one before it fails, at the key.
+/**
+ * Fail at the first key equal to one before it.
+ *
+ * @see Yamlet.Internal.Compose.checkUniqueNumbers
+ * @param {[Node, Numbered, Numbered][]} entries Each key as written, then the
+ *   key and value.
+ */
 function checkUniqueNumbers(entries) {
   const seen = new Map();
   for (const [kn, { node, id }] of entries) {
@@ -213,6 +258,7 @@ function checkUniqueNumbers(entries) {
  * @param {Node} kn The key as written.
  * @param {Node} k The key, aliases replaced.
  * @param {Node} first
+ * @returns {Failure}
  */
 function duplicateKey(kn, k, first) {
   const t = inputText(kn);
@@ -233,7 +279,15 @@ function duplicateKey(kn, k, first) {
  */
 const noMergeKeys = ', merge keys are not supported';
 
-// A copy of a node at an alias: its offsets the alias's, its anchor gone.
+/**
+ * A copy of a node at an alias: its offsets the alias's, its anchor gone.
+ *
+ * @see Yamlet.Internal.Compose.copyAt
+ * @see Yamlet.Internal.Compose.expandAliases
+ * @param {Node} alias
+ * @param {Node} n
+ * @returns {Node}
+ */
 function copyAt(alias, n) {
   const copy = (x) => {
     const c = { ...x, offset: alias.offset, end: alias.end };
@@ -244,7 +298,13 @@ function copyAt(alias, n) {
   return { ...copy(n), anchor: null };
 }
 
-// A value, by what makes it equal: a float by its value, `1.0` as `1.00`.
+/**
+ * A value, by what makes it equal: a float by its value, `1.0` as `1.00`.
+ *
+ * @see Yamlet.Internal.Compose.Shape
+ * @param {Value} v
+ * @returns {Shape}
+ */
 function shapeOf(v) {
   if (v === null || typeof v === 'boolean' || typeof v === 'string') return v;
   if (typeof v === 'bigint') return ['int', String(v)];
@@ -300,6 +360,13 @@ function scalar(sn) {
     : { tag: sn.tag, value: r.value };
 }
 
+/**
+ * A core schema tag in short form, for an error: `!!int`.
+ *
+ * @see Yamlet.Internal.Compose.scalar
+ * @param {string} tag
+ * @returns {string}
+ */
 const shortTag = (tag) => `!!${tag.slice(coreTagPrefix.length)}`;
 
 const CORE_TAGS = [nullTag, boolTag, intTag, floatTag, strTag, seqTag, mapTag];
@@ -311,6 +378,7 @@ const CORE_TAGS = [nullTag, boolTag, intTag, floatTag, strTag, seqTag, mapTag];
  * @see Yamlet.Internal.Compose.collectionTag
  * @param {Node} sn
  * @param {string} def
+ * @returns {string}
  */
 function collectionTag(sn, def) {
   const { tag } = sn;
@@ -343,6 +411,7 @@ export function scalarValue(n) {
  *
  * @see Yamlet.Internal.View.describeNode
  * @param {Node} n
+ * @returns {string}
  */
 export function describeNode(n) {
   if (n.kind === 'seq') return 'a list';
@@ -375,6 +444,7 @@ export function inputText(n) {
  *
  * @see Yamlet.Internal.Utils.showText
  * @param {string} t
+ * @returns {string}
  */
 export function showText(t) {
   let out = '"';
@@ -389,6 +459,13 @@ export function showText(t) {
   return `${out}"`;
 }
 
+/**
+ * A code point as YAML's shortest hex escape for it: `\x1b`.
+ *
+ * @see Yamlet.Internal.Utils.showText
+ * @param {number} code
+ * @returns {string}
+ */
 function hexEscape(code) {
   const [p, width] =
     code < 0x100 ? ['x', 2] : code < 0x10000 ? ['u', 4] : ['U', 8];
@@ -399,8 +476,10 @@ const UNPRINTABLE = /^[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}]$/u;
 
 /**
  * A character a terminal prints: no control, format, surrogate, private
- * use, unassigned or line or paragraph separator. GHC's `Data.Char`.
+ * use, unassigned or line or paragraph separator.
  *
+ * @see Data.Char.isPrint
  * @param {string} c
+ * @returns {boolean}
  */
 export const isPrint = (c) => !UNPRINTABLE.test(c);
