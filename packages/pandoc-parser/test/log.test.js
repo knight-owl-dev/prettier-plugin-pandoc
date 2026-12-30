@@ -48,6 +48,8 @@ const CASES = {
   'a macro defined in nested brackets': 'p [[\\newcommand{\\a}{x}]]\n',
   "a macro defined in a span's text and an image's":
     'p [\\newcommand{\\a}{x}]{.a} ![\\newcommand{\\a}{x}](u)\n',
+  'a macro defined again over a mixed underline':
+    '\\newcommand{\\a}{x}\\newcommand{\\a}{y}\n=-\n',
   'tabs before': '-\t::: d\n\n\t\n[a]:\t/a\n[a]:\t/b {#x}\n\n\t# H {#x}\n',
 };
 
