@@ -43,53 +43,76 @@ export function strip(s) {
 
 // A Haskell integer literal: decimal, or `0x` or `0o` and its digits.
 const INT_LITERAL = /^(?:0[xX][0-9a-fA-F]+|0[oO][0-7]+|[0-9]+)(?![0-9a-zA-Z.])/;
+// A `Double`'s: an integer's, a decimal with a fraction or an exponent, `NaN`
+// or `Infinity`.
+const DOUBLE_LITERAL =
+  /^(?:0[xX][0-9a-fA-F]+|0[oO][0-7]+|[0-9]+(?:\.[0-9]+)?(?:[eE][-+]?[0-9]+)?|NaN|Infinity)(?![0-9a-zA-Z.])/;
 // What Haskell's lexer runs into one symbol with `-`.
 const SYMBOL = /^[!#$%&*+./<=>?@\\^|~:-]$/;
 
 /**
- * `s` read as an `Int`, as Haskell's `reads` takes the first parse: a
- * literal, `-` before it, parentheses around, spaces anywhere between and
- * after, wrapped to 64 bits; null where it is none.
+ * The number in `s` as Haskell's `reads` finds one: what `literal` matches,
+ * `-` before it, parentheses around, spaces anywhere between and after; null
+ * where there is none, or text after it.
  *
- * @see Text.Pandoc.Shared.safeRead
+ * @see Text.Pandoc.Shared.safeStrRead
  * @param {string} s
- * @returns {number | null}
+ * @param {RegExp} literal
+ * @returns {{negative: boolean, digits: string} | null}
  */
-export function safeReadInt(s) {
+function readNumber(s, literal) {
   const cs = [...s];
   let i = 0;
   const spaces = () => {
     while (i < cs.length && isSpace(cs[i])) i++;
   };
-  const literal = () => {
-    const m = INT_LITERAL.exec(cs.slice(i).join(''));
-    if (m === null) return null;
-    i += m[0].length;
-    const t = m[0].replace(/^0[oO]/, '0o').replace(/^0X/, '0x');
-    return BigInt(t);
-  };
-  const value = () => {
+  let open = 0;
+  for (spaces(); cs[i] === '('; spaces()) {
+    i++;
+    open++;
+  }
+  const negative = cs[i] === '-' && !SYMBOL.test(cs[i + 1] ?? '');
+  if (negative) {
+    i++;
     spaces();
-    if (cs[i] === '(') {
-      i++;
-      const v = value();
-      spaces();
-      if (v === null || cs[i] !== ')') return null;
-      i++;
-      return v;
-    }
-    let negate = false;
-    if (cs[i] === '-' && !SYMBOL.test(cs[i + 1] ?? '')) {
-      negate = true;
-      i++;
-      spaces();
-    }
-    const n = literal();
-    return n === null ? null : negate ? -n : n;
-  };
-  const v = value();
-  spaces();
-  return v === null || i < cs.length ? null : Number(BigInt.asIntN(64, v));
+  }
+  const m = literal.exec(cs.slice(i).join(''));
+  if (m === null) return null;
+  i += m[0].length;
+  for (spaces(); open > 0; spaces()) {
+    if (cs[i] !== ')') return null;
+    i++;
+    open--;
+  }
+  return i < cs.length ? null : { negative, digits: m[0] };
+}
+
+/**
+ * `s` read as an `Int`, plus `add`, wrapped to 64 bits; null where it is none.
+ *
+ * @see Text.Pandoc.Shared.safeRead
+ * @param {string} s
+ * @param {bigint} [add]
+ * @returns {number | null}
+ */
+export function safeReadInt(s, add = 0n) {
+  const v = readNumber(s, INT_LITERAL);
+  if (v === null) return null;
+  const n = BigInt(v.digits);
+  return Number(BigInt.asIntN(64, (v.negative ? -n : n) + add));
+}
+
+/**
+ * `s` read as a `Double`; null where it is none.
+ *
+ * @see Text.Pandoc.Shared.safeRead
+ * @param {string} s
+ * @returns {number | null}
+ */
+export function safeReadDouble(s) {
+  const v = readNumber(s, DOUBLE_LITERAL);
+  if (v === null) return null;
+  return v.negative ? -Number(v.digits) : Number(v.digits);
 }
 
 /**

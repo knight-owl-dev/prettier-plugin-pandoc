@@ -64,6 +64,8 @@ const CASES = {
   'boxes in a paragraph':
     '\\centerline{b} c\n\n\\resizebox{1cm}{!}{x} y\n\n\\rotatebox{9}{r} \\hbox{a b}',
   'running heads': 'a \\markboth{x}{y} b\n\n\\markright{z} c',
+  'footnote numbers in parentheses, a space after one':
+    'a\\footnotemark[(5)] b\\footnotetext[0x5]{five} c\\footnotemark[(6) ] d\\footnotetext[6]{six}',
 };
 
 for (const [name, text] of Object.entries(CASES)) {
