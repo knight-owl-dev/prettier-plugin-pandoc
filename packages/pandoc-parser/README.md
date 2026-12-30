@@ -13,15 +13,16 @@ JSON.stringify(withoutSpans(doc)); // what `pandoc -f markdown -t json` writes
 
 ## Exports
 
-| Export                                   | What it is                                                                             |
-| ---------------------------------------- | -------------------------------------------------------------------------------------- |
-| `readMarkdown(text, {tabStop, sources})` | The document as Pandoc's Markdown reader reads it                                      |
-| `readLaTeX(text, options)`               | The document as Pandoc's LaTeX reader reads it                                         |
-| `withoutSpans(value)`                    | A read without its spans: Pandoc's JSON                                                |
-| `toSources(files)`                       | Files joined as Pandoc's CLI joins them: `text`, `sources` to read it by, and `locate` |
-| `continuesParagraph(next, options)`      | Whether Pandoc reads a paragraph on into the line `next`                               |
-| `DEFAULT_TAB_STOP`                       | Pandoc's default `--tab-stop`, 4                                                       |
-| `PandocParseError`                       | The error a read throws where Pandoc's fails: `start`, `end`, and any `detail`         |
+| Export                                            | What it is                                                                             |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `readMarkdown(text, {tabStop, sources})`          | The document as Pandoc's Markdown reader reads it                                      |
+| `readLaTeX(text, options)`                        | The document as Pandoc's LaTeX reader reads it                                         |
+| `withoutSpans(value)`                             | A read without its spans: Pandoc's JSON                                                |
+| `withPositions(doc, files, {tabStop, attribute})` | Pandoc's JSON, each element's source range in its attributes                           |
+| `toSources(files)`                                | Files joined as Pandoc's CLI joins them: `text`, `sources` to read it by, and `locate` |
+| `continuesParagraph(next, options)`               | Whether Pandoc reads a paragraph on into the line `next`                               |
+| `DEFAULT_TAB_STOP`                                | Pandoc's default `--tab-stop`, 4                                                       |
+| `PandocParseError`                                | The error a read throws where Pandoc's fails: `start`, `end`, and any `detail`         |
 
 ## What a read holds
 
@@ -43,6 +44,34 @@ A Markdown read also carries properties outside its JSON:
 `withoutSpans` leaves what Pandoc writes for the same text, with one difference:
 metadata keys that are whole numbers (`1: x`) come first, in ascending order, as
 JavaScript objects list them. Pandoc keeps the order written.
+
+## Source positions
+
+`withPositions` leaves the same, with each element's place in the source among
+its attributes, where a Pandoc filter can read it:
+
+```js
+const files = [{ path: "ch1.md", text: "See `x`.\n" }];
+const { text, sources } = toSources(files);
+const tree = withPositions(readMarkdown(text, { sources }), files);
+// the code's attributes: [["data-pos", "ch1.md@1:5-1:8"]]
+```
+
+Each `Div`, `Span`, `Header`, `CodeBlock`, `Code`, `Link`, `Image`, `Table` and
+`Figure` outside metadata has one. `attribute` names it, `data-pos` by default,
+and one so named in the source is replaced.
+
+The range has the form of Pandoc's `sourcepos` extension, which its CommonMark
+readers have: `file@line:col-line:col`, the end exclusive. A column is a code
+point, and a tab as many as `tabStop` expands it to. An element that runs into
+another file has a range in each: `ch1.md@9:1-12:1;ch2.md@1:1-3:4`.
+
+It differs from `sourcepos` in what it covers:
+
+- A block ends where its text does, not at the start of the next line.
+- An element in a quote or list has one range, not one for each line.
+- Inline code's range holds its attributes.
+- Nothing is wrapped in a `Div` or `Span` to carry a range.
 
 ## The Pandoc it follows
 

@@ -66,17 +66,18 @@ export function pandocLog(text, format = 'markdown', tabStop = 4) {
 
 /**
  * Pandoc's AST and log of `files`, read together as its CLI reads several,
- * at `tabStop`.
+ * at `tabStop`, from `format`.
  *
  * @param {{path: string, text: string}[]} files
  * @param {number} [tabStop]
+ * @param {string} [format]
  * @returns {{ast: object, log: object[]}}
  */
-export function pandocFiles(files, tabStop = 4) {
+export function pandocFiles(files, tabStop = 4, format = 'markdown') {
   const dir = mkdtempSync(join(tmpdir(), 'files-'));
   try {
     for (const { path, text } of files) writeFileSync(join(dir, path), text);
-    const args = ['-f', 'markdown', '-t', 'json', `--tab-stop=${tabStop}`];
+    const args = ['-f', format, '-t', 'json', `--tab-stop=${tabStop}`];
     const paths = files.map((f) => f.path);
     const out = pandoc([...args, '--log=log.json', ...paths], '', dir);
     const log = JSON.parse(readFileSync(join(dir, 'log.json'), 'utf8'));
