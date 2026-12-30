@@ -92,7 +92,7 @@ export const optionalBlanklines = optional(blanklines);
  * Succeed where `p` fails, reading nothing. Unlike Parsec's `notFollowedBy`,
  * a `p` that succeeds without consuming fails it too.
  *
- * @see Text.Pandoc.Parsing.General.notFollowedBy'
+ * @see [Text.Pandoc.Parsing.General.notFollowedBy']
  * @param {Parser<unknown>} p
  * @returns {Parser<undefined>}
  */
@@ -585,7 +585,7 @@ function mapNotes(ctx, defined, toStart, toEnd, source) {
 /**
  * `parseFromString` with no `str` before it, the one outside kept for after.
  *
- * @see Text.Pandoc.Parsing.General.parseFromString'
+ * @see [Text.Pandoc.Parsing.General.parseFromString']
  * @template T
  * @param {Context} ctx
  * @param {Parser<T>} parser

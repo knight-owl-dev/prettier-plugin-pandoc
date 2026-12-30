@@ -669,7 +669,7 @@ const singleQuote = alt(
  * Inlines `f` quotes, from `starter` to `ender` where `smart` is on; without an
  * `ender`, or with `smart` off, the opening quote as text.
  *
- * @see Text.Pandoc.Readers.LaTeX.quoted'
+ * @see [Text.Pandoc.Readers.LaTeX.quoted']
  * @param {InlineMaker} f
  * @param {Parser<Tok[]>} starter
  * @param {Parser<unknown>} ender
@@ -749,7 +749,7 @@ const unescapedSymbolAsString = (ctx) => {
  * @see Text.Pandoc.Readers.LaTeX.Parsing.ignore
  * @see Text.Pandoc.Readers.LaTeX.rawEnv
  * @see Text.Pandoc.Readers.LaTeX.rawVerbEnv
- * @see Text.Pandoc.Readers.LaTeX.orderedList'
+ * @see [Text.Pandoc.Readers.LaTeX.orderedList']
  * @param {Context} ctx
  * @param {string} contents
  * @param {number} start
@@ -2401,7 +2401,7 @@ const addExtension = (fp, ext) =>
 /**
  * The path of `fp` in `dir`; an absolute `fp` alone.
  *
- * @see System.FilePath.Posix.</>
+ * @see [System.FilePath.Posix.</>]
  * @param {string} dir
  * @param {string} fp
  * @returns {string}
@@ -3773,7 +3773,7 @@ function lookupListDefault(d, names, table) {
 /**
  * The star after an inline command's name, or an empty string.
  *
- * @see Text.Pandoc.Readers.LaTeX.inlineCommand'
+ * @see [Text.Pandoc.Readers.LaTeX.inlineCommand']
  * @type {Parser<string>}
  */
 const starAfter = option('', (ctx) =>
@@ -3783,7 +3783,7 @@ const starAfter = option('', (ctx) =>
 /**
  * A beamer overlay specification after a command, or an empty string.
  *
- * @see Text.Pandoc.Readers.LaTeX.inlineCommand'
+ * @see [Text.Pandoc.Readers.LaTeX.inlineCommand']
  * @type {Parser<string>}
  */
 const overlay = option('', overlaySpecification);
@@ -3791,7 +3791,7 @@ const overlay = option('', overlaySpecification);
 /**
  * The names a command is looked up by: as written, then plain.
  *
- * @see Text.Pandoc.Readers.LaTeX.inlineCommand'
+ * @see [Text.Pandoc.Readers.LaTeX.inlineCommand']
  * @see Text.Pandoc.Readers.LaTeX.blockCommand
  * @param {string} name
  * @param {string} written With its star, and an inline command's overlay.
@@ -3805,7 +3805,7 @@ const namesOf = (name, written) =>
  * where it has an entry; else, unless it is only a block command, raw where
  * `raw_tex` is on and nothing where it is off.
  *
- * @see Text.Pandoc.Readers.LaTeX.inlineCommand'
+ * @see [Text.Pandoc.Readers.LaTeX.inlineCommand']
  * @type {Parser<Inlines>}
  */
 const inlineCommandPrime = attempt((ctx) => {
@@ -4139,7 +4139,7 @@ function letterContents(ctx) {
  * A figure's image without the caption `image`, a placeholder, and as plain
  * text: the figure has the caption. Any other block as it is.
  *
- * @see Text.Pandoc.Readers.LaTeX.figure'
+ * @see [Text.Pandoc.Readers.LaTeX.figure']
  * @param {Node} x
  * @returns {Node}
  */
@@ -4156,7 +4156,7 @@ const dropImageCaption = (x) => {
 /**
  * A figure's blocks, each one's own list; null for a label.
  *
- * @see Text.Pandoc.Readers.LaTeX.figure'
+ * @see [Text.Pandoc.Readers.LaTeX.figure']
  * @type {Parser<(Blocks | null)[]>}
  */
 const figureContent = many(
@@ -4170,7 +4170,7 @@ const figureContent = many(
  * A figure environment: its blocks, the caption and label they set, the
  * label numbered; a subfigure after its options and width.
  *
- * @see Text.Pandoc.Readers.LaTeX.figure'
+ * @see [Text.Pandoc.Readers.LaTeX.figure']
  * @param {string} name
  * @param {boolean} sub
  * @returns {BlockCommand}
@@ -4453,7 +4453,7 @@ function listOf(name, f, itemParser) {
  * A list's marker as an option gives it, such as `[(a)]`: its attributes; the
  * default ones where it is no marker, logged as skipped.
  *
- * @see Text.Pandoc.Readers.LaTeX.orderedList'
+ * @see [Text.Pandoc.Readers.LaTeX.orderedList']
  * @type {Parser<ListAttributes>}
  */
 const markerSpec = (ctx) => {
@@ -4472,7 +4472,7 @@ const markerSpec = (ctx) => {
 /**
  * A `\setlength{\itemindent}{…}` before a list's items, if any.
  *
- * @see Text.Pandoc.Readers.LaTeX.orderedList'
+ * @see [Text.Pandoc.Readers.LaTeX.orderedList']
  * @type {Parser<undefined>}
  */
 const itemindent = optional(
@@ -4489,7 +4489,7 @@ const itemindent = optional(
  * A list's first number, one past what `\setcounter{enumi}{…}` sets: 1 without
  * one, and where it sets no number, logged as skipped.
  *
- * @see Text.Pandoc.Readers.LaTeX.orderedList'
+ * @see [Text.Pandoc.Readers.LaTeX.orderedList']
  * @type {Parser<number>}
  */
 const setcounter = option(
@@ -4516,7 +4516,7 @@ const setcounter = option(
 /**
  * An `enumerate`'s items, to its `\end`.
  *
- * @see Text.Pandoc.Readers.LaTeX.orderedList'
+ * @see [Text.Pandoc.Readers.LaTeX.orderedList']
  * @type {Parser<Blocks[]>}
  */
 const enumerateItems = listenv('enumerate', many(item));
@@ -4525,7 +4525,7 @@ const enumerateItems = listenv('enumerate', many(item));
  * `enumerate`: its marker's style from an option, its start from
  * `\setcounter`.
  *
- * @see Text.Pandoc.Readers.LaTeX.orderedList'
+ * @see [Text.Pandoc.Readers.LaTeX.orderedList']
  * @param {Context} ctx
  * @param {number} start
  * @returns {Blocks | typeof FAIL}

@@ -142,7 +142,7 @@ const orNone = (p) => (ctx) => {
 /**
  * `p`, whose failure consumes nothing: input and state as they were.
  *
- * @see Text.Parsec.Prim.try
+ * @see [Text.Parsec.Prim.try]
  * @template T
  * @param {Parser<T>} p
  * @returns {Parser<T>}
@@ -162,7 +162,7 @@ export function attempt(p) {
 /**
  * Each parser in turn, while those before it fail without consuming.
  *
- * @see Text.Parsec.Prim.<|>
+ * @see [Text.Parsec.Prim.<|>]
  * @template T
  * @param {...Parser<T>} ps
  * @returns {Parser<T>}

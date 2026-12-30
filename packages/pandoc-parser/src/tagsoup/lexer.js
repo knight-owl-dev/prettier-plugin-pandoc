@@ -253,7 +253,7 @@ export class Lexer {
    * Emit each of `outs`: a mark by its kind, a token as itself, else text, a
    * character token each. A kind is no character: each is a longer name.
    *
-   * @see Text.HTML.TagSoup.Implementation.(&)
+   * @see [Text.HTML.TagSoup.Implementation.(&)]
    * @param {...(string | Out)} outs
    */
   emit(...outs) {

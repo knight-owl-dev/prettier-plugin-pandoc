@@ -358,7 +358,7 @@ function simpleTableHeader(headless) {
 /**
  * A div's closing fence ahead.
  *
- * @see Text.Pandoc.Readers.Markdown.blanklines'
+ * @see [Text.Pandoc.Readers.Markdown.blanklines']
  * @type {import('../core.js').Parser<string[]>}
  */
 const closerAhead = lookAhead(divFenceEnd);
@@ -366,7 +366,7 @@ const closerAhead = lookAhead(divFenceEnd);
 /**
  * Blank lines, or none before an open div's closing fence.
  *
- * @see Text.Pandoc.Readers.Markdown.blanklines'
+ * @see [Text.Pandoc.Readers.Markdown.blanklines']
  * @type {import('../core.js').Parser<string[]>}
  */
 const blanklinesOrCloser = alt(blanklines, (ctx) =>

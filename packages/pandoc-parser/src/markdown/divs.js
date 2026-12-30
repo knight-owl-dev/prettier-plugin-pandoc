@@ -97,7 +97,7 @@ export function notFollowedByDivCloser(ctx) {
  * Whether the parse is in a fenced div.
  *
  * @see Text.Pandoc.Readers.Markdown.notFollowedByDivCloser
- * @see Text.Pandoc.Readers.Markdown.blanklines'
+ * @see [Text.Pandoc.Readers.Markdown.blanklines']
  * @see Text.Pandoc.Readers.Markdown.para
  * @param {Context} ctx
  * @returns {boolean}

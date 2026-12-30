@@ -46,7 +46,13 @@ const COMBINATORS =
 // A vague type wherever it stands in a larger one: no key, member or string.
 const VAGUE =
   /(?<![\w$'"/]|[\w$)]\.)(any|object|Object|Function|\*)(?![\w$'"/]|\s*\??:)/;
-const SOURCE = /^(none: \S.*|([A-Z]\w*\.)+\S+( .*)?)$/;
+// A citation, in brackets unless its last name is one JavaScript could use:
+// TypeScript 6 and 7 read any other as code, each its own way.
+const RESERVED =
+  'await|break|case|catch|class|const|continue|debugger|default|delete|do|else|enum|export|extends|false|finally|for|function|if|import|in|instanceof|let|new|null|return|static|super|switch|this|throw|true|try|typeof|var|void|while|with|yield';
+const SOURCE = new RegExp(
+  `^(none: \\S.*|([A-Z]\\w*\\.)+(?!(${RESERVED})\\b)[A-Za-z_]\\w*( .*)?|\\[([A-Z]\\w*\\.)+[^\\s\\]]+\\]( .*)?)$`,
+);
 
 /**
  * The JavaScript files at or under `path`; generated tables and what npm
@@ -305,18 +311,23 @@ function missing({ fn, isTyped, isData }, comment, isPort) {
 
 /**
  * The vague types in a block, and its properties without one, a line for each. A
- * `@typedef` alone may be a bare `object`, its `@property` tags the shape.
+ * `@typedef` alone may be a bare `object`, its `@property` tags the shape, or
+ * `any`, its description saying why.
  *
  * @param {string} comment
  * @returns {string[]}
  */
 function vague(comment) {
-  const { tags } = parseBlock(comment);
+  const { description, tags } = parseBlock(comment);
   const isShaped = tags.some(({ tag }) => tag === 'property');
   return tags
     .filter(({ tag, type }) => {
-      const isRecord = tag === 'typedef' && type === 'object' && isShaped;
-      return type === null ? tag === 'property' : !isRecord && VAGUE.test(type);
+      if (type === null) return tag === 'property';
+      const isExplained =
+        tag === 'typedef' &&
+        ((type === 'object' && isShaped) ||
+          (type === 'any' && description !== ''));
+      return !isExplained && VAGUE.test(type);
     })
     .map(({ tag, type }) =>
       type === null ? `no type on @${tag}` : `a vague {${type}} on @${tag}`,

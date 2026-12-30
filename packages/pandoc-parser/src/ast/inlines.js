@@ -28,7 +28,7 @@ const MERGES = new Set([
  * `x` and `y` as one node where they meet, spanning both, or null for two
  * that stay two.
  *
- * @see Text.Pandoc.Builder.<> (Semigroup Inlines)
+ * @see [Text.Pandoc.Builder.<>] (Semigroup Inlines)
  * @param {Node} x
  * @param {Node} y
  * @returns {Node | null}
@@ -52,7 +52,7 @@ function meld(x, y) {
 /**
  * Append `ys` to `out` in place, melding its first node with `out`'s last.
  *
- * @see Text.Pandoc.Builder.<> (Semigroup Inlines)
+ * @see [Text.Pandoc.Builder.<>] (Semigroup Inlines)
  * @param {Inlines} out
  * @param {Inlines} ys
  */
@@ -67,7 +67,7 @@ function appendTo(out, ys) {
 /**
  * `xs` then `ys`, melded where they meet.
  *
- * @see Text.Pandoc.Builder.<> (Semigroup Inlines)
+ * @see [Text.Pandoc.Builder.<>] (Semigroup Inlines)
  * @param {Inlines} xs
  * @param {Inlines} ys
  * @returns {Inlines}

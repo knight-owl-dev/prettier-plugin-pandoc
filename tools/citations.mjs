@@ -115,7 +115,8 @@ const citations = () =>
  * @returns {string | null}
  */
 function fault(target, recorded) {
-  const [cited] = target.split(/\s/);
+  // In brackets where TypeScript would misread it: [renderTags'].
+  const cited = target.split(/\s/)[0].replace(/^\[(.*)\]$/, '$1');
   if (recorded.has(cited)) return 'names a module alone';
   const [, from, name] = /^((?:[A-Z]\w*\.)*[A-Z]\w*)\.(\S+)$/.exec(cited) ?? [];
   if (from === undefined) return 'names no module';

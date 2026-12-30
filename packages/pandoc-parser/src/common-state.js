@@ -52,7 +52,7 @@ const NO_FILES = {
  * `-M lang=…` gives it, American English by default, none where it is no
  * BCP 47 tag; the IO `host` allows, by default none.
  *
- * @see Text.Pandoc.App.convertWithOpts'
+ * @see [Text.Pandoc.App.convertWithOpts']
  * @param {{lang?: string, host?: Partial<Host>}} [options]
  * @returns {CommonState}
  */

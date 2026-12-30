@@ -314,7 +314,7 @@ const subdomain = textOf(many1(alt(alphaNum, innerHyphen)));
 /**
  * `p`s separated by `.`, a `.` read only before another `p`: joined again.
  *
- * @see Text.Pandoc.Parsing.General.sepBy1'
+ * @see [Text.Pandoc.Parsing.General.sepBy1']
  * @param {Parser<string>} p
  * @returns {Parser<string>}
  */
