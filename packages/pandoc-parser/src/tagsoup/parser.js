@@ -138,18 +138,16 @@ function entityChr(hex, digits) {
 }
 
 /**
- * The tags of `text` from `from`, `suffix` read after it, as `options`
- * asks. A position past the text is in the suffix.
+ * The tags of `text` from `from`, as `options` asks.
  *
  * @see Text.HTML.TagSoup.Parser.parseTagsOptions
  * @param {ParseOptions} options
  * @param {string} text
  * @param {number} [from]
- * @param {string} [suffix]
  * @returns {Generator<Tag>}
  */
-export function* parseTagsOptions(options, text, from = 0, suffix = '') {
-  const lexer = new Lexer(text, from, suffix);
+export function* parseTagsOptions(options, text, from = 0) {
+  const lexer = new Lexer(text, from);
   const tags = output(options, lexer, positionsOf(lexer, from));
   yield* options.tagTextMerge ? tagTextMerge(tags) : tags;
 }
