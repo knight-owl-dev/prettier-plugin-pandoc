@@ -1,19 +1,19 @@
 #!/usr/bin/env node
 // pandoc-lint [--format=text|json|github] [--strict] [--info] [--no-metadata] [--tab-stop=N]
-//             [--shortcuts=FILE]... [FILE]...
+//             [--tree=FILE] [--tree-pos=NAME] [--shortcuts=FILE]... [FILE]...
 // pandoc-lint --version
 //
 // Lints the files as one manuscript, read in the order given, as Pandoc
 // reads several, and each shortcuts file's templates. Exits 1 on an error,
-// or on any warning with `--strict`; 2 where it cannot lint.
+// or on any warning with `--strict`; 2 where it cannot lint. `--tree` writes
+// the manuscript as it was read, Pandoc's JSON with source positions.
 
-import { readFileSync } from 'node:fs';
 import { PANDOC_RELEASE } from '@knight-owl-llc/pandoc-parser/upstream';
 import manifest from '../package.json' with { type: 'json' };
 import { parse } from './cli/args.js';
 import { CliError } from './cli/error.js';
-import { decode } from './encoding.js';
-import { lint, lintShortcuts } from './index.js';
+import { openTree, readInput } from './cli/files.js';
+import { lint, lintShortcuts, lintWithTree } from './index.js';
 
 try {
   process.exit(run(process.argv.slice(2)));
@@ -32,24 +32,22 @@ function run(argv) {
     );
     return 0;
   }
-  const { paths, shortcuts, print, strict, options } = parse(argv);
-  const diagnostics = [
-    ...shortcuts
-      .map(read)
-      .flatMap(({ path, text, notUtf8 }) =>
-        lintShortcuts(path, text, { ...options, notUtf8 }),
-      ),
-    ...lint(paths.map(read), options),
-  ];
+  const { paths, shortcuts, treePath, print, strict, options } = parse(argv);
+  const inputs = [...shortcuts, ...paths].map(readInput);
+  // Only once each input is read: the tree's file could be any other.
+  const writeTree = treePath && openTree(treePath, inputs);
+  const templates = inputs
+    .slice(0, shortcuts.length)
+    .flatMap(({ path, text, notUtf8 }) =>
+      lintShortcuts(path, text, { ...options, notUtf8 }),
+    );
+  const files = inputs.slice(shortcuts.length);
+  const manuscript = writeTree
+    ? lintWithTree(files, options)
+    : { diagnostics: lint(files, options), tree: null };
+  const diagnostics = [...templates, ...manuscript.diagnostics];
   process.stdout.write(print(diagnostics));
+  if (manuscript.tree) writeTree(manuscript.tree);
   const failing = strict ? ['error', 'warn'] : ['error'];
   return diagnostics.some((d) => failing.includes(d.severity)) ? 1 : 0;
-}
-
-function read(path) {
-  try {
-    return { path, ...decode(readFileSync(path)) };
-  } catch (e) {
-    throw new CliError(`cannot read ${path}: ${e.code ?? e.message}`);
-  }
 }

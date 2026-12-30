@@ -74,6 +74,7 @@
     "magstephalf",
     "mconcat",
     "mdast",
+    "mkfifo",
     "Monoid",
     "msbm",
     "newcolumntype",
