@@ -34,15 +34,36 @@ import { divHtml, htmlBlock, htmlDivCloserAhead } from './raw-html.js';
 import { rawTeXBlock } from './raw-tex.js';
 import { table } from './tables.js';
 
+/** @typedef {import('../ast/builder.js').Blocks} Blocks */
+/** @typedef {import('../core.js').Context} Context */
+
+/**
+ * A fenced div's closing fence ahead.
+ *
+ * @see Text.Pandoc.Readers.Markdown.para
+ * @type {import('../core.js').Parser<string[]>}
+ */
 const divCloserAhead = lookAhead(divFenceEnd);
 
-// Blank lines, which make no block.
+/**
+ * Blank lines, which make no block.
+ *
+ * @see Text.Pandoc.Readers.Markdown.block
+ * @type {import('../core.js').Parser<Blocks>}
+ */
 const blank = (ctx) => (blanklines(ctx) === FAIL ? FAIL : []);
 
-// A paragraph's end after its last line: a newline, then blank lines, a
-// fence, with `lists_without_preceding_blankline` anything but a list start
-// in a list item, or an open `<div>`'s or fenced div's closer. Not ported
-// yet, each needing a non-default extension: a block quote, an ATX heading.
+/**
+ * A paragraph's end after its last line's newline: blank lines, a fenced code
+ * block, with `lists_without_preceding_blankline` anything but a list start in
+ * a list item, or an open `<div>`'s or fenced div's closer.
+ *
+ * Not ported yet, each needing a default extension off: a block quote, a
+ * heading.
+ *
+ * @see Text.Pandoc.Readers.Markdown.para
+ * @type {import('../core.js').Parser<unknown>}
+ */
 const paragraphEnd = alt(
   blanklines,
   whenEnabled('backtick_code_blocks', lookAhead(codeBlockFenced)),
@@ -50,6 +71,13 @@ const paragraphEnd = alt(
   (ctx) => htmlDivCloserAhead(ctx),
   (ctx) => (inDiv(ctx) ? divCloserAhead(ctx) : FAIL),
 );
+
+/**
+ * A paragraph's last newline, and what makes it the last.
+ *
+ * @see Text.Pandoc.Readers.Markdown.para
+ * @type {import('../core.js').Parser<unknown>}
+ */
 const paragraphBreak = attempt((ctx) =>
   newline(ctx) === FAIL ? FAIL : paragraphEnd(ctx),
 );
@@ -60,6 +88,7 @@ const paragraphBreak = attempt((ctx) =>
  * either way.
  *
  * @see Text.Pandoc.Readers.Markdown.para
+ * @type {import('../core.js').Parser<Blocks>}
  */
 export const para = attempt((ctx) => {
   const start = ctx.pos;
@@ -81,6 +110,7 @@ export const para = attempt((ctx) => {
  * Inlines as a plain block.
  *
  * @see Text.Pandoc.Readers.Markdown.plain
+ * @type {import('../core.js').Parser<Blocks>}
  */
 export const plain = (ctx) => {
   const start = ctx.pos;
@@ -94,7 +124,8 @@ export const plain = (ctx) => {
  * One block, by the first of Pandoc's block parsers to read one.
  *
  * @see Text.Pandoc.Readers.Markdown.block
- * @param {import('../core.js').Context} ctx
+ * @param {Context} ctx
+ * @returns {Blocks | typeof FAIL}
  */
 export function block(ctx) {
   // Built on first call: some of these come from modules that import this
@@ -126,15 +157,22 @@ export function block(ctx) {
   return blockChoice(ctx);
 }
 
-/** @type {import('../core.js').Parser<unknown> | undefined} */
+/** @type {import('../core.js').Parser<Blocks> | undefined} */
 let blockChoice;
 
+/**
+ * Blocks to the end of the input, a list for each.
+ *
+ * @see Text.Pandoc.Readers.Markdown.parseBlocks
+ * @type {import('../core.js').Parser<Blocks[]>}
+ */
 const blocks = manyTill(block, eof);
 
 /**
  * Blocks to the end of the input.
  *
  * @see Text.Pandoc.Readers.Markdown.parseBlocks
+ * @type {import('../core.js').Parser<Blocks>}
  */
 export const parseBlocks = (ctx) => {
   const xs = blocks(ctx);

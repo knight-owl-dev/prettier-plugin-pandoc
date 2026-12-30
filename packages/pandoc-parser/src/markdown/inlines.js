@@ -75,13 +75,45 @@ import {
 import { rawLaTeXInlinePrime, rawTeXBlock } from './raw-tex.js';
 import { subscript, superscript } from './scripts.js';
 
+/** @typedef {import('../core.js').Context} Context */
+/** @template T @typedef {import('../core.js').Parser<T>} Parser */
+/** @typedef {import('../ast/builder.js').Blocks} Blocks */
+/** @typedef {import('../ast/builder.js').Inlines} Inlines */
+/** @typedef {import('../parsing/state.js').Attr} Attr */
+
+/**
+ * One kind of quotes: what opens and closes a span, the context its inlines
+ * are read in, what builds it, and the opening quote as text.
+ *
+ * @typedef {object} Quotes
+ * @property {Parser<unknown>} opens
+ * @property {Parser<unknown>} closes
+ * @property {'InSingleQuote' | 'InDoubleQuote'} context
+ * @property {typeof B.singleQuoted} build
+ * @property {string} alone
+ */
+
+/**
+ * Zero or more inlines, each apart.
+ *
+ * @see Text.Pandoc.Readers.Markdown.inlines
+ * @type {Parser<Inlines[]>}
+ */
 const manyInline = many((ctx) => inline(ctx));
+
+/**
+ * One or more inlines, each apart.
+ *
+ * @see Text.Pandoc.Readers.Markdown.inlines1
+ * @type {Parser<Inlines[]>}
+ */
 const many1Inline = many1((ctx) => inline(ctx));
 
 /**
  * Zero or more inlines, joined.
  *
  * @see Text.Pandoc.Readers.Markdown.inlines
+ * @type {Parser<Inlines>}
  */
 export const inlines = (ctx) => {
   const xs = manyInline(ctx);
@@ -92,15 +124,44 @@ export const inlines = (ctx) => {
  * One or more inlines, joined.
  *
  * @see Text.Pandoc.Readers.Markdown.inlines1
+ * @type {Parser<Inlines>}
  */
 export const inlines1 = (ctx) => {
   const xs = many1Inline(ctx);
   return xs === FAIL ? FAIL : B.concat(xs);
 };
 
+/**
+ * No blank line after a line break.
+ *
+ * @see Text.Pandoc.Readers.Markdown.endline
+ * @type {Parser<undefined>}
+ */
 const noBlankLine = notFollowedBy(blankline);
+
+/**
+ * No list start here, where the parse is in a list item.
+ *
+ * @see Text.Pandoc.Readers.Markdown.endline
+ * @see Text.Pandoc.Readers.Markdown.code
+ * @type {Parser<undefined>}
+ */
 const noListItemStart = notFollowedBy(listStartInItem);
+
+/**
+ * No list start here.
+ *
+ * @see Text.Pandoc.Readers.Markdown.endline
+ * @type {Parser<undefined>}
+ */
 const noListStart = notFollowedBy(listStart);
+
+/**
+ * A code block fenced by backticks here, not read.
+ *
+ * @see Text.Pandoc.Readers.Markdown.endline
+ * @type {Parser<Blocks>}
+ */
 const backtickFence = whenEnabled(
   'backtick_code_blocks',
   lookAhead((ctx) => (ctx.text[ctx.pos] === '`' ? codeBlockFenced(ctx) : FAIL)),
@@ -112,11 +173,12 @@ const backtickFence = whenEnabled(
  *
  * A list start interrupts in a list item, or anywhere with
  * `lists_without_preceding_blankline`; so do a backtick fence, an open HTML
- * block's closing tag and an open div's closing fence. A block quote or ATX
- * heading interrupts only with `blank_before_blockquote` or
- * `blank_before_header` off.
+ * block's closing tag and an open div's closing fence. Not ported yet: a block
+ * quote or ATX heading, which interrupts with `blank_before_blockquote` or
+ * `blank_before_header` off, both on by default.
  *
  * @see Text.Pandoc.Readers.Markdown.endline
+ * @type {Parser<Inlines>}
  */
 export const endline = attempt((ctx) => {
   const start = ctx.pos;
@@ -135,12 +197,20 @@ export const endline = attempt((ctx) => {
   return B.softbreak(start, ctx.pos);
 });
 
+/**
+ * A line break that is only a space, null where there is none.
+ *
+ * @see Text.Pandoc.Readers.Markdown.whitespace
+ * @type {Parser<Inlines | null>}
+ */
 const maybeEndline = option(null, endline);
 
 /**
  * Spaces: a line break where two or more end a line, else a space.
  *
  * @see Text.Pandoc.Readers.Markdown.whitespace
+ * @param {Context} ctx
+ * @returns {Inlines | typeof FAIL}
  */
 export function whitespace(ctx) {
   const start = ctx.pos;
@@ -152,12 +222,54 @@ export function whitespace(ctx) {
   return (broken === null ? B.space : B.linebreak)(start, ctx.pos);
 }
 
+/**
+ * A dot, one or the first of several.
+ *
+ * @see Text.Pandoc.Readers.Markdown.strPiece
+ * @type {Parser<string>}
+ */
 const dot = char('.');
+
+/**
+ * No second dot: two or more are no part of a word.
+ *
+ * @see Text.Pandoc.Readers.Markdown.strPiece
+ * @type {Parser<undefined>}
+ */
 const noDot = notFollowedBy(dot);
+
+/**
+ * A dot with none after it.
+ *
+ * @see Text.Pandoc.Readers.Markdown.strPiece
+ * @type {Parser<undefined>}
+ */
 const loneDot = attempt((ctx) => (dot(ctx) === FAIL ? FAIL : noDot(ctx)));
+
+/**
+ * A word's letters, digits and lone dots, read and dropped.
+ *
+ * @see Text.Pandoc.Readers.Markdown.str
+ * @see Text.Pandoc.Readers.Markdown.strPiece
+ * @type {Parser<undefined>}
+ */
 const strParts = skipMany1(alt(skipMany1(alphaNum), loneDot));
 
+/**
+ * No citation and no note here: the space before one stays a space.
+ *
+ * @see Text.Pandoc.Readers.Markdown.str
+ * @type {Parser<undefined>}
+ */
 const noNoteAhead = notFollowedBy(alt(cite, note));
+
+/**
+ * The space after an abbreviation; null where there is none, or a citation or
+ * note follows it.
+ *
+ * @see Text.Pandoc.Readers.Markdown.str
+ * @type {Parser<Inlines | null>}
+ */
 const maybeSpaceAfter = option(
   null,
   attempt((ctx) => {
@@ -171,6 +283,8 @@ const maybeSpaceAfter = option(
  * after an abbreviation becomes a non-breaking space.
  *
  * @see Text.Pandoc.Readers.Markdown.str
+ * @param {Context} ctx
+ * @returns {Inlines | typeof FAIL}
  */
 export function str(ctx) {
   const start = ctx.pos;
@@ -189,8 +303,21 @@ export function str(ctx) {
   return B.join(word, space ? B.str(NBSP, end, ctx.pos) : after);
 }
 
+/**
+ * No raw TeX block here.
+ *
+ * @see Text.Pandoc.Readers.Markdown.symbol
+ * @type {Parser<undefined>}
+ */
 const noRawTeXBlock = notAhead((ctx) => rawTeXBlock(ctx));
-// A backslash only where no raw TeX block opens.
+
+/**
+ * A character a symbol may be: no space, line break or `<`, and a backslash
+ * only where no raw TeX block opens.
+ *
+ * @see Text.Pandoc.Readers.Markdown.symbol
+ * @type {Parser<string>}
+ */
 const symbolChar = alt(
   noneOf('<\\\n\t '),
   attempt((ctx) =>
@@ -204,6 +331,8 @@ const symbolChar = alt(
  * Any other character, as a word of its own.
  *
  * @see Text.Pandoc.Readers.Markdown.symbol
+ * @param {Context} ctx
+ * @returns {Inlines | typeof FAIL}
  */
 export function symbol(ctx) {
   const start = ctx.pos;
@@ -211,8 +340,15 @@ export function symbol(ctx) {
   return c === FAIL ? FAIL : B.str(c, start, ctx.pos);
 }
 
-// A span between quotes of `context`'s kind; where it never closes, the
-// opening quote alone, as `alone`.
+/**
+ * A span between quotes of one kind; where it never closes, the opening quote
+ * alone.
+ *
+ * @see Text.Pandoc.Readers.Markdown.singleQuoted
+ * @see Text.Pandoc.Readers.Markdown.doubleQuoted
+ * @param {Quotes} quotes
+ * @returns {Parser<Inlines>}
+ */
 const quotedSpan = ({ opens, closes, context, build, alone }) => {
   const inlinesTill = many1Till(inline, closes);
   const body = attempt(
@@ -231,7 +367,12 @@ const quotedSpan = ({ opens, closes, context, build, alone }) => {
   };
 };
 
-/** @see Text.Pandoc.Readers.Markdown.singleQuoted */
+/**
+ * Inlines in single quotes; a quote never closed, alone: an apostrophe.
+ *
+ * @see Text.Pandoc.Readers.Markdown.singleQuoted
+ * @type {Parser<Inlines>}
+ */
 export const singleQuoted = quotedSpan({
   opens: singleQuoteStart,
   closes: singleQuoteEnd,
@@ -240,7 +381,13 @@ export const singleQuoted = quotedSpan({
   alone: '’',
 });
 
-/** @see Text.Pandoc.Readers.Markdown.doubleQuoted */
+/**
+ * Inlines in double quotes; a quote never closed, alone, as it opens each
+ * paragraph of a dialogue.
+ *
+ * @see Text.Pandoc.Readers.Markdown.doubleQuoted
+ * @type {Parser<Inlines>}
+ */
 export const doubleQuoted = quotedSpan({
   opens: doubleQuoteStart,
   closes: doubleQuoteEnd,
@@ -249,9 +396,20 @@ export const doubleQuoted = quotedSpan({
   alone: '“',
 });
 
+/**
+ * A `<`, whatever follows it.
+ *
+ * @see Text.Pandoc.Readers.Markdown.ltSign
+ * @type {Parser<string>}
+ */
 const lessThan = char('<');
 
-// No block tag here, read or not.
+/**
+ * No block tag here, read or not.
+ *
+ * @see Text.Pandoc.Readers.Markdown.ltSign
+ * @type {Parser<undefined>}
+ */
 const noBlockTag = (ctx) => {
   const { pos, state } = ctx;
   const found = htmlTag(ctx, isBlockTag);
@@ -264,6 +422,8 @@ const noBlockTag = (ctx) => {
  * where a block tag or the open HTML block's closing tag opens.
  *
  * @see Text.Pandoc.Readers.Markdown.ltSign
+ * @param {Context} ctx
+ * @returns {Inlines | typeof FAIL}
  */
 export function ltSign(ctx) {
   if (enabled(ctx, 'raw_html')) {
@@ -279,27 +439,56 @@ export function ltSign(ctx) {
  * Smart punctuation, where `smart` is on.
  *
  * @see Text.Pandoc.Readers.Markdown.smart
+ * @type {Parser<Inlines>}
  */
 export const smart = whenEnabled(
   'smart',
   alt(doubleQuoted, singleQuoted, doubleCloseQuote, apostrophe, dash, ellipses),
 );
 
+/**
+ * Display math, macros in it applied.
+ *
+ * @see Text.Pandoc.Readers.Markdown.math
+ * @type {Parser<Inlines>}
+ */
 const displayMath = (ctx) => {
   const start = ctx.pos;
   const t = mathDisplay(ctx);
   if (t === FAIL) return FAIL;
   return B.displayMath(applyMacros(ctx, t), start, ctx.pos);
 };
+
+/**
+ * Inline math, macros in it applied.
+ *
+ * @see Text.Pandoc.Readers.Markdown.math
+ * @type {Parser<Inlines>}
+ */
 const inlineMath = (ctx) => {
   const start = ctx.pos;
   const t = mathInline(ctx);
   if (t === FAIL) return FAIL;
   return B.math(applyMacros(ctx, t), start, ctx.pos);
 };
+
+/**
+ * No space or punctuation here: a word goes on.
+ *
+ * @see Text.Pandoc.Readers.Markdown.math
+ * @type {Parser<undefined>}
+ */
 const noSpaceOrPunctuation = notFollowedBy(
   satisfy((c) => isSpace(c) || /^\p{P}$/u.test(c)),
 );
+
+/**
+ * With `smart`, the apostrophe between inline math and the rest of a word; none
+ * elsewhere.
+ *
+ * @see Text.Pandoc.Readers.Markdown.math
+ * @type {Parser<Inlines>}
+ */
 const apostropheAfter = option(
   [],
   attempt(
@@ -315,6 +504,7 @@ const apostropheAfter = option(
  * inline math, a word's.
  *
  * @see Text.Pandoc.Readers.Markdown.math
+ * @type {Parser<Inlines>}
  */
 export const math = alt(displayMath, (ctx) => {
   const m = inlineMath(ctx);
@@ -323,9 +513,37 @@ export const math = alt(displayMath, (ctx) => {
   return a === FAIL ? FAIL : B.concat([m, a]);
 });
 
+/**
+ * One backtick.
+ *
+ * @see Text.Pandoc.Readers.Markdown.code
+ * @type {Parser<string>}
+ */
 const backtick = char('`');
+
+/**
+ * A run of backticks, which opens a code span or is text in one.
+ *
+ * @see Text.Pandoc.Readers.Markdown.code
+ * @type {Parser<undefined>}
+ */
 const backticks = skipMany1(backtick);
+
+/**
+ * No blank line here, which ends a code span's paragraph.
+ *
+ * @see Text.Pandoc.Readers.Markdown.code
+ * @type {Parser<undefined>}
+ */
 const noBlank = notAhead(blankline);
+
+/**
+ * A piece of a code span's text: up to a backtick or line break, a run of
+ * backticks, or a line break as a space.
+ *
+ * @see Text.Pandoc.Readers.Markdown.code
+ * @type {Parser<string>}
+ */
 const codeText = alt(
   textOf(skipMany1(noneOf('`\n'))),
   textOf(backticks),
@@ -336,11 +554,30 @@ const codeText = alt(
       ? FAIL
       : ' ',
 );
+
+/**
+ * No backtick here: a longer run closes no code span.
+ *
+ * @see Text.Pandoc.Readers.Markdown.code
+ * @type {Parser<undefined>}
+ */
 const noBacktick = notFollowedBy(backtick);
 
-// The body of a code span opened by `n` backticks, through the `n` that
-// close it: one parser for each `n`.
+/**
+ * The parsers `codeBody` made, by their number of backticks.
+ *
+ * @type {Map<number, Parser<string[]>>}
+ */
 const codeBodies = new Map();
+
+/**
+ * The body of a code span opened by `n` backticks, through the `n` that close
+ * it: its pieces. One parser for each `n`.
+ *
+ * @see Text.Pandoc.Readers.Markdown.code
+ * @param {number} n
+ * @returns {Parser<string[]>}
+ */
 function codeBody(n) {
   let body = codeBodies.get(n);
   if (body === undefined) {
@@ -355,7 +592,21 @@ function codeBody(n) {
   return body;
 }
 
+/**
+ * The format in the raw attribute after a code span, with `raw_attribute`.
+ *
+ * @see Text.Pandoc.Readers.Markdown.code
+ * @type {Parser<string>}
+ */
 const rawAttr = whenEnabled('raw_attribute', attempt(rawAttribute));
+
+/**
+ * The attributes after a code span, with `inline_code_attributes`; empty ones
+ * where there are none.
+ *
+ * @see Text.Pandoc.Readers.Markdown.code
+ * @type {Parser<Attr>}
+ */
 const codeAttributes = option(
   nullAttr,
   whenEnabled('inline_code_attributes', attributes),
@@ -367,6 +618,7 @@ const codeAttributes = option(
  * inline content with a raw attribute.
  *
  * @see Text.Pandoc.Readers.Markdown.code
+ * @type {Parser<Inlines>}
  */
 export const code = attempt((ctx) => {
   const start = ctx.pos;
@@ -382,13 +634,27 @@ export const code = attempt((ctx) => {
   return attr === FAIL ? FAIL : B.codeWith(attr, result, start, ctx.pos);
 });
 
+/**
+ * The backslash of an escaped line break.
+ *
+ * @see Text.Pandoc.Readers.Markdown.escapedNewline
+ * @type {Parser<string>}
+ */
 const backslash = char('\\');
+
+/**
+ * A line break here, not read.
+ *
+ * @see Text.Pandoc.Readers.Markdown.escapedNewline
+ * @type {Parser<string>}
+ */
 const newlineAhead = lookAhead(newline);
 
 /**
  * A backslash ending a line: a line break, the newline left to read.
  *
  * @see Text.Pandoc.Readers.Markdown.escapedNewline
+ * @type {Parser<Inlines>}
  */
 export const escapedNewline = whenEnabled(
   'escaped_line_breaks',
@@ -403,6 +669,8 @@ export const escapedNewline = whenEnabled(
  * An escaped character, as itself; an escaped space, a non-breaking one.
  *
  * @see Text.Pandoc.Readers.Markdown.escapedChar
+ * @param {Context} ctx
+ * @returns {Inlines | typeof FAIL}
  */
 export function escapedChar(ctx) {
   const start = ctx.pos;
@@ -415,8 +683,30 @@ export function escapedChar(ctx) {
 // word, then a symbol. Pandoc's choices not ported yet stay as comments.
 // The parsers of `emphasis.js` and `scripts.js` are read when called: each
 // imports this module, so whichever loads first, they may not exist yet here.
+
+/**
+ * A word, else a symbol: what `inline` tries last.
+ *
+ * @see Text.Pandoc.Readers.Markdown.inline
+ * @type {Parser<Inlines>}
+ */
 const WORD_OR_SYMBOL = alt(/* bareURL, */ str, symbol);
+
+/**
+ * `p`, else a word, else a symbol.
+ *
+ * @see Text.Pandoc.Readers.Markdown.inline
+ * @param {Parser<Inlines>} p
+ * @returns {Parser<Inlines>}
+ */
 const then = (p) => alt(p, WORD_OR_SYMBOL);
+
+/**
+ * What reads an inline, by its first character.
+ *
+ * @see Text.Pandoc.Readers.Markdown.inline
+ * @type {Map<string, Parser<Inlines>>}
+ */
 const BY_CHAR = new Map([
   [' ', then(whitespace)],
   ['\t', then(whitespace)],
@@ -469,6 +759,8 @@ const BY_CHAR = new Map([
  * symbol.
  *
  * @see Text.Pandoc.Readers.Markdown.inline
+ * @param {Context} ctx
+ * @returns {Inlines | typeof FAIL}
  */
 export function inline(ctx) {
   const c = ctx.text[ctx.pos];

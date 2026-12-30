@@ -29,13 +29,27 @@ import {
 // only when it calls them.
 import { inline, whitespace } from './inlines.js';
 
-/** @typedef {import('../core.js').Context} Context */
+/** @template T @typedef {import('../core.js').Parser<T>} Parser */
 /** @typedef {import('../ast/inlines.js').Inlines} Inlines */
+/** @typedef {'*' | '_'} Delimiter */
 
+/**
+ * No letter or digit here.
+ *
+ * @see Text.Pandoc.Readers.Markdown.ender
+ * @type {Parser<undefined>}
+ */
 const noAlphaNum = notFollowedBy(alphaNum);
 
-// `n` delimiters `c` that close: an underscore not before a letter or digit,
-// with `intraword_underscores`.
+/**
+ * `n` delimiters `c` that close: an underscore not before a letter or digit,
+ * with `intraword_underscores`.
+ *
+ * @see Text.Pandoc.Readers.Markdown.ender
+ * @param {Delimiter} c
+ * @param {number} n
+ * @returns {Parser<undefined>}
+ */
 const ender = (c, n) => {
   const run = string(c.repeat(n));
   return attempt((ctx) => {
@@ -45,7 +59,18 @@ const ender = (c, n) => {
   });
 };
 
-// The parser of emphasis delimited by `c`.
+/**
+ * The parser of emphasis delimited by `c`: a run of one, two or three opens
+ * emphasis, strong emphasis or both; a longer one, or one before a space, is
+ * text.
+ *
+ * @see Text.Pandoc.Readers.Markdown.enclosure
+ * @see Text.Pandoc.Readers.Markdown.three
+ * @see Text.Pandoc.Readers.Markdown.two
+ * @see Text.Pandoc.Readers.Markdown.one
+ * @param {Delimiter} c
+ * @returns {Parser<Inlines>}
+ */
 function enclosure(c) {
   const [end1, end2, end3] = [ender(c, 1), ender(c, 2), ender(c, 3)];
   const [notEnd1, notEnd2] = [notFollowedBy(end1), notFollowedBy(end2)];
@@ -139,16 +164,18 @@ function enclosure(c) {
  *
  * @see Text.Pandoc.Readers.Markdown.strongOrEmph
  * @see Text.Pandoc.Readers.Markdown.enclosure
+ * @type {Parser<Inlines>}
  */
 export const strongOrEmph = alt(enclosure('*'), enclosure('_'));
 
 /**
- * Inlines between `start` and `end`, no space just inside either.
+ * Inlines between `start` and `end`, no space before `end`. A space after
+ * `start` is dropped, unless `start` refuses one.
  *
  * @see Text.Pandoc.Readers.Markdown.inlinesBetween
- * @param {import('../core.js').Parser<unknown>} start
- * @param {import('../core.js').Parser<unknown>} end
- * @returns {import('../core.js').Parser<Inlines>}
+ * @param {Parser<unknown>} start
+ * @param {Parser<unknown>} end
+ * @returns {Parser<Inlines>}
  */
 function inlinesBetween(start, end) {
   const notEnd = notAhead(end);
@@ -168,7 +195,17 @@ function inlinesBetween(start, end) {
   });
 }
 
-// Inlines between doubled `c`s, built by `build`, where `extension` is on.
+/**
+ * Inlines between doubled `c`s, built by `build`, where `extension` is on. The
+ * two that open are not before a space or a third `c`.
+ *
+ * @see Text.Pandoc.Readers.Markdown.strikeout
+ * @see Text.Pandoc.Readers.Markdown.mark
+ * @param {string} c
+ * @param {string} extension
+ * @param {(ils: Inlines, start: number, end: number) => Inlines} build
+ * @returns {Parser<Inlines>}
+ */
 function doubled(c, extension, build) {
   const opens = string(c + c);
   const nonspace = lookAhead(nonspaceChar);
@@ -187,6 +224,7 @@ function doubled(c, extension, build) {
  * Inlines between `~~`s, struck out.
  *
  * @see Text.Pandoc.Readers.Markdown.strikeout
+ * @type {Parser<Inlines>}
  */
 export const strikeout = doubled('~', 'strikeout', B.strikeout);
 
@@ -196,6 +234,7 @@ const MARK = Object.freeze(['', Object.freeze(['mark']), Object.freeze([])]);
  * Inlines between `==`s, highlighted: a span of class `mark`.
  *
  * @see Text.Pandoc.Readers.Markdown.mark
+ * @type {Parser<Inlines>}
  */
 export const mark = doubled('=', 'mark', (ils, start, end) =>
   B.spanWith(MARK, ils, start, end),

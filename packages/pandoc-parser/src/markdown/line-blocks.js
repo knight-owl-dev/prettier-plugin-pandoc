@@ -16,6 +16,7 @@ import { inlines } from './inlines.js';
  * A line block: its lines, each read again as inlines and trimmed.
  *
  * @see Text.Pandoc.Readers.Markdown.lineBlock
+ * @type {import('../core.js').Parser<import('../ast/builder.js').Blocks>}
  */
 export const lineBlock = whenEnabled(
   'line_blocks',

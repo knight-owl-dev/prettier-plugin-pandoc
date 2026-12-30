@@ -7,6 +7,14 @@ import { newline } from '../char.js';
 import { attempt, FAIL } from '../core.js';
 import { optionalBlanklines, skipSpaces } from '../parsing/general.js';
 
+/**
+ * Whether `c` is a character thematic breaks are made of; undefined, the
+ * input's end, is none.
+ *
+ * @see Text.Pandoc.Readers.Markdown.isHruleChar
+ * @param {string | undefined} c
+ * @returns {boolean}
+ */
 const isHruleChar = (c) => c === '*' || c === '-' || c === '_';
 
 /**
@@ -14,6 +22,7 @@ const isHruleChar = (c) => c === '*' || c === '-' || c === '_';
  * allowed: a thematic break.
  *
  * @see Text.Pandoc.Readers.Markdown.hrule
+ * @type {import('../core.js').Parser<import('../ast/builder.js').Blocks>}
  */
 export const hrule = attempt((ctx) => {
   const start = ctx.pos;

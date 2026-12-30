@@ -34,19 +34,41 @@ import { parseBlocks } from './blocks.js';
 import { inline, inlines } from './inlines.js';
 
 /** @typedef {import('../core.js').Context} Context */
+/** @typedef {import('../metadata.js').MetaValue} MetaValue */
 
-// Metadata added, its keys replacing those before: `Meta`'s `<>` is
-// right-biased, whatever `Markdown.hs`'s comment says.
+/**
+ * Metadata added, its keys replacing those before: `Meta`'s `<>` is
+ * right-biased, whatever `Markdown.hs`'s comment says.
+ *
+ * @see Text.Pandoc.Readers.Markdown.pandocTitleBlock
+ * @see Text.Pandoc.Readers.Markdown.yamlMetaBlock'
+ * @param {Context} ctx
+ * @param {Record<string, MetaValue>} meta
+ */
 function addMeta(ctx, meta) {
   ctx.state = { ...ctx.state, meta: { ...ctx.state.meta, ...meta } };
 }
 
-// Text read again as the document's blocks; null where that fails.
+/**
+ * A reader of text as the document's blocks; it gives null where that fails.
+ *
+ * @see Text.Pandoc.Readers.Markdown.yamlMetaBlock'
+ * @see Text.Pandoc.Readers.Metadata.normalizeMetaValue
+ * @param {Context} ctx
+ * @returns {import('../metadata.js').ReadBlocks}
+ */
 const readBlocks = (ctx) => (source) => {
   const bs = parseFromStringFresh(ctx, parseBlocks, source);
   return bs === FAIL ? null : bs;
 };
 
+/**
+ * An indented line continuing a title block's: where it starts, after its
+ * leading spaces, and ends.
+ *
+ * @see Text.Pandoc.Readers.Markdown.rawTitleBlockLine
+ * @type {import('../core.js').Parser<[number, number]>}
+ */
 const continuation = attempt((ctx) => {
   if (spaceChar(ctx) === FAIL) return FAIL;
   if (notAhead(blankline)(ctx) === FAIL || skipSpaces(ctx) === FAIL)
@@ -82,7 +104,13 @@ function rawTitleBlockLine(ctx) {
   return joined.cut(from, to);
 }
 
-// A title block line's inlines, trimmed.
+/**
+ * A title block line's inlines, trimmed.
+ *
+ * @see Text.Pandoc.Readers.Markdown.titleLine
+ * @see Text.Pandoc.Readers.Markdown.dateLine
+ * @type {import('../core.js').Parser<B.Inlines>}
+ */
 const inlinesLine = attempt((ctx) => {
   const raw = rawTitleBlockLine(ctx);
   if (raw === FAIL) return FAIL;
@@ -90,17 +118,44 @@ const inlinesLine = attempt((ctx) => {
   return res === FAIL ? FAIL : B.trimInlines(res);
 });
 
+/**
+ * What separates authors: a semicolon and the spaces after it, or a line break.
+ *
+ * @see Text.Pandoc.Readers.Markdown.authorsLine
+ * @type {import('../core.js').Parser<string | undefined>}
+ */
 const authorSep = alt(
   (ctx) => (char(';')(ctx) === FAIL ? FAIL : spaces(ctx)),
   newline,
 );
+
+/**
+ * Nothing that separates authors here.
+ *
+ * @see Text.Pandoc.Readers.Markdown.authorsLine
+ * @type {import('../core.js').Parser<undefined>}
+ */
 const notAuthorSep = notFollowedBy(authorSep);
+
+/**
+ * An author's inlines, trimmed.
+ *
+ * @see Text.Pandoc.Readers.Markdown.authorsLine
+ * @type {import('../core.js').Parser<B.Inlines>}
+ */
 const author = (ctx) => {
   const xs = many(
     attempt((c) => (notAuthorSep(c) === FAIL ? FAIL : inline(c))),
   )(ctx);
   return xs === FAIL ? FAIL : B.trimInlines(B.concat(xs));
 };
+
+/**
+ * The authors in a title block line's text.
+ *
+ * @see Text.Pandoc.Readers.Markdown.pAuthors
+ * @type {import('../core.js').Parser<B.Inlines[]>}
+ */
 const pAuthors = sepEndBy(author, authorSep);
 
 /**
@@ -115,7 +170,20 @@ const authorsLine = attempt((ctx) => {
   return parseFromStringFresh(ctx, pAuthors, raw);
 });
 
+/**
+ * A title block's title.
+ *
+ * @see Text.Pandoc.Readers.Markdown.titleLine
+ * @type {import('../core.js').Parser<B.Inlines>}
+ */
 const titleLine = inlinesLine;
+
+/**
+ * A title block's date.
+ *
+ * @see Text.Pandoc.Readers.Markdown.dateLine
+ * @type {import('../core.js').Parser<B.Inlines>}
+ */
 const dateLine = inlinesLine;
 
 /**
@@ -151,13 +219,34 @@ const pandocTitleBlock = whenEnabled('pandoc_title_block', (ctx) => {
  * default.
  *
  * @see Text.Pandoc.Readers.Markdown.titleBlock
+ * @type {import('../core.js').Parser<undefined>}
  */
 export const titleBlock = pandocTitleBlock;
 
+/**
+ * The line that ends a YAML block: `---` or `...`.
+ *
+ * @see Text.Pandoc.Readers.Metadata.stopLine
+ * @type {import('../core.js').Parser<string>}
+ */
 const stopLine = attempt((ctx) =>
   alt(string('---'), string('...'))(ctx) === FAIL ? FAIL : blankline(ctx),
 );
+
+/**
+ * A YAML block's lines up to the one that ends it, read and left out.
+ *
+ * @see Text.Pandoc.Readers.Metadata.yamlMetaBlock
+ * @type {import('../core.js').Parser<string[]>}
+ */
 const yamlLines = manyTill(anyLine, stopLine);
+
+/**
+ * No blank line here.
+ *
+ * @see Text.Pandoc.Readers.Metadata.yamlMetaBlock
+ * @type {import('../core.js').Parser<undefined>}
+ */
 const notBlankline = notFollowedBy(blankline);
 
 /**
@@ -165,7 +254,7 @@ const notBlankline = notFollowedBy(blankline);
  * line is a rule.
  *
  * @see Text.Pandoc.Readers.Metadata.yamlMetaBlock
- * @type {import('../core.js').Parser<Record<string, unknown>>}
+ * @type {import('../core.js').Parser<Record<string, MetaValue>>}
  */
 const yamlMetaBlock = attempt((ctx) => {
   const at = ctx.pos;
@@ -186,7 +275,7 @@ const yamlMetaBlock = attempt((ctx) => {
 });
 
 /**
- * A YAML metadata block: its keys added where new; no blocks.
+ * A YAML metadata block, its keys replacing those before; no blocks.
  *
  * @see Text.Pandoc.Readers.Markdown.yamlMetaBlock'
  * @type {import('../core.js').Parser<B.Blocks>}
@@ -200,8 +289,15 @@ export const yamlMetaBlockPrime = whenEnabled('yaml_metadata_block', (ctx) => {
   return [];
 });
 
-// Record a metadata block of `kind` read from `start` to here, its blank
-// lines after it left out: where it is, for a consumer to find.
+/**
+ * Record a metadata block of `kind` read from `start` to here, its blank lines
+ * after it left out: where it is, for a consumer to find.
+ *
+ * @see none: Pandoc keeps no metadata block's place
+ * @param {Context} ctx
+ * @param {'yaml' | 'title'} kind
+ * @param {number} start
+ */
 function held(ctx, kind, start) {
   const item = { kind, start, end: lastLineEnd(ctx.text, start, ctx.pos) };
   updateState(ctx, {

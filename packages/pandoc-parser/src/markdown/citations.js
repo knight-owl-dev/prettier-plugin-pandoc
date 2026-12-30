@@ -42,20 +42,82 @@ import { reference, referenceLink, source } from './links.js';
 import { lookupTables } from './references.js';
 
 /** @typedef {import('../core.js').Context} Context */
+/** @template T @typedef {import('../core.js').Parser<T>} Parser */
 /** @typedef {import('../ast/builder.js').Inlines} Inlines */
 /** @typedef {ReturnType<typeof citation>} Citation */
 
+/**
+ * What separates citations.
+ *
+ * @see Text.Pandoc.Readers.Markdown.prefix
+ * @see Text.Pandoc.Readers.Markdown.citeList
+ * @see Text.Pandoc.Readers.Markdown.bareloc
+ * @type {Parser<string>}
+ */
 const semicolon = char(';');
+
+/**
+ * What ends citations in brackets.
+ *
+ * @see Text.Pandoc.Readers.Markdown.prefix
+ * @see Text.Pandoc.Readers.Markdown.normalCite
+ * @see Text.Pandoc.Readers.Markdown.bareloc
+ * @type {Parser<string>}
+ */
 const closeBracket = char(']');
+
+/**
+ * What opens citations in brackets, or a locator.
+ *
+ * @see Text.Pandoc.Readers.Markdown.normalCite
+ * @see Text.Pandoc.Readers.Markdown.bareloc
+ * @type {Parser<string>}
+ */
 const openBracket = char('[');
+
+/**
+ * No `;` here: a prefix holds none.
+ *
+ * @see Text.Pandoc.Readers.Markdown.prefix
+ * @type {Parser<undefined>}
+ */
 const noSemicolon = notFollowedBy(semicolon);
+
+/**
+ * A `;` and the space after it.
+ *
+ * @see Text.Pandoc.Readers.Markdown.prefix
+ * @see Text.Pandoc.Readers.Markdown.citeList
+ * @type {Parser<undefined>}
+ */
 const separator = attempt((ctx) =>
   semicolon(ctx) === FAIL ? FAIL : spnl(ctx),
 );
+
+/**
+ * A `;` and the space after it, or nothing.
+ *
+ * @see Text.Pandoc.Readers.Markdown.prefix
+ * @type {Parser<undefined>}
+ */
 const maybeSeparator = optional(separator);
+
+/**
+ * A citation's key here, or after a `;`, not read.
+ *
+ * @see Text.Pandoc.Readers.Markdown.prefix
+ * @type {Parser<{suppress: boolean, key: string}>}
+ */
 const keyAhead = lookAhead(
   attempt((ctx) => (maybeSeparator(ctx) === FAIL ? FAIL : citeKey(ctx))),
 );
+
+/**
+ * A citation's prefix, each inline apart: up to its key, or a `]`, read.
+ *
+ * @see Text.Pandoc.Readers.Markdown.prefix
+ * @type {Parser<Inlines[]>}
+ */
 const prefixInlines = manyTill(
   (ctx) => (noSemicolon(ctx) === FAIL ? FAIL : inline(ctx)),
   alt(closeBracket, keyAhead),
@@ -66,17 +128,45 @@ const prefixInlines = manyTill(
  *
  * @see Text.Pandoc.Readers.Markdown.prefix
  * @param {Context} ctx
+ * @returns {Inlines | typeof FAIL}
  */
 function prefix(ctx) {
   const read = prefixInlines(ctx);
   return read === FAIL ? FAIL : B.trimInlines(B.concat(read));
 }
 
+/**
+ * A space, a line break or the end here.
+ *
+ * @see Text.Pandoc.Readers.Markdown.suffix
+ * @type {Parser<undefined>}
+ */
 const noNonspace = notFollowedBy(nonspaceChar);
+
+/**
+ * Whether a suffix starts with a space, none read.
+ *
+ * @see Text.Pandoc.Readers.Markdown.suffix
+ * @type {Parser<boolean>}
+ */
 const spaceFirst = option(false, (ctx) =>
   noNonspace(ctx) === FAIL ? FAIL : true,
 );
+
+/**
+ * No `;` or `]` here: a suffix ends at one.
+ *
+ * @see Text.Pandoc.Readers.Markdown.suffix
+ * @type {Parser<undefined>}
+ */
 const noEnd = notFollowedBy(oneOf(';]'));
+
+/**
+ * A citation's suffix, each inline apart.
+ *
+ * @see Text.Pandoc.Readers.Markdown.suffix
+ * @type {Parser<Inlines[]>}
+ */
 const suffixInlines = many((ctx) => (noEnd(ctx) === FAIL ? FAIL : inline(ctx)));
 
 /**
@@ -84,6 +174,7 @@ const suffixInlines = many((ctx) => (noEnd(ctx) === FAIL ? FAIL : inline(ctx)));
  * where one was.
  *
  * @see Text.Pandoc.Readers.Markdown.suffix
+ * @type {Parser<Inlines>}
  */
 const suffix = attempt((ctx) => {
   const start = ctx.pos;
@@ -100,6 +191,7 @@ const suffix = attempt((ctx) => {
  * A citation: a prefix, its key, a suffix.
  *
  * @see Text.Pandoc.Readers.Markdown.citation
+ * @type {Parser<Citation>}
  */
 const oneCitation = attempt((ctx) => {
   const pre = prefix(ctx);
@@ -121,9 +213,17 @@ const oneCitation = attempt((ctx) => {
  * Citations separated by `;`.
  *
  * @see Text.Pandoc.Readers.Markdown.citeList
+ * @type {Parser<Citation[]>}
  */
 const citeList = sepBy1(oneCitation, separator);
 
+/**
+ * No target, reference or, with `bracketed_spans`, attributes here: they make
+ * the brackets before them a link's text or a span's.
+ *
+ * @see Text.Pandoc.Readers.Markdown.normalCite
+ * @type {Parser<undefined>}
+ */
 const notLinkAfter = notFollowedBy(
   alt(
     attempt((ctx) => source(ctx)),
@@ -143,6 +243,12 @@ export function normalCite(ctx) {
   return normalCiteAt(ctx);
 }
 
+/**
+ * What `normalCite` runs, built once.
+ *
+ * @see Text.Pandoc.Readers.Markdown.normalCite
+ * @type {Parser<Citation[]>}
+ */
 const normalCiteAt = attempt((ctx) => {
   if (openBracket(ctx) === FAIL || spnl(ctx) === FAIL) return FAIL;
   const citations = citeList(ctx);
@@ -151,13 +257,33 @@ const normalCiteAt = attempt((ctx) => {
   return citations;
 });
 
+/**
+ * No `^` here: `[^` opens a note's marker, no locator.
+ *
+ * @see Text.Pandoc.Readers.Markdown.bareloc
+ * @type {Parser<undefined>}
+ */
 const noCaret = notFollowedBy(char('^'));
+
+/**
+ * The citations after a locator, a `;` before them; none where there is none.
+ *
+ * @see Text.Pandoc.Readers.Markdown.bareloc
+ * @type {Parser<Citation[]>}
+ */
 const moreCitations = option(
   [],
   attempt((ctx) =>
     semicolon(ctx) === FAIL || spnl(ctx) === FAIL ? FAIL : citeList(ctx),
   ),
 );
+
+/**
+ * Nothing here that makes the brackets before it a link's text or a span's.
+ *
+ * @see Text.Pandoc.Readers.Markdown.bareloc
+ * @type {Parser<undefined>}
+ */
 const noLinkOpen = notFollowedBy(oneOf('[({'));
 
 /**
@@ -166,7 +292,7 @@ const noLinkOpen = notFollowedBy(oneOf('[({'));
  *
  * @see Text.Pandoc.Readers.Markdown.bareloc
  * @param {Citation} first
- * @returns {import('../core.js').Parser<Citation[]>}
+ * @returns {Parser<Citation[]>}
  */
 const bareloc = (first) =>
   attempt((ctx) => {
@@ -180,12 +306,26 @@ const bareloc = (first) =>
     return [{ ...first, citationSuffix: suf }, ...rest];
   });
 
+/**
+ * Citations in brackets after a citation in text, a space between them or not.
+ *
+ * @see Text.Pandoc.Readers.Markdown.textualCite
+ * @type {Parser<Citation[]>}
+ */
 const spacedNormalCite = attempt((ctx) =>
   spnl(ctx) === FAIL ? FAIL : normalCite(ctx),
 );
 
-// `@` and the key, as Pandoc writes it into a citation's text: its key's
-// source span, braces and all.
+/**
+ * `@` and the key, as Pandoc writes it into a citation's text, spanning the
+ * key's source, braces and all.
+ *
+ * @see Text.Pandoc.Readers.Markdown.textualCite
+ * @param {string} key
+ * @param {number} start
+ * @param {number} end
+ * @returns {Inlines}
+ */
 const atKey = (key, start, end) => B.str(`@${key}`, start, end);
 
 /**
@@ -194,6 +334,7 @@ const atKey = (key, start, end) => B.str(`@${key}`, start, end);
  * the citation. A key an example already has is that example's.
  *
  * @see Text.Pandoc.Readers.Markdown.textualCite
+ * @type {Parser<Inlines>}
  */
 const textualCite = attempt((ctx) => {
   const start = ctx.pos;
@@ -252,6 +393,7 @@ const textualCite = attempt((ctx) => {
  *
  * @see Text.Pandoc.Readers.Markdown.cite
  * @param {Context} ctx
+ * @returns {Inlines | typeof FAIL}
  */
 export function cite(ctx) {
   if (!enabled(ctx, 'citations')) return FAIL;
@@ -267,9 +409,37 @@ export function cite(ctx) {
   return B.cite(citations, B.text(raw, start), start, ctx.pos);
 }
 
+/**
+ * What an example reference opens with.
+ *
+ * @see Text.Pandoc.Readers.Markdown.exampleRef
+ * @type {Parser<string>}
+ */
 const at = char('@');
+
+/**
+ * Letters and digits of an example's label.
+ *
+ * @see Text.Pandoc.Readers.Markdown.exampleRef
+ * @type {Parser<string>}
+ */
 const alphaNums = textOf(many1(alphaNum));
+
+/**
+ * What may join the letters and digits of a label.
+ *
+ * @see Text.Pandoc.Readers.Markdown.exampleRef
+ * @type {Parser<string>}
+ */
 const joiner = oneOf('_-');
+
+/**
+ * A piece of an example's label: letters and digits, a `_` or `-` before them
+ * or not.
+ *
+ * @see Text.Pandoc.Readers.Markdown.exampleRef
+ * @type {Parser<string>}
+ */
 const labelPart = alt(
   alphaNums,
   attempt((ctx) => {
@@ -279,6 +449,13 @@ const labelPart = alt(
     return rest === FAIL ? FAIL : c + rest;
   }),
 );
+
+/**
+ * An example's label, in pieces; none for an empty one.
+ *
+ * @see Text.Pandoc.Readers.Markdown.exampleRef
+ * @type {Parser<string[]>}
+ */
 const label = many(labelPart);
 
 /**
@@ -286,11 +463,18 @@ const label = many(labelPart);
  *
  * @see Text.Pandoc.Readers.Markdown.exampleRef
  * @param {Context} ctx
+ * @returns {Inlines | typeof FAIL}
  */
 export function exampleRef(ctx) {
   return exampleRefAt(ctx);
 }
 
+/**
+ * What `exampleRef` runs, built once.
+ *
+ * @see Text.Pandoc.Readers.Markdown.exampleRef
+ * @type {Parser<Inlines>}
+ */
 const exampleRefAt = whenEnabled(
   'example_lists',
   attempt((ctx) => {

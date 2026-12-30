@@ -8,6 +8,9 @@
 // The tables and the record of lookups ride on the context, not in the
 // parser state, which backtracking and Pandoc's own `setState`s put back:
 // a lookup in a link's text, whose state `link` drops, still happened.
+//
+// Ported from Pandoc's `Text.Pandoc.Parsing.Future` and
+// `Text.Pandoc.Readers.Markdown`.
 
 import { Node, Row } from '../ast/nodes.js';
 import { keepContents } from '../ast/spans.js';
@@ -16,6 +19,7 @@ import { EMPTY_MAP } from '../persistent-map.js';
 import { compactifyTable } from '../shared.js';
 
 /** @typedef {import('../core.js').Context} Context */
+/** @template T @typedef {import('../core.js').Parser<T>} Parser */
 
 /**
  * The tables references resolve against.
@@ -52,6 +56,9 @@ const EMPTY_TABLES = Object.freeze({
  */
 
 /**
+ * A context's references, given it where it has none.
+ *
+ * @see none: Pandoc defers its lookups
  * @param {Context & {references?: References}} ctx
  * @returns {References}
  */
@@ -74,7 +81,9 @@ export function lookupTables(ctx) {
 /**
  * How many lookups this read has made.
  *
+ * @see none: Pandoc defers its lookups
  * @param {Context} ctx
+ * @returns {number}
  */
 export const lookupCount = (ctx) => referencesOf(ctx).lookups;
 
@@ -85,7 +94,8 @@ export const lookupCount = (ctx) => referencesOf(ctx).lookups;
  * @see Text.Pandoc.Parsing.Future.runF
  * @template T
  * @param {Context} ctx
- * @param {import('../core.js').Parser<T>} p
+ * @param {Parser<T>} p
+ * @returns {T | typeof import('../core.js').FAIL}
  */
 export function withoutTables(ctx, p) {
   const references = referencesOf(ctx);
@@ -105,7 +115,8 @@ export function withoutTables(ctx, p) {
  * @see Text.Pandoc.Readers.Markdown.note
  * @template T
  * @param {Context} ctx
- * @param {import('../core.js').Parser<T>} p
+ * @param {Parser<T>} p
+ * @returns {T | typeof import('../core.js').FAIL}
  */
 export function withoutNotes(ctx, p) {
   const references = referencesOf(ctx);
@@ -121,12 +132,12 @@ export function withoutNotes(ctx, p) {
 }
 
 /**
- * Record a lookup that found nothing, where the read is: a link, an
- * image or a note, its form and label, and its span. A note looked up in
- * a note's contents is none: notes are hidden there.
+ * Record a lookup that found nothing, where the read is. A note looked up in a
+ * note's contents is none: notes are hidden there.
  *
+ * @see none: Pandoc records no failed lookup
  * @param {Context} ctx
- * @param {{kind: 'link' | 'image' | 'note', form: 'full' | 'collapsed' | 'shortcut', label: string, start: number, end: number}} item
+ * @param {import('../parsing/state.js').Unresolved} item
  */
 export function unresolved(ctx, item) {
   if (item.kind === 'note' && referencesOf(ctx).noNotes) return;
@@ -134,11 +145,19 @@ export function unresolved(ctx, item) {
 }
 
 /**
- * A note whose contents the read fills once it ends: its label, and the
+ * What stands for a note's contents until the read ends: its label, and the
  * note number its citations take.
  *
+ * @typedef {Readonly<{pendingNote: string, noteNum: number}>} PendingNote
+ */
+
+/**
+ * A note whose contents the read fills once it ends.
+ *
+ * @see Text.Pandoc.Readers.Markdown.note
  * @param {string} label
  * @param {number} noteNum
+ * @returns {PendingNote}
  */
 export const pendingNote = (label, noteNum) =>
   Object.freeze({ pendingNote: label, noteNum });
@@ -182,6 +201,8 @@ function numberCitations(value, noteNum) {
 /**
  * `value` with each pending note's contents filled from `notes`.
  *
+ * @see Text.Pandoc.Readers.Markdown.note
+ * @see Text.Pandoc.Readers.Markdown.table
  * @param {unknown} value
  * @param {Tables['notes']} notes
  * @returns {unknown}
@@ -221,10 +242,12 @@ function fillNotes(value, notes) {
 }
 
 /**
- * The value of `read`, a whole document's parse, its references resolved:
- * read again with the first read's final tables where it looked one up and
- * the document has any, its notes then filled from the second read's.
+ * The value of `read`, a whole document's parse, its references resolved: read
+ * again with the first read's final tables where it looked one up and the
+ * document has any, its notes then filled from the second read's.
  *
+ * @see Text.Pandoc.Readers.Markdown.parseMarkdown
+ * @see Text.Pandoc.Parsing.Future.runF
  * @template T
  * @param {(references: References) => {value: T, state: Tables}} read
  * @returns {T}

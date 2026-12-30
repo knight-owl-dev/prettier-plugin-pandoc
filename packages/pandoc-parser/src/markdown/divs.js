@@ -30,13 +30,45 @@ import { enabled, updateState } from '../parsing/state.js';
 import { attributes } from './attributes.js';
 import { block } from './blocks.js';
 
+/** @typedef {import('../parsing/state.js').Attr} Attr */
+/** @typedef {import('../ast/builder.js').Blocks} Blocks */
 /** @typedef {import('../core.js').Context} Context */
 
+/**
+ * A fence's first three colons.
+ *
+ * @see Text.Pandoc.Readers.Markdown.divFenced
+ * @see Text.Pandoc.Readers.Markdown.divFenceEnd
+ * @type {import('../core.js').Parser<string>}
+ */
 const fence = string(':::');
+
+/**
+ * A fence's colons past the third, or those after an opening one's attributes.
+ *
+ * @see Text.Pandoc.Readers.Markdown.divFenced
+ * @see Text.Pandoc.Readers.Markdown.divFenceEnd
+ * @type {import('../core.js').Parser<undefined>}
+ */
 const colons = skipMany(char(':'));
+
+/**
+ * The parser `divFenceEnd` runs.
+ *
+ * @see Text.Pandoc.Readers.Markdown.divFenceEnd
+ * @type {import('../core.js').Parser<string[]>}
+ */
 const closer = attempt((ctx) =>
   fence(ctx) === FAIL || colons(ctx) === FAIL ? FAIL : blanklines(ctx),
 );
+
+/**
+ * No closing fence here.
+ *
+ * @see Text.Pandoc.Readers.Markdown.notFollowedByDivCloser
+ * @see Text.Pandoc.Readers.Markdown.divFenced
+ * @type {import('../core.js').Parser<undefined>}
+ */
 const notCloser = notFollowedBy(closer);
 
 /**
@@ -44,6 +76,7 @@ const notCloser = notFollowedBy(closer);
  *
  * @see Text.Pandoc.Readers.Markdown.divFenceEnd
  * @param {Context} ctx
+ * @returns {string[] | typeof FAIL}
  */
 export function divFenceEnd(ctx) {
   return closer(ctx);
@@ -54,6 +87,7 @@ export function divFenceEnd(ctx) {
  *
  * @see Text.Pandoc.Readers.Markdown.notFollowedByDivCloser
  * @param {Context} ctx
+ * @returns {undefined | typeof FAIL}
  */
 export function notFollowedByDivCloser(ctx) {
   return inDiv(ctx) ? notCloser(ctx) : undefined;
@@ -62,20 +96,59 @@ export function notFollowedByDivCloser(ctx) {
 /**
  * Whether the parse is in a fenced div.
  *
+ * @see Text.Pandoc.Readers.Markdown.notFollowedByDivCloser
+ * @see Text.Pandoc.Readers.Markdown.blanklines'
+ * @see Text.Pandoc.Readers.Markdown.para
  * @param {Context} ctx
+ * @returns {boolean}
  */
 export function inDiv(ctx) {
   return ctx.state.fencedDivLevel > 0 && enabled(ctx, 'fenced_divs');
 }
 
+/**
+ * A class without braces after an opening fence: anything up to a space.
+ *
+ * @see Text.Pandoc.Readers.Markdown.divFenced
+ * @type {import('../core.js').Parser<string>}
+ */
 const className = textOf(skipMany1(nonspaceChar));
+
+/**
+ * A class without braces, as attributes.
+ *
+ * @see Text.Pandoc.Readers.Markdown.divFenced
+ * @type {import('../core.js').Parser<Attr>}
+ */
 const bareClass = (ctx) => {
   const name = className(ctx);
   return name === FAIL ? FAIL : ['', [name], []];
 };
+
+/**
+ * What an opening fence has to have: attributes in braces, or a class.
+ *
+ * @see Text.Pandoc.Readers.Markdown.divFenced
+ * @type {import('../core.js').Parser<Attr>}
+ */
 const divAttributes = alt(attributes, bareClass);
+
+/**
+ * The blocks before a closing fence, a list for each.
+ *
+ * @see Text.Pandoc.Readers.Markdown.divFenced
+ * @type {import('../core.js').Parser<Blocks[]>}
+ */
 const contents = many((ctx) => (notCloser(ctx) === FAIL ? FAIL : block(ctx)));
 
+/**
+ * Count `by` more fenced divs open.
+ *
+ * @see Text.Pandoc.Readers.Markdown.divFenced
+ * @param {Context} ctx
+ * @param {number} by
+ * @returns {void}
+ */
 const level = (ctx, by) =>
   updateState(ctx, { fencedDivLevel: ctx.state.fencedDivLevel + by });
 
@@ -85,11 +158,18 @@ const level = (ctx, by) =>
  *
  * @see Text.Pandoc.Readers.Markdown.divFenced
  * @param {Context} ctx
+ * @returns {Blocks | typeof FAIL}
  */
 export function divFenced(ctx) {
   return enabled(ctx, 'fenced_divs') ? fenced(ctx) : FAIL;
 }
 
+/**
+ * A fenced div, `fenced_divs` on.
+ *
+ * @see Text.Pandoc.Readers.Markdown.divFenced
+ * @type {import('../core.js').Parser<Blocks>}
+ */
 const fenced = attempt((ctx) => {
   const start = ctx.pos;
   if (fence(ctx) === FAIL) return FAIL;

@@ -37,11 +37,35 @@ import { inline } from './inlines.js';
 import { wrapSpan } from './links.js';
 
 /** @typedef {import('../core.js').Context} Context */
+/** @template T @typedef {import('../core.js').Parser<T>} Parser */
+/** @typedef {import('../ast/builder.js').Blocks} Blocks */
+/** @typedef {import('../ast/builder.js').Inlines} Inlines */
+/** @typedef {import('../parsing/state.js').Attr} Attr */
 /** @typedef {import('../tagsoup/parser.js').Tag} Tag */
+/**
+ * A tag read, and its text as written.
+ *
+ * @typedef {{tag: Tag, raw: string}} Found
+ */
 
+/**
+ * The closing tag of `name`, to compare a tag to.
+ *
+ * @see Text.HTML.TagSoup.Type.TagClose
+ * @param {string} name
+ * @returns {Tag}
+ */
 const closeTag = (name) => ({ t: 'TagClose', name });
 
-// Whether `tag` closes the open HTML block.
+/**
+ * Whether `tag` closes the open HTML block.
+ *
+ * @see Text.Pandoc.Readers.Markdown.notFollowedByHtmlCloser
+ * @see Text.Pandoc.Readers.Markdown.rawHtmlInline
+ * @param {Context} ctx
+ * @param {Tag} tag
+ * @returns {boolean}
+ */
 const closesBlock = (ctx, tag) => {
   const open = ctx.state.inHtmlBlock;
   return open !== null && tagMatches(tag, closeTag(open));
@@ -52,6 +76,7 @@ const closesBlock = (ctx, tag) => {
  *
  * @see Text.Pandoc.Readers.Markdown.notFollowedByHtmlCloser
  * @param {Context} ctx
+ * @returns {undefined | typeof FAIL}
  */
 export function notFollowedByHtmlCloser(ctx) {
   if (ctx.state.inHtmlBlock === null) return undefined;
@@ -68,6 +93,7 @@ export function notFollowedByHtmlCloser(ctx) {
  *
  * @see Text.Pandoc.Readers.Markdown.rawHtmlInline
  * @param {Context} ctx
+ * @returns {Inlines | typeof FAIL}
  */
 export function rawHtmlInline(ctx) {
   if (!enabled(ctx, 'raw_html')) return FAIL;
@@ -85,7 +111,21 @@ export function rawHtmlInline(ctx) {
 
 const SPAN_OPEN = { t: 'TagOpen', name: 'span', attrs: [] };
 const SPAN_CLOSE = closeTag('span');
+
+/**
+ * `</span>`.
+ *
+ * @see Text.Pandoc.Readers.Markdown.spanHtml
+ * @type {Parser<Found>}
+ */
 const spanClose = (ctx) => htmlTag(ctx, (tag) => tagMatches(tag, SPAN_CLOSE));
+
+/**
+ * Inlines up to `</span>`, read: each apart.
+ *
+ * @see Text.Pandoc.Readers.Markdown.spanHtml
+ * @type {Parser<Inlines[]>}
+ */
 const spanContents = manyTill((ctx) => inline(ctx), spanClose);
 
 /**
@@ -94,11 +134,18 @@ const spanContents = manyTill((ctx) => inline(ctx), spanClose);
  *
  * @see Text.Pandoc.Readers.Markdown.spanHtml
  * @param {Context} ctx
+ * @returns {Inlines | typeof FAIL}
  */
 export function spanHtml(ctx) {
   return enabled(ctx, 'native_spans') ? spanHtmlAt(ctx) : FAIL;
 }
 
+/**
+ * What `spanHtml` runs where native spans are on.
+ *
+ * @see Text.Pandoc.Readers.Markdown.spanHtml
+ * @type {Parser<Inlines>}
+ */
 const spanHtmlAt = attempt((ctx) => {
   const start = ctx.pos;
   const open = htmlTag(ctx, (tag) => tagMatches(tag, SPAN_OPEN));
@@ -108,6 +155,13 @@ const spanHtmlAt = attempt((ctx) => {
   return wrapSpan(attrOf(open.tag.attrs), B.concat(contents), start, ctx.pos);
 });
 
+/**
+ * Whether `tag` opens an element kept as written.
+ *
+ * @see Text.Pandoc.Readers.Markdown.rawVerbatimBlock
+ * @param {Tag} tag
+ * @returns {boolean}
+ */
 const isVerbTag = (tag) =>
   tag.t === 'TagOpen' &&
   ['pre', 'style', 'script', 'textarea'].includes(tag.name);
@@ -117,7 +171,7 @@ const isVerbTag = (tag) =>
  * written: nothing in it read as markdown.
  *
  * @see Text.Pandoc.Readers.Markdown.rawVerbatimBlock
- * @param {Context} ctx
+ * @type {Parser<string>}
  */
 const rawVerbatimBlock = (ctx) => htmlInBalanced(ctx, isVerbTag);
 
@@ -127,6 +181,7 @@ const rawVerbatimBlock = (ctx) => htmlInBalanced(ctx, isVerbTag);
  *
  * @see Text.Pandoc.Readers.Markdown.strictHtmlBlock
  * @param {Context} ctx
+ * @returns {string | typeof FAIL}
  */
 function strictHtmlBlock(ctx) {
   const known = ctx.state.unclosedHtml;
@@ -136,6 +191,13 @@ function strictHtmlBlock(ctx) {
   return blockTag(ctx);
 }
 
+/**
+ * A block tag alone, as written.
+ *
+ * @see Text.Pandoc.Readers.Markdown.htmlElement
+ * @see Text.Pandoc.Readers.Markdown.strictHtmlBlock
+ * @type {Parser<string>}
+ */
 const blockTag = (ctx) => {
   const found = htmlTag(ctx, isBlockTag);
   return found === FAIL ? FAIL : found.raw;
@@ -147,6 +209,7 @@ const blockTag = (ctx) => {
  *
  * @see Text.Pandoc.Readers.Markdown.htmlElement
  * @param {Context} ctx
+ * @returns {string | typeof FAIL}
  */
 function htmlElement(ctx) {
   const verbatim = rawVerbatimBlock(ctx);
@@ -159,6 +222,7 @@ function htmlElement(ctx) {
  * An HTML element as a raw block, the spaces and blank lines after it read.
  *
  * @see Text.Pandoc.Readers.Markdown.htmlBlock'
+ * @type {Parser<Blocks>}
  */
 const htmlBlockRaw = attempt((ctx) => {
   const start = ctx.pos;
@@ -176,6 +240,7 @@ const htmlBlockRaw = attempt((ctx) => {
  *
  * @see Text.Pandoc.Readers.Markdown.stripMarkdownAttribute
  * @param {string} raw
+ * @returns {string}
  */
 const stripMarkdownAttribute = (raw) =>
   renderTags(
@@ -186,8 +251,14 @@ const stripMarkdownAttribute = (raw) =>
     ),
   );
 
-// A blank line, then spaces and tabs: the indentation they add up to, a
-// tab a tab stop. Zero where no blank line follows.
+/**
+ * A blank line, then spaces and tabs: the indentation they add up to, a tab a
+ * tab stop. Zero where no blank line follows.
+ *
+ * @see Text.Pandoc.Readers.Markdown.rawHtmlBlocks
+ * @param {Context} ctx
+ * @returns {number}
+ */
 function blockIndent(ctx) {
   if (blankline(ctx) === FAIL) return 0;
   let n = 0;
@@ -207,6 +278,7 @@ function blockIndent(ctx) {
  *
  * @see Text.Pandoc.Readers.Markdown.rawHtmlBlocks
  * @param {Context} ctx
+ * @returns {Blocks | typeof FAIL}
  */
 function rawHtmlBlocks(ctx) {
   const start = ctx.pos;
@@ -262,6 +334,7 @@ function rawHtmlBlocks(ctx) {
  *
  * @see Text.Pandoc.Readers.Markdown.htmlBlock
  * @param {Context} ctx
+ * @returns {Blocks | typeof FAIL}
  */
 export function htmlBlock(ctx) {
   if (!enabled(ctx, 'raw_html')) return FAIL;
@@ -269,6 +342,13 @@ export function htmlBlock(ctx) {
   return read === FAIL ? htmlBlockRaw(ctx) : read;
 }
 
+/**
+ * HTML that opens with a block's opening tag: a verbatim element, or with
+ * `markdown_in_html_blocks` one with markdown in it.
+ *
+ * @see Text.Pandoc.Readers.Markdown.htmlBlock
+ * @type {Parser<Blocks>}
+ */
 const htmlBlockOpen = attempt((ctx) => {
   const { pos, state } = ctx;
   const opened = htmlTag(ctx, isBlockTag);
@@ -282,8 +362,30 @@ const htmlBlockOpen = attempt((ctx) => {
 
 const DIV_OPEN = { t: 'TagOpen', name: 'div', attrs: [] };
 const DIV_CLOSE = closeTag('div');
+
+/**
+ * `</div>`.
+ *
+ * @see Text.Pandoc.Readers.Markdown.divHtml
+ * @see Text.Pandoc.Readers.Markdown.para
+ * @type {Parser<Found>}
+ */
 const divClose = (ctx) => htmlTag(ctx, (tag) => tagMatches(tag, DIV_CLOSE));
+
+/**
+ * No `</div>` here.
+ *
+ * @see Text.Pandoc.Readers.Markdown.divHtml
+ * @type {Parser<undefined>}
+ */
 const noDivClose = notAhead(divClose);
+
+/**
+ * The blocks up to `</div>`, or as far as blocks go: each parser's apart.
+ *
+ * @see Text.Pandoc.Readers.Markdown.divHtml
+ * @type {Parser<Blocks[]>}
+ */
 const divContents = many((ctx) =>
   noDivClose(ctx) === FAIL ? FAIL : block(ctx),
 );
@@ -294,11 +396,18 @@ const divContents = many((ctx) =>
  *
  * @see Text.Pandoc.Readers.Markdown.divHtml
  * @param {Context} ctx
+ * @returns {Blocks | typeof FAIL}
  */
 export function divHtml(ctx) {
   return enabled(ctx, 'native_divs') ? divHtmlAt(ctx) : FAIL;
 }
 
+/**
+ * What `divHtml` runs where native divs are on.
+ *
+ * @see Text.Pandoc.Readers.Markdown.divHtml
+ * @type {Parser<Blocks>}
+ */
 const divHtmlAt = attempt((ctx) => {
   const start = ctx.pos;
   const open = htmlTag(ctx, (tag) => tagMatches(tag, DIV_OPEN));
@@ -316,8 +425,15 @@ const divHtmlAt = attempt((ctx) => {
   return B.divWith(attrOf(open.tag.attrs), blocks, start, end);
 });
 
-// A tag's attributes as Pandoc's: `id` the identifier, `class` the
-// classes, the rest key-value pairs.
+/**
+ * A tag's attributes as Pandoc's: `id` the identifier, `class` the classes, the
+ * rest key-value pairs.
+ *
+ * @see Text.Pandoc.Readers.Markdown.spanHtml
+ * @see Text.Pandoc.Readers.Markdown.divHtml
+ * @param {[string, string][]} attrs
+ * @returns {Attr}
+ */
 function attrOf(attrs) {
   const value = (name) => attrs.find(([k]) => k === name)?.[1];
   return [
@@ -333,6 +449,7 @@ function attrOf(attrs) {
  *
  * @see Text.Pandoc.Readers.Markdown.para
  * @param {Context} ctx
+ * @returns {undefined | typeof FAIL}
  */
 export function htmlDivCloserAhead(ctx) {
   if (!enabled(ctx, 'native_divs') || ctx.state.inHtmlBlock !== 'div') {

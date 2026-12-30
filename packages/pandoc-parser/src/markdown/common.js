@@ -14,13 +14,27 @@ import {
 import { whenEnabled } from '../parsing/state.js';
 import { NBSP } from '../shared.js';
 
+/**
+ * No line break here.
+ *
+ * @see Text.Pandoc.Readers.Markdown.spnl
+ * @type {import('../core.js').Parser<undefined>}
+ */
 const noNewline = notFollowedBy(char('\n'));
+
+/**
+ * A line break, or nothing.
+ *
+ * @see Text.Pandoc.Readers.Markdown.spnl
+ * @type {import('../core.js').Parser<undefined>}
+ */
 const maybeNewline = optional(newline);
 
 /**
  * Spaces, at most one line break among them, and no blank line after.
  *
  * @see Text.Pandoc.Readers.Markdown.spnl
+ * @type {import('../core.js').Parser<undefined>}
  */
 export const spnl = attempt((ctx) => {
   skipSpaces(ctx);
@@ -29,10 +43,44 @@ export const spnl = attempt((ctx) => {
   return noNewline(ctx);
 });
 
+/**
+ * The character that escapes the one after it.
+ *
+ * @see Text.Pandoc.Readers.Markdown.escapedChar'
+ * @type {import('../core.js').Parser<string>}
+ */
 const backslash = char('\\');
+
+/**
+ * What a backslash escapes with `all_symbols_escapable`.
+ *
+ * @see Text.Pandoc.Readers.Markdown.escapedChar'
+ * @type {import('../core.js').Parser<string>}
+ */
 const anySymbol = satisfy((c) => c !== '\n' && c !== '\r' && !isAlphaNum(c));
+
+/**
+ * What a backslash escapes with `angle_brackets_escapable`.
+ *
+ * @see Text.Pandoc.Readers.Markdown.escapedChar'
+ * @type {import('../core.js').Parser<string>}
+ */
 const extended = oneOf('\\`*_{}[]()>#+-.!~"<>');
+
+/**
+ * What a backslash escapes with neither extension.
+ *
+ * @see Text.Pandoc.Readers.Markdown.escapedChar'
+ * @type {import('../core.js').Parser<string>}
+ */
 const markdownSymbol = oneOf('\\`*_{}[]()>#+-.!');
+
+/**
+ * What a backslash escapes, by the extensions on.
+ *
+ * @see Text.Pandoc.Readers.Markdown.escapedChar'
+ * @type {import('../core.js').Parser<string>}
+ */
 const escapable = alt(
   whenEnabled('all_symbols_escapable', anySymbol),
   whenEnabled('angle_brackets_escapable', extended),
@@ -56,10 +104,24 @@ export const escapedCharacter = attempt((ctx) =>
  *
  * @see Text.Pandoc.Readers.Markdown.escapedChar
  * @param {string} c
+ * @returns {string}
  */
 export const unescaped = (c) => (c === ' ' ? NBSP : c);
 
+/**
+ * No blank line here.
+ *
+ * @see Text.Pandoc.Readers.Markdown.litChar
+ * @type {import('../core.js').Parser<undefined>}
+ */
 const noBlankLine = notFollowedBy(blankline);
+
+/**
+ * A line break inside a paragraph, as a space.
+ *
+ * @see Text.Pandoc.Readers.Markdown.litChar
+ * @type {import('../core.js').Parser<string>}
+ */
 const lineJoin = attempt((ctx) =>
   newline(ctx) === FAIL || noBlankLine(ctx) === FAIL ? FAIL : ' ',
 );
@@ -78,6 +140,12 @@ export const litChar = alt(
   lineJoin,
 );
 
+/**
+ * No space here.
+ *
+ * @see Text.Pandoc.Readers.Markdown.skipNonindentSpaces
+ * @type {import('../core.js').Parser<undefined>}
+ */
 const noSpaceChar = notFollowedBy(spaceChar);
 
 /**

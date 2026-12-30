@@ -21,6 +21,8 @@ import { stripTrailingNewlines, toLower } from '../shared.js';
 import { attributes, rawAttribute } from './attributes.js';
 import { indentSpaces, skipNonindentSpaces } from './common.js';
 
+/** @typedef {import('../parsing/state.js').Attr} Attr */
+/** @typedef {import('../ast/builder.js').Blocks} Blocks */
 /** @typedef {import('../core.js').Context} Context */
 
 /**
@@ -46,7 +48,12 @@ function blockDelimiter(ctx, c, length) {
   return FAIL;
 }
 
-// GitHub's names for a language, as Pandoc maps them.
+/**
+ * GitHub's names for a language, as Pandoc maps them.
+ *
+ * @see Text.Pandoc.Readers.Markdown.toLanguageId
+ * @type {Map<string, string>}
+ */
 const LANGUAGES = new Map([
   ['c++', 'cpp'],
   ['objective-c', 'objectivec'],
@@ -57,23 +64,50 @@ const LANGUAGES = new Map([
  *
  * @see Text.Pandoc.Readers.Markdown.toLanguageId
  * @param {string} name
+ * @returns {string}
  */
 const toLanguageId = (name) => toLower(LANGUAGES.get(name) ?? name);
 
+/**
+ * The language after an opening fence, as written; null for none.
+ *
+ * @see Text.Pandoc.Readers.Markdown.codeBlockFenced
+ * @type {import('../core.js').Parser<string | null>}
+ */
 const languageId = option(
   null,
   textOf(
     many1(satisfy((c) => c !== '`' && c !== '{' && c !== '}' && !isSpace(c))),
   ),
 );
+
+/**
+ * The format of a raw attribute after an opening fence: `{=html}`.
+ *
+ * @see Text.Pandoc.Readers.Markdown.codeBlockFenced
+ * @type {import('../core.js').Parser<string>}
+ */
 const rawFormat = whenEnabled('raw_attribute', attempt(rawAttribute));
+
+/**
+ * The attributes in braces after an opening fence; null for none.
+ *
+ * @see Text.Pandoc.Readers.Markdown.codeBlockFenced
+ * @type {import('../core.js').Parser<Attr | null>}
+ */
 const fencedAttributes = option(
   null,
   whenEnabled('fenced_code_attributes', attributes),
 );
 
-// The attributes after an opening fence: a language, then attributes, the
-// language's class first among theirs.
+/**
+ * The attributes after an opening fence: a language, then attributes, the
+ * language's class first among theirs.
+ *
+ * @see Text.Pandoc.Readers.Markdown.codeBlockFenced
+ * @param {Context} ctx
+ * @returns {Attr | typeof FAIL}
+ */
 function fenceAttributes(ctx) {
   const name = languageId(ctx);
   const classes = name === null ? [] : [toLanguageId(name)];
@@ -85,8 +119,16 @@ function fenceAttributes(ctx) {
   return [id, [...classes, ...theirs], pairs];
 }
 
-// Where a closing fence of at least `size` of `c` ends, blank lines read
-// after it; `FAIL` with nothing read.
+/**
+ * Where a closing fence of at least `size` of `c` ends, blank lines read after
+ * it; `FAIL` with nothing read.
+ *
+ * @see Text.Pandoc.Readers.Markdown.codeBlockFenced
+ * @param {Context} ctx
+ * @param {string} c
+ * @param {number} size
+ * @returns {number | typeof FAIL}
+ */
 function closingFence(ctx, c, size) {
   const start = ctx.pos;
   if (blockDelimiter(ctx, c, size) !== FAIL) {
@@ -103,6 +145,7 @@ function closingFence(ctx, c, size) {
  * A fence never closed opens nothing.
  *
  * @see Text.Pandoc.Readers.Markdown.codeBlockFenced
+ * @type {import('../core.js').Parser<Blocks>}
  */
 export const codeBlockFenced = attempt((ctx) => {
   const start = ctx.pos;
@@ -136,8 +179,21 @@ export const codeBlockFenced = attempt((ctx) => {
   }
 });
 
+/**
+ * A line indented by a tab stop, without its indentation, its newline kept.
+ *
+ * @see Text.Pandoc.Readers.Markdown.indentedLine
+ * @type {import('../core.js').Parser<string>}
+ */
 const indentedLine = (ctx) =>
   indentSpaces(ctx) === FAIL ? FAIL : anyLineNewline(ctx);
+
+/**
+ * Indented lines, each with the blank lines before it as newlines.
+ *
+ * @see Text.Pandoc.Readers.Markdown.codeBlockIndented
+ * @type {import('../core.js').Parser<string[]>}
+ */
 const indentedChunks = many1(
   alt(
     indentedLine,
@@ -154,6 +210,8 @@ const indentedChunks = many1(
  * Lines indented by a tab stop, blank lines among them kept.
  *
  * @see Text.Pandoc.Readers.Markdown.codeBlockIndented
+ * @param {Context} ctx
+ * @returns {Blocks | typeof FAIL}
  */
 export function codeBlockIndented(ctx) {
   const start = ctx.pos;
