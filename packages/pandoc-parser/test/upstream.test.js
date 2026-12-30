@@ -75,7 +75,7 @@ test('every module a port names is listed, each listed one named', () => {
   const unlisted = new Set();
   for (const file of sources) {
     const text = readFileSync(file, 'utf8');
-    for (const [, target] of text.matchAll(/@see +`?([A-Z]\w*(?:\.\w+)+)/g)) {
+    for (const [, target] of text.matchAll(/@see +\[?([A-Z]\w*(?:\.\w+)+)/g)) {
       const module = listed
         .filter(
           (m) =>

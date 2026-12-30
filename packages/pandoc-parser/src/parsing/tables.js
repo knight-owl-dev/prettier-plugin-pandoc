@@ -54,8 +54,8 @@ import { optionalBlanklines, parseFromStringFresh } from './general.js';
  * after the last, then its footer. A header row of empty cells alone is no
  * header.
  *
- * @see Text.Pandoc.Parsing.GridTable.tableWith'
- * @see Text.Pandoc.Parsing.GridTable.tableWithSpans'
+ * @see [Text.Pandoc.Parsing.GridTable.tableWith']
+ * @see [Text.Pandoc.Parsing.GridTable.tableWithSpans']
  * @param {Parser<Header>} header
  * @param {(indices: number[]) => Parser<RawRow>} row
  * @param {Parser<unknown>} separator
@@ -81,8 +81,8 @@ export function tableWith(header, row, separator, footer) {
  * A table's parts from its columns' alignments and widths, its header rows
  * and its rows, a header row of empty cells left out.
  *
- * @see Text.Pandoc.Parsing.GridTable.toTableComponents'
- * @see Text.Pandoc.Parsing.GridTable.toTableComponentsWithSpans'
+ * @see [Text.Pandoc.Parsing.GridTable.toTableComponents']
+ * @see [Text.Pandoc.Parsing.GridTable.toTableComponentsWithSpans']
  * @see Text.Pandoc.Parsing.GridTable.toHeaderRow
  * @param {{t: string}[]} aligns
  * @param {number[]} widths
@@ -205,7 +205,7 @@ function removeOneLeadingSpace(lines) {
  * after another are copied; a character written nowhere, and each
  * newline, stands where the text before it ended.
  *
- * @see Text.Pandoc.Parsing.GridTable.gridTableWith'
+ * @see [Text.Pandoc.Parsing.GridTable.gridTableWith']
  * @param {string} source The text the offsets are into.
  * @param {CellLine[]} lines
  * @returns {SourceText}
@@ -254,7 +254,7 @@ const ALIGNMENTS = { AlignDefault, AlignLeft, AlignRight, AlignCenter };
 /**
  * Whether a cell is one of nothing: a header of such cells alone is none.
  *
- * @see Text.Pandoc.Parsing.GridTable.gridTableWith'
+ * @see [Text.Pandoc.Parsing.GridTable.gridTableWith']
  * @param {import('../ast/tables.js').Cell} cell
  * @returns {boolean}
  */
@@ -270,7 +270,7 @@ const isEmptyCell = ([attr, align, rowSpan, colSpan, blocks]) =>
  * single paragraph plain; rows split into head, body and foot at the part
  * separators. A head of one row of empty cells is none.
  *
- * @see Text.Pandoc.Parsing.GridTable.gridTableWith'
+ * @see [Text.Pandoc.Parsing.GridTable.gridTableWith']
  * @param {Parser<Blocks>} blocks
  * @returns {Parser<TableComponents>}
  */

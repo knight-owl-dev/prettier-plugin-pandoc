@@ -46,7 +46,7 @@ export const spnl = attempt((ctx) => {
 /**
  * The character that escapes the one after it.
  *
- * @see Text.Pandoc.Readers.Markdown.escapedChar'
+ * @see [Text.Pandoc.Readers.Markdown.escapedChar']
  * @type {import('../core.js').Parser<string>}
  */
 const backslash = char('\\');
@@ -54,7 +54,7 @@ const backslash = char('\\');
 /**
  * What a backslash escapes with `all_symbols_escapable`.
  *
- * @see Text.Pandoc.Readers.Markdown.escapedChar'
+ * @see [Text.Pandoc.Readers.Markdown.escapedChar']
  * @type {import('../core.js').Parser<string>}
  */
 const anySymbol = satisfy((c) => c !== '\n' && c !== '\r' && !isAlphaNum(c));
@@ -62,7 +62,7 @@ const anySymbol = satisfy((c) => c !== '\n' && c !== '\r' && !isAlphaNum(c));
 /**
  * What a backslash escapes with `angle_brackets_escapable`.
  *
- * @see Text.Pandoc.Readers.Markdown.escapedChar'
+ * @see [Text.Pandoc.Readers.Markdown.escapedChar']
  * @type {import('../core.js').Parser<string>}
  */
 const extended = oneOf('\\`*_{}[]()>#+-.!~"<>');
@@ -70,7 +70,7 @@ const extended = oneOf('\\`*_{}[]()>#+-.!~"<>');
 /**
  * What a backslash escapes with neither extension.
  *
- * @see Text.Pandoc.Readers.Markdown.escapedChar'
+ * @see [Text.Pandoc.Readers.Markdown.escapedChar']
  * @type {import('../core.js').Parser<string>}
  */
 const markdownSymbol = oneOf('\\`*_{}[]()>#+-.!');
@@ -78,7 +78,7 @@ const markdownSymbol = oneOf('\\`*_{}[]()>#+-.!');
 /**
  * What a backslash escapes, by the extensions on.
  *
- * @see Text.Pandoc.Readers.Markdown.escapedChar'
+ * @see [Text.Pandoc.Readers.Markdown.escapedChar']
  * @type {import('../core.js').Parser<string>}
  */
 const escapable = alt(
@@ -91,7 +91,7 @@ const escapable = alt(
  * A backslash and the character it escapes: with `all_symbols_escapable`,
  * any but a letter, digit or line break.
  *
- * @see Text.Pandoc.Readers.Markdown.escapedChar'
+ * @see [Text.Pandoc.Readers.Markdown.escapedChar']
  * @type {import('../core.js').Parser<string>}
  */
 export const escapedCharacter = attempt((ctx) =>

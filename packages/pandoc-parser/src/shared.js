@@ -406,7 +406,7 @@ function blockToInlines(b) {
 /**
  * Blocks squashed into inlines, a line break between each two.
  *
- * @see Text.Pandoc.Shared.blocksToInlines'
+ * @see [Text.Pandoc.Shared.blocksToInlines']
  * @see Text.Pandoc.Shared.blocksToInlinesWithSep
  * @param {Node[]} bs
  * @returns {Node[]}

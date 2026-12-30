@@ -18,7 +18,7 @@ import { trim } from '../shared.js';
  * Spaces, and a newline with spaces after it where no blank line follows:
  * as written.
  *
- * @see Text.Pandoc.Readers.Markdown.spnl'
+ * @see [Text.Pandoc.Readers.Markdown.spnl']
  * @type {Parser<string>}
  */
 const spnlText = attempt((ctx) => {
@@ -121,7 +121,7 @@ export const rawTeXBlock = whenEnabled('raw_tex', (ctx) => {
 /**
  * No ConTeXt environment here: a block's, not an inline's.
  *
- * @see Text.Pandoc.Readers.Markdown.rawLaTeXInline'
+ * @see [Text.Pandoc.Readers.Markdown.rawLaTeXInline']
  * @type {Parser<undefined>}
  */
 const noConTeXt = notAhead(rawConTeXtEnvironment);
@@ -129,7 +129,7 @@ const noConTeXt = notAhead(rawConTeXtEnvironment);
 /**
  * A raw LaTeX inline; "tex", as it might be ConTeXt.
  *
- * @see Text.Pandoc.Readers.Markdown.rawLaTeXInline'
+ * @see [Text.Pandoc.Readers.Markdown.rawLaTeXInline']
  * @type {Parser<B.Inlines>}
  */
 export const rawLaTeXInlinePrime = whenEnabled('raw_tex', (ctx) => {

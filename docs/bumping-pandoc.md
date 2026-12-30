@@ -74,8 +74,8 @@ gets one verdict:
 | speed     | changes cost alone                                          | port it when the port's structure maps it; benchmark |
 | refactor  | moves or renames, behavior kept                             | follow the rename where the port names it (`@see`)   |
 
-`git grep '@see Text.Pandoc.Readers.Markdown.bracketedSpan'` finds a function's
-port. Where it finds none, the hunk is unreached, and a probe of its input
+`git grep 'Text.Pandoc.Readers.Markdown.bracketedSpan'` finds a function's port.
+Where it finds none, the hunk is unreached, and a probe of its input
 (`make probe`) confirms that Pandoc and the port read it alike.
 
 Beyond Pandoc's own modules:

@@ -221,7 +221,7 @@ function htmlElement(ctx) {
 /**
  * An HTML element as a raw block, the spaces and blank lines after it read.
  *
- * @see Text.Pandoc.Readers.Markdown.htmlBlock'
+ * @see [Text.Pandoc.Readers.Markdown.htmlBlock']
  * @type {Parser<Blocks>}
  */
 const htmlBlockRaw = attempt((ctx) => {

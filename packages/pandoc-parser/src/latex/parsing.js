@@ -69,7 +69,7 @@ const isSpaceOrTab = (c) => c === ' ' || c === '\t';
  * A letter in a control word: `@` where `\makeatletter` made it one, `:`
  * and `_` where `\ExplSyntaxOn` did.
  *
- * @see Text.Pandoc.Readers.LaTeX.Parsing.isLetter'
+ * @see [Text.Pandoc.Readers.LaTeX.Parsing.isLetter']
  * @param {{atIsLetter: boolean, explSyntax: boolean}} st
  * @param {string} c
  * @returns {boolean}
@@ -854,7 +854,7 @@ export function doMacros(ctx) {
  * The `n`th expansion of the macro at the head of `input`: its tokens
  * before the rest, or `input` itself where there is none.
  *
- * @see Text.Pandoc.Readers.LaTeX.Parsing.doMacros'
+ * @see [Text.Pandoc.Readers.LaTeX.Parsing.doMacros']
  * @param {LPContext} ctx
  * @param {number} n Past 20, a loop: it throws.
  * @param {TokList} input
@@ -918,7 +918,7 @@ function endOfMacroEnvironment(ctx, n, at, name, rest) {
  * An expansion, else `input`: Haskell's `<|> return inp`. An expansion to
  * nothing is the empty list, null, still an expansion.
  *
- * @see Text.Pandoc.Readers.LaTeX.Parsing.doMacros'
+ * @see [Text.Pandoc.Readers.LaTeX.Parsing.doMacros']
  * @param {TokList | typeof FAIL} expansion
  * @param {TokList} input
  * @returns {TokList}
@@ -929,7 +929,7 @@ const orInput = (expansion, input) => (expansion === FAIL ? input : expansion);
  * The three tokens after the head, undefined past the end, and the stream
  * after them.
  *
- * @see Text.Pandoc.Readers.LaTeX.Parsing.doMacros'
+ * @see [Text.Pandoc.Readers.LaTeX.Parsing.doMacros']
  * @param {TokCell} input
  * @returns {[Tok | undefined, Tok | undefined, Tok | undefined, TokList]}
  */
@@ -2413,7 +2413,7 @@ export function grouped(parser, mconcat) {
  * A braced argument's tokens, nested braces kept, each read by `getTok`:
  * as in TeX, spaces, comments and one newline may precede it.
  *
- * @see Text.Pandoc.Readers.LaTeX.Parsing.braced'
+ * @see [Text.Pandoc.Readers.LaTeX.Parsing.braced']
  * @param {Parser<Tok>} getTok
  * @returns {Parser<Tok[]>}
  */

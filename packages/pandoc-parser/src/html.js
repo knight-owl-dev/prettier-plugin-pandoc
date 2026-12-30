@@ -465,7 +465,7 @@ const RAW_TAGS = new Set(['script', 'style']);
  * Tags as HTML, as Pandoc writes them: void tags closed at once minimized,
  * `<script>` and `<style>` raw.
  *
- * @see Text.Pandoc.Shared.renderTags'
+ * @see [Text.Pandoc.Shared.renderTags']
  * @param {Tag[]} tags
  * @returns {string}
  */
@@ -499,7 +499,7 @@ const BALANCED_OPTIONS = {
  * The tags of an element, its opening tag `open` first, to its closing
  * tag, nested elements of its name between: none where it is not closed.
  *
- * @see Text.Pandoc.Readers.HTML.htmlInBalanced'
+ * @see [Text.Pandoc.Readers.HTML.htmlInBalanced']
  * @param {Tag} open
  * @param {Iterator<Tag>} tags
  * @returns {Tag[]}

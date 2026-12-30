@@ -41,7 +41,7 @@ import { inline, inlines } from './inlines.js';
  * right-biased, whatever `Markdown.hs`'s comment says.
  *
  * @see Text.Pandoc.Readers.Markdown.pandocTitleBlock
- * @see Text.Pandoc.Readers.Markdown.yamlMetaBlock'
+ * @see [Text.Pandoc.Readers.Markdown.yamlMetaBlock']
  * @param {Context} ctx
  * @param {Record<string, MetaValue>} meta
  */
@@ -52,7 +52,7 @@ function addMeta(ctx, meta) {
 /**
  * A reader of text as the document's blocks; it gives null where that fails.
  *
- * @see Text.Pandoc.Readers.Markdown.yamlMetaBlock'
+ * @see [Text.Pandoc.Readers.Markdown.yamlMetaBlock']
  * @see Text.Pandoc.Readers.Metadata.normalizeMetaValue
  * @param {Context} ctx
  * @returns {import('../metadata.js').ReadBlocks}
@@ -277,7 +277,7 @@ const yamlMetaBlock = attempt((ctx) => {
 /**
  * A YAML metadata block, its keys replacing those before; no blocks.
  *
- * @see Text.Pandoc.Readers.Markdown.yamlMetaBlock'
+ * @see [Text.Pandoc.Readers.Markdown.yamlMetaBlock']
  * @type {import('../core.js').Parser<B.Blocks>}
  */
 export const yamlMetaBlockPrime = whenEnabled('yaml_metadata_block', (ctx) => {

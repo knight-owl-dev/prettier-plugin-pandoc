@@ -442,7 +442,7 @@ export function canonicalizeTag(tag) {
  * tag's, one without a name matched by its value alone, one without a
  * value by its name.
  *
- * @see Text.HTML.TagSoup.(~==)
+ * @see [Text.HTML.TagSoup.(~==)]
  * @param {Tag} tag
  * @param {Tag} pattern
  * @returns {boolean}
