@@ -44,7 +44,8 @@ Recipes live in [docs/playbook.md](docs/playbook.md); reach for one when:
 ## Documentation
 
 Required of all JS: `packages/`, `test/` and `tools/`, internal code included. A
-change that leaves a function short of it is not finished.
+change that leaves a function short of it is not finished. `make lint` finds
+what is missing, not what is wrong.
 
 - **Every function, method and class has a JSDoc block:** what it does or gives,
   then each `@param` and `@returns`. One-line helpers and parsers built from
