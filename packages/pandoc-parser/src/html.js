@@ -2,8 +2,9 @@
 // on the rest of the input, its first tag checked, and the text up to that
 // tag's end read.
 //
-// Ported from Pandoc's `Text.Pandoc.Readers.HTML` (`htmlTag` and the
-// tag predicates) and `Text.Pandoc.Readers.HTML.TagCategories`.
+// Ported from Pandoc's `Text.Pandoc.Readers.HTML` (`htmlTag`,
+// `htmlInBalanced` and the tag predicates), its `HTML.Parsing` (`closes`)
+// and `HTML.TagCategories`, and `renderTags'` of `Text.Pandoc.Shared`.
 
 import { codePointLength } from './code-points.js';
 import { FAIL } from './core.js';
@@ -19,7 +20,13 @@ import { renderOptions, renderTagsOptions } from './tagsoup/render.js';
 /** @typedef {import('./tagsoup/parser.js').Tag} Tag */
 
 // cspell:disable
-/** @see Text.Pandoc.Readers.HTML.TagCategories.eitherBlockOrInline */
+
+/**
+ * Elements that may be blocks or inlines.
+ *
+ * @see Text.Pandoc.Readers.HTML.TagCategories.eitherBlockOrInline
+ * @type {Set<string>}
+ */
 const EITHER_BLOCK_OR_INLINE = new Set([
   'audio',
   'applet',
@@ -40,7 +47,12 @@ const EITHER_BLOCK_OR_INLINE = new Set([
   'track',
 ]);
 
-/** @see Text.Pandoc.Readers.HTML.TagCategories.blockHtmlTags */
+/**
+ * HTML's block elements, and `<?xml` and `<!DOCTYPE`.
+ *
+ * @see Text.Pandoc.Readers.HTML.TagCategories.blockHtmlTags
+ * @type {string[]}
+ */
 const BLOCK_HTML_TAGS = [
   '?xml',
   '!DOCTYPE',
@@ -108,7 +120,12 @@ const BLOCK_HTML_TAGS = [
   'style',
 ];
 
-/** @see Text.Pandoc.Readers.HTML.TagCategories.blockDocBookTags */
+/**
+ * DocBook's block elements: raw DocBook may be in markdown.
+ *
+ * @see Text.Pandoc.Readers.HTML.TagCategories.blockDocBookTags
+ * @type {string[]}
+ */
 const DOC_BOOK_BLOCK_TAGS = [
   'calloutlist',
   'bibliolist',
@@ -158,12 +175,22 @@ const DOC_BOOK_BLOCK_TAGS = [
   'title',
 ];
 
-/** @see Text.Pandoc.Readers.HTML.TagCategories.epubTags */
+/**
+ * EPUB's block elements.
+ *
+ * @see Text.Pandoc.Readers.HTML.TagCategories.epubTags
+ * @type {string[]}
+ */
 const EPUB_TAGS = ['case', 'switch', 'default'];
 
 // cspell:enable
 
-/** @see Text.Pandoc.Readers.HTML.TagCategories.blockTags */
+/**
+ * Every block element.
+ *
+ * @see Text.Pandoc.Readers.HTML.TagCategories.blockTags
+ * @type {Set<string>}
+ */
 const BLOCK_TAGS = new Set([
   ...BLOCK_HTML_TAGS,
   ...DOC_BOOK_BLOCK_TAGS,
@@ -173,12 +200,18 @@ const BLOCK_TAGS = new Set([
 // cspell:disable
 const CELLS = ['th', 'td'];
 const HEADINGS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'];
+// What closes a paragraph.
 const CLOSE_P = new Set([
   ...['address', 'article', 'aside', 'blockquote', 'dir', 'div', 'dl'],
   ...['fieldset', 'footer', 'form', ...HEADINGS, 'header', 'hr', 'main'],
   ...['menu', 'nav', 'ol', 'p', 'pre', 'section', 'table', 'ul'],
 ]);
-// The elements each opening tag closes, first those it names itself.
+/**
+ * The elements each opening tag closes, by name.
+ *
+ * @see Text.Pandoc.Readers.HTML.Parsing.closes
+ * @type {Map<string, string[]>}
+ */
 const CLOSED_BY = new Map([
   ['body', ['head']],
   ['a', ['a']],
@@ -200,9 +233,11 @@ const CLOSED_BY = new Map([
   ['tfoot', ['thead', 'colgroup']],
   ['tbody', ['tbody', 'tfoot', 'thead', 'colgroup']],
 ]);
+// What any opening tag closes.
 const CLOSED_BY_ANY = new Set([
   ...['meta', 'option', 'style', 'script', 'textarea', 'title'],
 ]);
+// What closes `CLOSED_BY_HEADINGS`.
 const CLOSE_HEADINGS = new Set([
   ...[...HEADINGS, 'dl', 'ol', 'ul', 'table', 'div', 'main', 'p'],
 ]);
@@ -216,6 +251,7 @@ const CLOSED_BY_HEADINGS = new Set([...HEADINGS, 'p']);
  * @see Text.Pandoc.Readers.HTML.Parsing.closes
  * @param {string} t1
  * @param {string} t2
+ * @returns {boolean}
  */
 function closes(t1, t2) {
   if (t2 === 'body' || t2 === 'html') return false;
@@ -228,7 +264,14 @@ function closes(t1, t2) {
   );
 }
 
-/** @see Text.HTML.TagSoup.fromAttrib */
+/**
+ * The value of the attribute `name` of `tag`; empty where it has none.
+ *
+ * @see Text.HTML.TagSoup.Type.fromAttrib
+ * @param {string} name
+ * @param {Tag} tag
+ * @returns {string}
+ */
 const fromAttrib = (name, tag) =>
   tag.attrs?.find(([k]) => k === name)?.[1] ?? '';
 
@@ -238,6 +281,7 @@ const fromAttrib = (name, tag) =>
  *
  * @see Text.Pandoc.Readers.HTML.isInlineTag
  * @param {Tag} tag
+ * @returns {boolean}
  */
 export function isInlineTag(tag) {
   if (tag.t === 'TagComment') return true;
@@ -259,6 +303,7 @@ export function isInlineTag(tag) {
  *
  * @see Text.Pandoc.Readers.HTML.isBlockTag
  * @param {Tag} tag
+ * @returns {boolean}
  */
 export function isBlockTag(tag) {
   if (tag.t === 'TagComment') return true;
@@ -268,10 +313,22 @@ export function isBlockTag(tag) {
   return BLOCK_TAGS.has(name) || EITHER_BLOCK_OR_INLINE.has(name);
 }
 
-/** @see Text.Pandoc.Readers.HTML.isTextTag */
+/**
+ * Whether `tag` is text.
+ *
+ * @see Text.Pandoc.Readers.HTML.isTextTag
+ * @param {Tag} tag
+ * @returns {boolean}
+ */
 export const isTextTag = (tag) => tag.t === 'TagText';
 
-/** @see Text.Pandoc.Readers.HTML.isCommentTag */
+/**
+ * Whether `tag` is a comment.
+ *
+ * @see Text.Pandoc.Readers.HTML.isCommentTag
+ * @param {Tag} tag
+ * @returns {boolean}
+ */
 export const isCommentTag = (tag) => tag.t === 'TagComment';
 
 // Pandoc's options, positions on; text not merged, which changes no tag
@@ -280,20 +337,43 @@ export const isCommentTag = (tag) => tag.t === 'TagComment';
 // where Haskell's laziness reads none of it.
 const OPTIONS = { ...parseOptions, tagPosition: true, tagTextMerge: false };
 
-// A name: a letter, then letters, digits, `:`, `-` and `_`; no `.`, which
-// would make `<www.example.org/x>` a tag.
+/**
+ * Whether a name may have `c` past its first letter: no `.`, which would make
+ * `<www.example.org/x>` a tag.
+ *
+ * @see Text.Pandoc.Readers.HTML.htmlTag
+ * @param {string} c
+ * @returns {boolean}
+ */
 const isNameChar = (c) => isAlphaNum(c) || c === ':' || c === '-' || c === '_';
+
+/**
+ * Whether `s` is a name: a letter, then letters, digits, `:`, `-` and `_`.
+ *
+ * @see Text.Pandoc.Readers.HTML.htmlTag
+ * @param {string} s
+ * @returns {boolean}
+ */
 const isName = (s) => {
   const [first, ...rest] = s;
   return first !== undefined && isAlpha(first) && rest.every(isNameChar);
 };
+
+/**
+ * Whether `s` names a processing instruction.
+ *
+ * @see Text.Pandoc.Readers.HTML.htmlTag
+ * @param {string} s
+ * @returns {boolean}
+ */
 const isPI = (s) => s.startsWith('?');
 
 /**
  * The tag at the position where `f` holds of it, and its text, read: the
- * first tag TagSoup finds in the rest of the input, a space after it, its
- * names lower case. A tag or comment only, its name a name or a processing
- * instruction's, and not a URL's (`<https://example.org>`).
+ * first tag TagSoup finds in the rest of the input, its names lower case.
+ * A tag or comment only, its name a name or a processing instruction's, and
+ * not a URL's (`<https://example.org>`). A space added after the input puts
+ * a position after a tag that ends it, which Pandoc works out.
  *
  * @see Text.Pandoc.Readers.HTML.htmlTag
  * @param {Context} ctx
@@ -342,7 +422,12 @@ export function htmlTag(ctx, f) {
   return { tag, raw: text.slice(start, ctx.pos) };
 }
 
-/** @see Text.Pandoc.Readers.HTML.TagCategories.voidTags */
+/**
+ * Elements with no closing tag.
+ *
+ * @see Text.Pandoc.Readers.HTML.TagCategories.voidTags
+ * @type {Set<string>}
+ */
 export const VOID_TAGS = new Set([
   'area',
   'base',
@@ -360,6 +445,7 @@ export const VOID_TAGS = new Set([
   'wbr',
 ]);
 
+// Tags written `<br />` where nothing is in them.
 const MINIMIZE_TAGS = new Set([
   'hr',
   'br',
@@ -371,6 +457,8 @@ const MINIMIZE_TAGS = new Set([
   'path',
   'rect',
 ]);
+
+// Tags whose text is written as it is.
 const RAW_TAGS = new Set(['script', 'style']);
 
 /**
@@ -379,6 +467,7 @@ const RAW_TAGS = new Set(['script', 'style']);
  *
  * @see Text.Pandoc.Shared.renderTags'
  * @param {Tag[]} tags
+ * @returns {string}
  */
 export const renderTags = (tags) =>
   renderTagsOptions(
@@ -390,7 +479,14 @@ export const renderTags = (tags) =>
     tags,
   );
 
-// Haskell's `T.toLower`: the full mapping.
+/**
+ * A tag's name lowercased: as `T.toLower` does it where the name is ASCII, as
+ * every name compared is.
+ *
+ * @see Data.Text.toLower
+ * @param {string} s
+ * @returns {string}
+ */
 const lowerCase = (s) => s.toLowerCase();
 
 const BALANCED_OPTIONS = {
@@ -458,7 +554,7 @@ function htmlElementTags(open, tags) {
  * Elements a text never closes, by offset: each is one tag, and need not be
  * lexed to the end again.
  *
- * @see Text.Pandoc.Readers.HTML.UnclosedHtml
+ * @see Text.Pandoc.Parsing.State.UnclosedHtml
  * @typedef {{text: string, offsets: Set<number>}} UnclosedHtml
  */
 
@@ -491,13 +587,14 @@ export const htmlElementInBalanced = (ctx, known, f) =>
 
 /**
  * An element whose opening tag `f` holds of, to the closing tag `matchTags`
- * finds, read as written: as many lines as TagSoup counts to the closing tag, as
- * many characters on as its columns differ, then to the next `>`.
+ * finds, read as written: as many lines as TagSoup counts to the closing
+ * tag, as many characters on as its columns differ, then to the next `>`.
  *
  * Pandoc's check that TagSoup warns of nothing at the opening tag tests the
  * opening tag itself, which is no warning: it holds of any.
  *
  * @see Text.Pandoc.Readers.HTML.htmlInBalancedWith
+ * @see Text.Pandoc.Readers.HTML.isKnownUnclosed
  * @param {Context} ctx
  * @param {UnclosedHtml | null} known
  * @param {(open: Tag, tags: Iterator<Tag>) => Tag[] | Set<number>} matchTags

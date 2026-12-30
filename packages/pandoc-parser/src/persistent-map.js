@@ -10,7 +10,13 @@ const WIDTH = 1 << BITS;
 const MASK = WIDTH - 1;
 const LEVELS = Math.ceil(32 / BITS);
 
-// FNV-1a over the UTF-16 code units.
+/**
+ * FNV-1a over the UTF-16 code units, 32 bits, unsigned.
+ *
+ * @see none: `Data.Map` orders its keys, and hashes none
+ * @param {string} key
+ * @returns {number}
+ */
 function hash(key) {
   let h = 0x811c9dc5;
   for (let i = 0; i < key.length; i++) {
@@ -20,17 +26,61 @@ function hash(key) {
   return h >>> 0;
 }
 
-// A slot holds nothing, a `Leaf`, a bucket of leaves (an array of them, at
-// the last level), or a child level (an array of `WIDTH` slots).
+/**
+ * What a slot holds: nothing, a `Leaf`, a bucket of leaves at the last level
+ * or, above it, a child node.
+ *
+ * @template V
+ * @typedef {undefined | Leaf<V> | Leaf<V>[] | TrieNode<V>} Slot
+ */
+
+/**
+ * A level of the trie: `WIDTH` slots.
+ *
+ * @template V
+ * @typedef {Slot<V>[]} TrieNode
+ */
+
+/**
+ * A key and its value.
+ *
+ * @see none: the trie is the port's own
+ * @template V
+ */
 class Leaf {
+  /**
+   * The leaf of `key`.
+   *
+   * @param {string} key
+   * @param {V} value
+   */
   constructor(key, value) {
     this.key = key;
     this.value = value;
   }
 }
 
+/**
+ * Which of a node's slots a hash takes at `level`.
+ *
+ * @see none: the trie is the port's own
+ * @param {number} h
+ * @param {number} level From 0, the root's.
+ * @returns {number}
+ */
 const slotOf = (h, level) => (h >>> (level * BITS)) & MASK;
 
+/**
+ * The leaf of `key` under `node`.
+ *
+ * @see none: stands in for `Data.Map`'s `lookup`
+ * @template V
+ * @param {TrieNode<V>} node
+ * @param {string} key
+ * @param {number} h The key's hash.
+ * @param {number} level The node's.
+ * @returns {Leaf<V> | undefined}
+ */
 function lookup(node, key, h, level) {
   const slot = node[slotOf(h, level)];
   if (slot === undefined) return undefined;
@@ -39,7 +89,17 @@ function lookup(node, key, h, level) {
   return lookup(slot, key, h, level + 1);
 }
 
-// `node` with `leaf` set, copying only the path to it.
+/**
+ * `node` with `leaf` set, copying only the path to it.
+ *
+ * @see none: stands in for `Data.Map`'s `insert`
+ * @template V
+ * @param {TrieNode<V>} node
+ * @param {Leaf<V>} leaf
+ * @param {number} h The hash of the leaf's key.
+ * @param {number} level The node's.
+ * @returns {TrieNode<V>}
+ */
 function insert(node, leaf, h, level) {
   const copy = node.slice();
   const i = slotOf(h, level);
@@ -62,12 +122,15 @@ function insert(node, leaf, h, level) {
  * An immutable map from strings: `set` returns a new map, the old one
  * unchanged.
  *
+ * @see none: stands in for `Data.Map`
  * @template V
  */
 export class PersistentMap {
   /**
-   * @param {Array<unknown>} [root]
-   * @param {number} [size]
+   * An empty map, or the one a trie holds.
+   *
+   * @param {TrieNode<V>} [root]
+   * @param {number} [size] How many keys `root` holds.
    */
   constructor(root = new Array(WIDTH), size = 0) {
     this.root = root;
@@ -75,6 +138,9 @@ export class PersistentMap {
   }
 
   /**
+   * The value of `key`; `undefined` where it has none.
+   *
+   * @see none: stands in for `Data.Map`'s `lookup`
    * @param {string} key
    * @returns {V | undefined}
    */
@@ -82,7 +148,13 @@ export class PersistentMap {
     return lookup(this.root, key, hash(key), 0)?.value;
   }
 
-  /** @param {string} key */
+  /**
+   * Whether `key` has a value.
+   *
+   * @see none: stands in for `Data.Map`'s `member`
+   * @param {string} key
+   * @returns {boolean}
+   */
   has(key) {
     return lookup(this.root, key, hash(key), 0) !== undefined;
   }
@@ -90,6 +162,7 @@ export class PersistentMap {
   /**
    * This map with `key` set to `value`.
    *
+   * @see none: stands in for `Data.Map`'s `insert`
    * @param {string} key
    * @param {V} value
    * @returns {PersistentMap<V>}
@@ -104,5 +177,10 @@ export class PersistentMap {
   }
 }
 
-/** The empty map. */
+/**
+ * The empty map.
+ *
+ * @see none: stands in for `Data.Map`'s `empty`
+ * @type {PersistentMap<never>}
+ */
 export const EMPTY_MAP = new PersistentMap();

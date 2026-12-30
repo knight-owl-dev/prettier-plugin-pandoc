@@ -21,10 +21,15 @@ import { gridTable, rows } from '../gridtables/grid-table.js';
 import { SourceText } from '../source-text.js';
 import { optionalBlanklines, parseFromStringFresh } from './general.js';
 
-/** @typedef {import('../core.js').Context} Context */
 /** @template T @typedef {import('../core.js').Parser<T>} Parser */
 /** @typedef {import('../ast/builder.js').Blocks} Blocks */
-/** @typedef {{cells: Blocks[], start: number, end: number}} RawRow */
+/** @typedef {import('../gridtables/grid-table.js').CellLine} CellLine */
+
+/**
+ * A row as read: its cells' blocks, and the span of its lines.
+ *
+ * @typedef {{cells: Blocks[], start: number, end: number}} RawRow
+ */
 
 /**
  * A table's header: its rows, each column's alignment, and the display
@@ -50,6 +55,7 @@ import { optionalBlanklines, parseFromStringFresh } from './general.js';
  * header.
  *
  * @see Text.Pandoc.Parsing.GridTable.tableWith'
+ * @see Text.Pandoc.Parsing.GridTable.tableWithSpans'
  * @param {Parser<Header>} header
  * @param {(indices: number[]) => Parser<RawRow>} row
  * @param {Parser<unknown>} separator
@@ -76,6 +82,8 @@ export function tableWith(header, row, separator, footer) {
  * and its rows, a header row of empty cells left out.
  *
  * @see Text.Pandoc.Parsing.GridTable.toTableComponents'
+ * @see Text.Pandoc.Parsing.GridTable.toTableComponentsWithSpans'
+ * @see Text.Pandoc.Parsing.GridTable.toHeaderRow
  * @param {{t: string}[]} aligns
  * @param {number[]} widths
  * @param {RawRow[]} heads
@@ -92,7 +100,13 @@ export function toTableComponents(aligns, widths, heads, rows) {
   };
 }
 
-/** @see Text.Pandoc.Parsing.GridTable.toRow */
+/**
+ * A row of cells one row and column wide, their alignment the default.
+ *
+ * @see Text.Pandoc.Parsing.GridTable.toRow
+ * @param {RawRow} row
+ * @returns {Row}
+ */
 const toRow = ({ cells, start, end }) =>
   new Row(
     nullAttr,
@@ -107,7 +121,8 @@ const toRow = ({ cells, start, end }) =>
  *
  * @see Text.Pandoc.Parsing.GridTable.toColSpecs
  * @param {{t: string}[]} aligns
- * @param {number[]} widths
+ * @param {number[]} widths As many as the alignments.
+ * @returns {[{t: string}, {t: string, c?: number}][]}
  */
 function toColSpecs(aligns, widths) {
   const total = widths.reduce((sum, w) => sum + w, 0);
@@ -127,6 +142,7 @@ function toColSpecs(aligns, widths) {
  * @see Text.Pandoc.Parsing.GridTable.widthsFromIndices
  * @param {number} columns
  * @param {number[]} indices
+ * @returns {number[]} One fewer than the indices.
  */
 export function widthsFromIndices(columns, indices) {
   if (indices.length === 0) return [];
@@ -144,6 +160,7 @@ export function widthsFromIndices(columns, indices) {
 /**
  * Components with every column's width the default.
  *
+ * @see Text.Pandoc.Readers.Markdown.simpleTable
  * @param {TableComponents} components
  * @returns {TableComponents}
  */
@@ -152,7 +169,13 @@ export const withDefaultWidths = (components) => ({
   specs: components.specs.map(([align]) => [align, ColWidthDefault]),
 });
 
-// What `isSpace` drops from a line's end: a cell line's text and offsets.
+/**
+ * A cell line without the spaces at its end, by `isSpace`.
+ *
+ * @see Data.Text.stripEnd
+ * @param {CellLine} line
+ * @returns {CellLine}
+ */
 function stripEnd({ text, offsets }) {
   let end = text.length;
   while (end > 0 && isSpace(text[end - 1])) end--;
@@ -160,9 +183,12 @@ function stripEnd({ text, offsets }) {
 }
 
 /**
- * A cell's lines without a leading space where every one has one.
+ * A cell's lines without a leading space where every one has one, or is
+ * empty.
  *
  * @see Text.Pandoc.Parsing.GridTable.removeOneLeadingSpace
+ * @param {CellLine[]} lines
+ * @returns {CellLine[]}
  */
 function removeOneLeadingSpace(lines) {
   const spaced = lines.every(({ text }) => text === '' || text[0] === ' ');
@@ -179,8 +205,10 @@ function removeOneLeadingSpace(lines) {
  * after another are copied; a character written nowhere, and each
  * newline, stands where the text before it ended.
  *
- * @param {string} source
- * @param {import('../gridtables/grid-table.js').CellLine[]} lines
+ * @see Text.Pandoc.Parsing.GridTable.gridTableWith'
+ * @param {string} source The text the offsets are into.
+ * @param {CellLine[]} lines
+ * @returns {SourceText}
  */
 function cellSource(source, lines) {
   const parts = [];
@@ -209,8 +237,9 @@ function cellSource(source, lines) {
  * width or of the text's `columns`, the wider.
  *
  * @see Text.Pandoc.Parsing.GridTable.fractionalColumnWidths
- * @param {[string, number][]} colSpecs
+ * @param {[string, number][]} colSpecs Each column's alignment and width.
  * @param {number} columns
+ * @returns {number[]}
  */
 function fractionalColumnWidths(colSpecs, columns) {
   const widths = colSpecs.map(([, w]) => w + 1);
@@ -219,9 +248,16 @@ function fractionalColumnWidths(colSpecs, columns) {
   return widths.map((w) => w / norm);
 }
 
+// Each column's alignment, by the name the grid table gives it: `convAlign`.
 const ALIGNMENTS = { AlignDefault, AlignLeft, AlignRight, AlignCenter };
 
-// A cell of nothing: what a header of only such cells is none of.
+/**
+ * Whether a cell is one of nothing: a header of such cells alone is none.
+ *
+ * @see Text.Pandoc.Parsing.GridTable.gridTableWith'
+ * @param {import('../ast/tables.js').Cell} cell
+ * @returns {boolean}
+ */
 const isEmptyCell = ([attr, align, rowSpan, colSpan, blocks]) =>
   attr === nullAttr &&
   align === AlignDefault &&
@@ -288,8 +324,16 @@ export function gridTableWith(blocks) {
   };
 }
 
-// A row's span: its lines between its borders, character rows `top` and
-// `bottom` from 1; at its bottom border where it has none.
+/**
+ * A row's span: its lines between its borders; at its bottom border where it
+ * has none.
+ *
+ * @see none: spans are the port's own
+ * @param {import('../gridtables/grid-table.js').Line[]} lines
+ * @param {number} top The character row of its top border, from 1.
+ * @param {number} bottom The character row of its bottom border, from 1.
+ * @returns {[number, number]}
+ */
 function rowSpan(lines, top, bottom) {
   if (bottom - top < 2) return [lines[bottom - 1].at, lines[bottom - 1].at];
   const last = lines[bottom - 2];

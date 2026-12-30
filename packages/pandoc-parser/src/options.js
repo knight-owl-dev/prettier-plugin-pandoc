@@ -1,5 +1,8 @@
 // The reader options the port reads: Pandoc's defaults for its `markdown`
 // and `latex` formats.
+//
+// Ported from Pandoc's `Text.Pandoc.Options`, `Text.Pandoc.Extensions`
+// and `Text.Pandoc.Format`.
 
 import { ABBREVIATIONS } from './abbreviations.js';
 
@@ -55,6 +58,9 @@ const EXTENSIONS = [
 ];
 
 /**
+ * The options a reader reads by.
+ *
+ * @see Text.Pandoc.Options.ReaderOptions
  * @typedef {object} ReaderOptions
  * @property {number} tabStop
  * @property {number} columns The text's width, which tables' columns are
@@ -78,6 +84,8 @@ export const DEFAULT_TAB_STOP = 4;
  * default extensions changed as `+name` and `-name` in `extensions` say.
  *
  * @see Text.Pandoc.Options.ReaderOptions
+ * @see Text.Pandoc.Extensions.getDefaultExtensions
+ * @see Text.Pandoc.Format.applyExtensionsDiff
  * @param {{tabStop?: number, format?: 'markdown' | 'latex', extensions?: string[], defaultImageExtension?: string}} [options]
  * @returns {ReaderOptions}
  */

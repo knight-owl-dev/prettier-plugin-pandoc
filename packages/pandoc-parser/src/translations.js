@@ -28,10 +28,13 @@ import { TRANSLATIONS } from './translations-table.js';
  * The language set for translations, and its terms once loaded: Pandoc's
  * `stTranslations`; null for none.
  *
+ * @see Text.Pandoc.Class.CommonState.CommonState
  * @typedef {{lang: Lang, terms: Translations | null} | null} TranslationState
  */
 
 /**
+ * A term among `translations`; undefined where they lack it.
+ *
  * @see Text.Pandoc.Translations.Types.lookupTerm
  * @param {Term} term
  * @param {Translations} translations
@@ -88,6 +91,7 @@ export function getTranslations(common) {
  * @see Text.Pandoc.Translations.translateTerm
  * @param {{translations: TranslationState}} common
  * @param {Term} term
+ * @returns {string}
  */
 export function translateTerm(common, term) {
   // Pandoc warns of a term with no translation (`NoTranslation`).

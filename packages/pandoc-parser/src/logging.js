@@ -33,7 +33,7 @@ import { updateState } from './parsing/state.js';
  * @property {string} [message]
  */
 
-// Each type's verbosity, as Pandoc ranks it.
+// The types Pandoc ranks `INFO`, not `WARNING`.
 const INFO = new Set(['SkippedContent', 'ParsingUnescaped']);
 
 /**
@@ -70,6 +70,7 @@ export function report(ctx, msg) {
  * `f`'s value, what it reports dropped: a read again of what was read,
  * which Pandoc's reader reads once.
  *
+ * @see none: only the port reads again
  * @template T
  * @param {{log?: LogMessage[], common?: {log?: LogMessage[]}}} ctx
  * @param {() => T} f
@@ -84,9 +85,12 @@ export function unlogged(ctx, f) {
 }
 
 /**
- * The log `report` adds to: a LaTeX read's in its common state.
+ * The log `report` adds to: a LaTeX read's in its common state; undefined
+ * for none.
  *
+ * @see Text.Pandoc.Class.CommonState.CommonState
  * @param {{log?: LogMessage[], common?: {log?: LogMessage[]}}} ctx
+ * @returns {LogMessage[] | undefined}
  */
 export const logOf = (ctx) => ctx.common?.log ?? ctx.log;
 

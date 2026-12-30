@@ -4,4 +4,9 @@
 
 import upstream from '../upstream.json' with { type: 'json' };
 
+/**
+ * The release's version: `3.15`.
+ *
+ * @type {string}
+ */
 export const PANDOC_RELEASE = upstream.pandoc.release;

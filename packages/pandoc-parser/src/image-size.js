@@ -28,7 +28,9 @@ export function numUnit(s) {
  * where nothing follows it.
  *
  * @see Text.Pandoc.ImageSize.showFl
+ * @see Text.Pandoc.ImageSize.removeExtra0s
  * @param {number} a
+ * @returns {string}
  */
 export function showFl(a) {
   const t = a.toFixed(5).replace(/0+$/, '');

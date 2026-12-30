@@ -8,6 +8,31 @@ import { BASE_EMOJIS, UNICODE_SPEC } from './text-width-table.js';
 
 const ZWJ = 0x200d;
 const VARIATION = 0xfe0f;
+
+/**
+ * How wide a character counts: narrow, wide, combining, a control, the
+ * joiner, the emoji variation selector or a skin tone.
+ *
+ * @see Text.DocLayout.UnicodeWidth
+ * @typedef {'N' | 'W' | 'C' | 'X' | 'J' | 'V' | 'S'} WidthClass
+ */
+
+/**
+ * A test of a code point and what it gives, a class or guards of its own:
+ * `['<=', to, then]`, `['=', cp, then]`, `['in', from, to, then]` or
+ * `['else', then]`.
+ *
+ * @typedef {['<=' | '=', number, Then] | ['in', number, number, Then] | ['else', Then]} Guard
+ * @typedef {WidthClass | Guard[]} Then
+ */
+
+/**
+ * Whether `cp` is an emoji skin tone.
+ *
+ * @see Text.DocLayout.isSkinToneModifier
+ * @param {number} cp
+ * @returns {boolean}
+ */
 const isSkinTone = (cp) => cp >= 0x1f3fb && cp <= 0x1f3ff;
 
 /**
@@ -17,6 +42,8 @@ const isSkinTone = (cp) => cp >= 0x1f3fb && cp <= 0x1f3ff;
  * after it.
  *
  * @see Text.DocLayout.unicodeRangeMap
+ * @see Text.DocLayout.addEmojiClasses
+ * @type {{starts: number[], widths: WidthClass[]}}
  */
 const RANGES = (() => {
   const map = new Map();
@@ -41,7 +68,14 @@ const RANGES = (() => {
   return { starts, widths: starts.map((cp) => map.get(cp)) };
 })();
 
-// The index of the last of the sorted `keys` at or below `cp`; -1 for none.
+/**
+ * The index of the last of the sorted `keys` at or below `cp`; -1 for none.
+ *
+ * @see Text.DocLayout.unicodeWidth
+ * @param {number[]} keys One at least.
+ * @param {number} cp
+ * @returns {number}
+ */
 function lastAtOrBelow(keys, cp) {
   let [lo, hi] = [0, keys.length - 1];
   while (lo < hi) {
@@ -57,17 +91,20 @@ function lastAtOrBelow(keys, cp) {
  *
  * @see Text.DocLayout.unicodeWidth
  * @param {number} cp
+ * @returns {WidthClass}
  */
 function rangeClass(cp) {
   const i = lastAtOrBelow(RANGES.starts, cp);
   return i < 0 ? 'X' : RANGES.widths[i];
 }
 
-// doclayout's shortcuts for common blocks, which Pandoc reads before the
-// ranges and which disagree with them in places: guards in order, each
-// `['<=', to, then]`, `['=', cp, then]`, `['in', from, to, then]` or
-// `['else', then]`, `then` a class or guards of its own.
-// @see Text.DocLayout.updateMatchStateNarrow
+/**
+ * doclayout's shortcuts for common blocks, in order, which Pandoc reads
+ * before the ranges and which disagree with them in places.
+ *
+ * @see Text.DocLayout.updateMatchStateNarrow
+ * @type {Guard[]}
+ */
 const SHORTCUTS = [
   ['<=', 0x1f, 'X'],
   ['<=', 0x7e, 'N'],
@@ -208,7 +245,14 @@ const SHORTCUTS = [
   ['in', 0x1f3fb, 0x1f3ff, 'S'],
 ];
 
-// The class the first guard holding `cp` gives; undefined for none.
+/**
+ * The class the first guard holding `cp` gives; undefined for none.
+ *
+ * @see Text.DocLayout.updateMatchStateNarrow
+ * @param {Guard[]} guards
+ * @param {number} cp
+ * @returns {WidthClass | undefined}
+ */
 function guarded(guards, cp) {
   for (const guard of guards) {
     const [op, a, b] = guard;
@@ -226,10 +270,11 @@ function guarded(guards, cp) {
 }
 
 /**
- * The width class of `cp`: Narrow, Wide, Combining, Control, or the
- * joiner's (J), the emoji variation selector's (V) or a skin tone's (S).
+ * The width class of `cp`, by the shortcuts, then by the ranges.
  *
+ * @see Text.DocLayout.updateMatchStateNarrow
  * @param {number} cp
+ * @returns {WidthClass}
  */
 const widthClass = (cp) => guarded(SHORTCUTS, cp) ?? rangeClass(cp);
 
@@ -242,6 +287,7 @@ const TAKES_SKIN_TONE = 2;
  * flags, or'd over every emoji it starts.
  *
  * @see Text.DocLayout.emojiMap
+ * @type {Map<number, number>}
  */
 const EMOJI = (() => {
   const map = new Map();
@@ -310,6 +356,7 @@ function step({ first, total, last, tentative }, cp) {
  *
  * @see Text.DocLayout.realLength
  * @param {string} text
+ * @returns {number}
  */
 export function realLength(text) {
   let state = { first: true, total: 0, last: 0x20, tentative: 0 };
@@ -322,6 +369,7 @@ export function realLength(text) {
  *
  * @see Text.DocLayout.charWidth
  * @param {string} c
+ * @returns {number}
  */
 export function charWidth(c) {
   const state = { first: false, total: 0, last: 0x20, tentative: 0 };

@@ -1,7 +1,7 @@
 // TeX math between delimiters: its text, as written but trimmed.
 //
-// Ported from Pandoc's `Text.Pandoc.Parsing.Math`. `latex_macros` is
-// off (#74), so the reader's `applyMacros` keeps the text as it is.
+// Ported from Pandoc's `Text.Pandoc.Parsing.Math`. The reader applies the
+// document's macros to it after: `applyMacros` in `latex/parsing.js`.
 
 import {
   anyChar,
@@ -26,7 +26,22 @@ import { whenEnabled } from './state.js';
 
 /** @template T @typedef {import('../core.js').Parser<T>} Parser */
 
+/**
+ * Succeed where no `$` is next.
+ *
+ * @see Text.Pandoc.Parsing.Math.mathWith
+ * @type {Parser<undefined>}
+ */
 const notDollar = notFollowedBy(char('$'));
+
+/**
+ * Succeed where no blank line is next.
+ *
+ * @see Text.Pandoc.Parsing.Math.mathWith
+ * @see Text.Pandoc.Parsing.Math.mathComment
+ * @see Text.Pandoc.Parsing.Math.mathChar
+ * @type {Parser<undefined>}
+ */
 const notBlankline = notAhead(blankline);
 
 /**
@@ -40,6 +55,12 @@ const mathChar = alt(
   (ctx) => (newline(ctx) === FAIL || notBlankline(ctx) === FAIL ? FAIL : '\n'),
 );
 
+/**
+ * A comment past its `%`, the line feed read and left out.
+ *
+ * @see Text.Pandoc.Parsing.Math.mathComment
+ * @type {Parser<string[]>}
+ */
 const commentLine = manyTill(anyChar, newline);
 
 /**
@@ -58,7 +79,7 @@ function mathComment(ctx) {
 
 /**
  * A TeX group, whole, so a delimiter in a command's argument
- * (`\\text{a $x$}`) closes no math; an escaped brace nests nothing.
+ * (`\text{a $x$}`) closes no math; an escaped brace nests nothing.
  *
  * @see Text.Pandoc.Parsing.Math.mathGroup
  * @type {Parser<string>}
@@ -84,14 +105,48 @@ function mathGroup(ctx) {
   return ctx.text.slice(from, ctx.pos);
 }
 
+/**
+ * A character of math that starts nothing else.
+ *
+ * @see Text.Pandoc.Parsing.Math.mathWith
+ * @type {Parser<string>}
+ */
 const plainChar = satisfy((c) => !isSpaceChar(c) && c !== '\\' && c !== '{');
+
+/**
+ * One or more spaces or tabs.
+ *
+ * @see Text.Pandoc.Parsing.Math.mathWith
+ * @type {Parser<string>}
+ */
 const spaces = textOf(many1(spaceChar));
+
+/**
+ * A backslash and the character after it, any but the text's end.
+ *
+ * @see Text.Pandoc.Parsing.Math.mathWith
+ * @type {Parser<string>}
+ */
 const escaped = (ctx) => {
   if (char('\\')(ctx) === FAIL) return FAIL;
   const c = anyChar(ctx);
   return c === FAIL ? FAIL : `\\${c}`;
 };
+
+/**
+ * Succeed where no space is next: after an opening `$`.
+ *
+ * @see Text.Pandoc.Parsing.Math.mathWith
+ * @type {Parser<undefined>}
+ */
 const noSpaceAhead = notFollowedBy(space);
+
+/**
+ * Succeed where no digit is next: after a closing `$`.
+ *
+ * @see Text.Pandoc.Parsing.Math.mathWith
+ * @type {Parser<undefined>}
+ */
 const noDigitAhead = notFollowedBy(digit);
 
 /**

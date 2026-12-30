@@ -3,6 +3,12 @@
 
 // cspell:disable
 
+/**
+ * Each abbreviation, its period included.
+ *
+ * @see Text.Pandoc.App.readAbbreviations
+ * @type {Set<string>}
+ */
 export const ABBREVIATIONS = new Set([
   'aet.',
   'aetat.',

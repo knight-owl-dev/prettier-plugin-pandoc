@@ -7,22 +7,70 @@ import { alt, attempt, FAIL, lookAhead, many } from '../core.js';
 import { charsInBalanced } from './general.js';
 import { notAfterString } from './state.js';
 
-/** @typedef {import('../core.js').Context} Context */
+/** @template T @typedef {import('../core.js').Parser<T>} Parser */
 
+/**
+ * Whether `c` is a word character of a key: a letter, a digit or `_`.
+ *
+ * @see Text.Pandoc.Parsing.Citations.simpleCiteIdentifier
+ * @param {string} c
+ * @returns {boolean}
+ */
 const isRegChar = (c) => isAlphaNum(c) || c === '_';
+
+/**
+ * A word character of a key.
+ *
+ * @see Text.Pandoc.Parsing.Citations.simpleCiteIdentifier
+ * @type {Parser<string>}
+ */
 const regChar = satisfy(isRegChar);
+
+/**
+ * A word character next, not read.
+ *
+ * @see Text.Pandoc.Parsing.Citations.simpleCiteIdentifier
+ * @type {Parser<string>}
+ */
 const regCharAhead = lookAhead(regChar);
+
+/**
+ * A `/` next, not read.
+ *
+ * @see Text.Pandoc.Parsing.Citations.simpleCiteIdentifier
+ * @type {Parser<string>}
+ */
 const slashAhead = lookAhead(char('/'));
 
-// A punctuation character inside an identifier: before another word
-// character, or `:` and `/` before a `/`.
+/**
+ * A punctuation character inside an identifier: before another word
+ * character, or `:` and `/` before a `/`.
+ *
+ * @see Text.Pandoc.Parsing.Citations.simpleCiteIdentifier
+ * @param {Parser<string>} p
+ * @param {Parser<string>} ahead What has to follow it.
+ * @returns {Parser<string>}
+ */
 const internal = (p, ahead) =>
   attempt((ctx) => {
     const c = p(ctx);
     return c === FAIL || ahead(ctx) === FAIL ? FAIL : c;
   });
 
+/**
+ * What an identifier starts with: `*` too, `nocite`'s wildcard.
+ *
+ * @see Text.Pandoc.Parsing.Citations.simpleCiteIdentifier
+ * @type {Parser<string>}
+ */
 const firstChar = satisfy((c) => isRegChar(c) || c === '*');
+
+/**
+ * An identifier past its first character.
+ *
+ * @see Text.Pandoc.Parsing.Citations.simpleCiteIdentifier
+ * @type {Parser<string[]>}
+ */
 const restChars = many(
   alt(
     regChar,
@@ -36,7 +84,7 @@ const restChars = many(
  * and `_`, punctuation between them.
  *
  * @see Text.Pandoc.Parsing.Citations.simpleCiteIdentifier
- * @param {Context} ctx
+ * @type {Parser<string>}
  */
 function simpleCiteIdentifier(ctx) {
   const first = firstChar(ctx);
@@ -45,13 +93,40 @@ function simpleCiteIdentifier(ctx) {
   return rest === FAIL ? FAIL : first + rest.join('');
 }
 
+/**
+ * A key in balanced braces, with no space in it: the text inside.
+ *
+ * @see Text.Pandoc.Parsing.Citations.citeKey
+ * @type {Parser<string>}
+ */
 const braced = charsInBalanced(
   '{',
   '}',
   satisfy((c) => !isSpace(c)),
 );
+
+/**
+ * What a key follows.
+ *
+ * @see Text.Pandoc.Parsing.Citations.citeKey
+ * @type {Parser<string>}
+ */
 const at = char('@');
+
+/**
+ * What suppresses the author.
+ *
+ * @see Text.Pandoc.Parsing.Citations.citeKey
+ * @type {Parser<string>}
+ */
 const dash = char('-');
+
+/**
+ * A key past its `@`, plain or in braces.
+ *
+ * @see Text.Pandoc.Parsing.Citations.citeKey
+ * @type {Parser<string>}
+ */
 const identifier = alt(simpleCiteIdentifier, braced);
 
 /**
@@ -60,7 +135,7 @@ const identifier = alt(simpleCiteIdentifier, braced);
  * suppressed, and the key.
  *
  * @see Text.Pandoc.Parsing.Citations.citeKey
- * @type {import('../core.js').Parser<{suppress: boolean, key: string}>}
+ * @type {Parser<{suppress: boolean, key: string}>}
  */
 export const citeKey = attempt((ctx) => {
   if (!notAfterString(ctx)) return FAIL;

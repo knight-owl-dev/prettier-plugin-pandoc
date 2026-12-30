@@ -3,9 +3,15 @@
 //
 // Ported from Pandoc's `Text.Pandoc.Error`, its `PandocParseError`.
 
-/** @see Text.Pandoc.Error.PandocParseError */
+/**
+ * Input Pandoc cannot read: its message, and the span of what fails.
+ *
+ * @see Text.Pandoc.Error.PandocParseError
+ */
 export class PandocParseError extends Error {
   /**
+   * The error of `message`, for the text from `start` to `end`.
+   *
    * @param {string} message
    * @param {number} start
    * @param {number} end
@@ -23,8 +29,10 @@ export class PandocParseError extends Error {
   /**
    * The error with its span mapped: out of extracted text.
    *
+   * @see none: spans are the port's own
    * @param {(offset: number) => number} toStart
    * @param {(offset: number) => number} toEnd
+   * @returns {PandocParseError}
    */
   map(toStart, toEnd) {
     return new PandocParseError(

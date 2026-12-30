@@ -7,7 +7,13 @@ import { syntaxesByExtension } from './skylighting/core.js';
 
 // cspell:disable
 
-/** @see Text.Pandoc.Highlighting.langsList */
+/**
+ * Each skylighting name and its listings language. Where a name or language
+ * is in two pairs, a lookup by it finds the later.
+ *
+ * @see Text.Pandoc.Highlighting.langsList
+ * @type {[string, string][]}
+ */
 const LANGS = [
   ['abap', 'ABAP'],
   ['acm', 'ACM'],
@@ -116,7 +122,20 @@ const LANGS = [
 
 // cspell:enable
 
+/**
+ * The listings language of each skylighting name.
+ *
+ * @see Text.Pandoc.Highlighting.langToListingsMap
+ * @type {Map<string, string>}
+ */
 const LANG_TO_LISTINGS = new Map(LANGS);
+
+/**
+ * The skylighting name of each listings language.
+ *
+ * @see Text.Pandoc.Highlighting.listingsToLangMap
+ * @type {Map<string, string>}
+ */
 const LISTINGS_TO_LANG = new Map(LANGS.map(([a, b]) => [b, a]));
 
 /**
@@ -124,6 +143,7 @@ const LISTINGS_TO_LANG = new Map(LANGS.map(([a, b]) => [b, a]));
  *
  * @see Text.Pandoc.Highlighting.toListingsLanguage
  * @param {string} lang
+ * @returns {string | null}
  */
 export const toListingsLanguage = (lang) =>
   LANG_TO_LISTINGS.get(lang.toLowerCase()) ?? null;
@@ -133,15 +153,17 @@ export const toListingsLanguage = (lang) =>
  *
  * @see Text.Pandoc.Highlighting.fromListingsLanguage
  * @param {string} lang
+ * @returns {string | null}
  */
 export const fromListingsLanguage = (lang) =>
   LISTINGS_TO_LANG.get(lang) ?? null;
 
 /**
- * The languages for a file extension, lowercased.
+ * The names of the languages for a file extension, lowercased.
  *
  * @see Text.Pandoc.Highlighting.languagesByExtension
- * @param {string} ext
+ * @param {string} ext With or without its dot.
+ * @returns {string[]}
  */
 export const languagesByExtension = (ext) =>
   syntaxesByExtension(ext).map((name) => name.toLowerCase());

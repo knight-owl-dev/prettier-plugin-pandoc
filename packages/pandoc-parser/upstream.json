@@ -8,6 +8,8 @@
     "Text.Pandoc.Class.CommonState": "3.11",
     "Text.Pandoc.Class.PandocMonad": "3.11",
     "Text.Pandoc.Error": "3.11",
+    "Text.Pandoc.Extensions": "3.15",
+    "Text.Pandoc.Format": "3.15",
     "Text.Pandoc.Highlighting": "3.11",
     "Text.Pandoc.ImageSize": "3.13",
     "Text.Pandoc.Logging": "3.11",

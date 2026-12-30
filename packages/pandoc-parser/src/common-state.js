@@ -21,7 +21,12 @@ import { lang, parseLang } from './collate/lang.js';
  *   variable.
  */
 
-/** @type {Host} No file exists, as in Pandoc's pure monad. */
+/**
+ * No file exists, as in Pandoc's pure monad.
+ *
+ * @see none: Pandoc's `PandocPure` keeps files of its own
+ * @type {Host}
+ */
 const NO_FILES = {
   readFile: () => null,
   fileExists: () => false,
@@ -30,6 +35,8 @@ const NO_FILES = {
 };
 
 /**
+ * What a run holds apart from its parser's state.
+ *
  * @see Text.Pandoc.Class.CommonState.CommonState
  * @typedef {object} CommonState
  * @property {import('./translations.js').TranslationState} translations
