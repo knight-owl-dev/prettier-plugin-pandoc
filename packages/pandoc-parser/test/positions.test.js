@@ -29,15 +29,36 @@ const WITH_ATTRIBUTES = new Set([
   'Table',
 ]);
 
+/** @typedef {ReturnType<typeof withPositions>} Tree */
+
+/**
+ * Files of `texts`, named `f0.md` on.
+ *
+ * @param {string[]} texts
+ * @returns {{path: string, text: string}[]}
+ */
 const filesOf = (texts) => texts.map((text, k) => ({ path: `f${k}.md`, text }));
 
+/**
+ * `files` read as one document, and its JSON with source positions.
+ *
+ * @param {{path: string, text: string}[]} files
+ * @param {{tabStop?: number, attribute?: string}} [options]
+ * @returns {{doc: ReturnType<typeof readMarkdown>, tree: Tree}}
+ */
 const read = (files, { tabStop, attribute } = {}) => {
   const { text, sources } = toSources(files);
   const doc = readMarkdown(text, { tabStop, sources });
   return { doc, tree: withPositions(doc, files, { tabStop, attribute }) };
 };
 
-// Each element's constructor and position, `sourcepos`'s wrappers left out.
+/**
+ * Each element's constructor and position, `sourcepos`'s wrappers left out.
+ *
+ * @param {Tree | import('./helpers/oracle.js').Ast} tree
+ * @param {string} [attribute]
+ * @returns {[string, string | undefined][]}
+ */
 function positionsIn(tree, attribute = 'data-pos') {
   const out = [];
   JSON.stringify(tree, (_, v) => {
@@ -52,6 +73,13 @@ function positionsIn(tree, attribute = 'data-pos') {
   return out;
 }
 
+/**
+ * A tree without its positions.
+ *
+ * @param {Tree} tree
+ * @param {string} [attribute]
+ * @returns {Tree}
+ */
 const removed = (tree, attribute = 'data-pos') =>
   JSON.parse(
     JSON.stringify(tree, (_, v) => {

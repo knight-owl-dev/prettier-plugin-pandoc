@@ -19,6 +19,18 @@ export { frame } from './frame.js';
 export { RULES } from './rules.js';
 export { lintShortcuts } from './shortcuts.js';
 
+/** @typedef {import('@knight-owl-llc/pandoc-parser').Node} Node */
+/** @typedef {import('./rules.js').Message} Message */
+/** @typedef {ReturnType<typeof readMarkdown>} Document */
+/** @typedef {ReturnType<typeof withPositions>} Tree */
+
+/**
+ * Where an offset in the text read is: its file, the offset there, and the line
+ * and column from 1, a column a code point.
+ *
+ * @typedef {{path: string, offset: number, line: number, column: number}} Place
+ */
+
 /**
  * A diagnostic: its rule and severity, where it is (offsets into its file,
  * and lines and columns from 1, a column a code point, the end exclusive),
@@ -38,6 +50,8 @@ export { lintShortcuts } from './shortcuts.js';
  */
 
 /**
+ * What a diagnostic says, by keystone's names for its parts.
+ *
  * @typedef {object} Callouts
  * @property {string} problem
  * @property {string[]} [offenders]
@@ -59,6 +73,8 @@ export { lintShortcuts } from './shortcuts.js';
  */
 
 /**
+ * How Markdown is linted.
+ *
  * @typedef {object} Options
  * @property {number} [tabStop]
  * @property {boolean} [info] Report Pandoc's INFO messages too.
@@ -97,7 +113,7 @@ export function lint(files, options = {}) {
  *
  * @param {File[]} files
  * @param {Options & {attribute?: string}} [options]
- * @returns {{diagnostics: Diagnostic[], tree: object | null}}
+ * @returns {{diagnostics: Diagnostic[], tree: Tree | null}}
  */
 export function lintWithTree(files, options = {}) {
   const { diagnostics, doc } = read(files, options);
@@ -106,7 +122,14 @@ export function lintWithTree(files, options = {}) {
   return { diagnostics, tree };
 }
 
-// `files` read as one manuscript: its diagnostics in order, and its document.
+/**
+ * `files` read as one manuscript: its diagnostics in order, and its document,
+ * null where Pandoc reads nothing.
+ *
+ * @param {File[]} files
+ * @param {Options} options
+ * @returns {{diagnostics: Diagnostic[], doc: Document | null}}
+ */
 function read(files, options) {
   const { text, sources, locate } = toSources(files);
   const texts = new Map(files.map((f) => [f.path, f.text]));
@@ -176,10 +199,21 @@ export function formatJson(diagnostics) {
 // GitHub's command for each severity.
 const COMMAND = { error: 'error', warn: 'warning', info: 'notice' };
 
-// A workflow command's message escaped, and a property's: `%` and line
-// breaks, and in a property `:` and `,` too.
+/**
+ * A workflow command's message escaped: `%` and line breaks.
+ *
+ * @param {string} s
+ * @returns {string}
+ */
 const escapeData = (s) =>
   s.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
+
+/**
+ * A workflow command's property escaped: as its message, and `:` and `,` too.
+ *
+ * @param {string} s
+ * @returns {string}
+ */
 const escapeProperty = (s) =>
   escapeData(s).replaceAll(':', '%3A').replaceAll(',', '%2C');
 
@@ -244,17 +278,32 @@ export function formatText(diagnostics) {
 
 const SEVERITY = { warn: 'WARN', info: 'INFO', error: 'ERROR' };
 
-// What Pandoc's CLI logs of a file that is not UTF-8, before its reader runs,
-// at the first byte that isn't.
+/**
+ * What Pandoc's CLI logs of a file that is not UTF-8, before its reader runs,
+ * at the first byte that isn't.
+ *
+ * @param {{path: string, at: number}[]} sources Where each file starts in the
+ *   text they join.
+ * @returns {(file: File, k: number) => Message[]} The one for the `k`th file,
+ *   or none.
+ */
 const notUtf8Encoded = (sources) => (file, k) => {
   if (file.notUtf8 === undefined) return [];
   const start = sources[k].at + file.notUtf8;
   return [{ type: 'NotUTF8Encoded', start, end: start + 1 }];
 };
 
-// The document `text` reads as, null where Pandoc's read fails, and the
-// diagnostics of the read, `place` giving where an offset in it is: one per
-// message, a message Pandoc logs twice once.
+/**
+ * The document `text` reads as, null where Pandoc's read fails, and the
+ * diagnostics of the read: one per message, a message Pandoc logs twice once.
+ *
+ * @param {string} text
+ * @param {(offset: number) => Place} place Where an offset in `text` is.
+ * @param {Options & TemplateOptions & {sources?: {path: string, at: number}[], encodings?: Message[]}} options
+ *   `sources` are the files `text` joins; `encodings`, what Pandoc's CLI logs
+ *   of them before it reads.
+ * @returns {{doc: Document | null, diagnostics: Diagnostic[]}}
+ */
 function diagnose(
   text,
   place,
@@ -322,9 +371,13 @@ function diagnose(
   return { doc, diagnostics: out };
 }
 
-// The references and notes nothing defines, in a form that says one was
-// meant: a shortcut `[text]` is how prose writes `[sic]`, and goes
-// unreported.
+/**
+ * The references and notes nothing defines, in a form that says one was meant:
+ * a shortcut `[text]` is how prose writes `[sic]`, and goes unreported.
+ *
+ * @param {Document} doc
+ * @returns {Message[]}
+ */
 function undefinedReferences(doc) {
   return doc.unresolved
     .filter((u) => u.form !== 'shortcut')
@@ -334,15 +387,31 @@ function undefinedReferences(doc) {
     }));
 }
 
-// A metadata block, for a project that forbids metadata in its Markdown.
+/**
+ * A metadata block, for a project that forbids metadata in its Markdown.
+ *
+ * @param {{kind: 'yaml' | 'title', start: number, end: number}} block
+ * @returns {Message}
+ */
 const metadataInMarkdown = (block) => ({
   type: 'MetadataInMarkdown',
   ...block,
 });
 
-// A message as a diagnostic: its span kept to the file it starts in, and a
-// frame of the line it starts on, where its lines are the file's. A span
-// template's own severity, where its rule has one.
+/**
+ * A message as a diagnostic: its span kept to the file it starts in, and a
+ * frame of the line it starts on, where its lines are the file's. A span
+ * template's own severity, where its rule has one.
+ *
+ * @param {import('./rules.js').Rule} rule
+ * @param {Message} msg
+ * @param {import('./rules.js').Read | null} read Null where Pandoc's read
+ *   fails: the rules reported then use none.
+ * @param {(offset: number) => Place} place
+ * @param {string} text
+ * @param {TemplateOptions} how
+ * @returns {Diagnostic}
+ */
 function diagnostic(rule, msg, read, place, text, { template, pinned }) {
   const from = place(msg.start);
   const lineEnd = text.indexOf('\n', msg.start);
@@ -369,7 +438,12 @@ function diagnostic(rule, msg, read, place, text, { template, pinned }) {
   };
 }
 
-// The callouts that have something to say.
+/**
+ * The callouts that have something to say.
+ *
+ * @param {Record<string, string | string[]>} callouts
+ * @returns {Record<string, string | string[]>}
+ */
 const withoutEmpty = (callouts) =>
   Object.fromEntries(
     Object.entries(callouts).filter(([, v]) =>
@@ -377,7 +451,14 @@ const withoutEmpty = (callouts) =>
     ),
   );
 
-// The offset of a line and column in `text`, from 1, a column a code point.
+/**
+ * The offset of a line and column in `text`, from 1, a column a code point:
+ * past a line's last column, the line's end; past the last line, the text's.
+ *
+ * @param {string} text
+ * @param {{line: number, column: number}} place
+ * @returns {number}
+ */
 function offsetAt(text, { line, column }) {
   let at = 0;
   for (let k = 1; k < line && at !== -1; k++) {
@@ -396,7 +477,13 @@ function offsetAt(text, { line, column }) {
   return offset;
 }
 
-// The line and column of `offset` in `text`, from 1, a column a code point.
+/**
+ * The line and column of `offset` in `text`, from 1, a column a code point.
+ *
+ * @param {string} text
+ * @param {number} offset
+ * @returns {{line: number, column: number}}
+ */
 function lineAndColumn(text, offset) {
   let line = 1;
   let lineStart = 0;
@@ -411,7 +498,15 @@ function lineAndColumn(text, offset) {
   return { line, column: [...text.slice(lineStart, offset)].length + 1 };
 }
 
-// The first heading with identifier `id` starting before `before`.
+/**
+ * The first heading with identifier `id` starting before `before`; null for
+ * none.
+ *
+ * @param {Node[]} blocks
+ * @param {string} id
+ * @param {number} before
+ * @returns {Node | null}
+ */
 function firstWithId(blocks, id, before) {
   const stack = [...blocks];
   let first = null;

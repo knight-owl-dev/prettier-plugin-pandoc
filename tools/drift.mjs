@@ -33,6 +33,11 @@ const OUT = join(ROOT, `.scratch/pandoc-${to}`);
 /**
  * The unified diff of `a` and `b` (recursive for directories), written to
  * `file` when they differ, with its lines added and removed.
+ *
+ * @param {string} a
+ * @param {string} b
+ * @param {string} file
+ * @returns {string | null} The lines, `+3 -1`; null where they are the same.
  */
 function diff(a, b, file) {
   const run = spawnSync('diff', ['-ruN', a, b], {
@@ -50,8 +55,13 @@ function diff(a, b, file) {
   return `+${count('+')} -${count('-')}`;
 }
 
-// The packages the library's `build-depends` name, its common stanzas' too:
-// an entry runs on in lines indented past its field.
+/**
+ * The packages the library's `build-depends` name, its common stanzas' too: an
+ * entry runs on in lines indented past its field.
+ *
+ * @param {string} cabal The path of the `.cabal` file.
+ * @returns {Set<string>}
+ */
 function dependencies(cabal) {
   const names = new Set();
   let library = false;
@@ -73,7 +83,13 @@ function dependencies(cabal) {
   return names;
 }
 
-// The changelog's sections after `from`, up to `to`.
+/**
+ * The changelog's sections after `from`, up to `to`; empty where it lacks
+ * either.
+ *
+ * @param {string} file
+ * @returns {string}
+ */
 function changelog(file) {
   const heading = (v) =>
     new RegExp(`^## pandoc ${v.replaceAll('.', '\\.')} `, 'm');
@@ -83,6 +99,13 @@ function changelog(file) {
   return start < 0 || end < start ? '' : text.slice(start, end);
 }
 
+/**
+ * A Markdown table, or `None.` where it has no rows.
+ *
+ * @param {string[]} header
+ * @param {string[][]} rows
+ * @returns {string}
+ */
 const table = (header, rows) =>
   rows.length === 0
     ? '\nNone.\n'
@@ -152,7 +175,12 @@ for (const name of added) {
   if (linked.length === 1) await unpack(`${name}-${linked[0]}`);
 }
 
-// An added dependency, the version Pandoc links and its sdist's sha256.
+/**
+ * An added dependency, the version Pandoc links and its sdist's sha256.
+ *
+ * @param {string} name
+ * @returns {string}
+ */
 function addedEntry(name) {
   const linked = links.get(name);
   if (linked.length !== 1)

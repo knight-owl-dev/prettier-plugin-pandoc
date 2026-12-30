@@ -10,13 +10,19 @@ import {
 } from '@knight-owl-llc/pandoc-parser';
 import { languageOf, parserFor } from './code.js';
 
+/** @typedef {import('./wrap.js').Node} Node */
+/** @typedef {import('./wrap.js').Options} Options */
+/** @typedef {{meta: Record<string, unknown>, blocks: Node[]}} Read */
+
 const SPACE = { t: 'Space' };
 
 /**
- * A node's read, spans left out, as text to compare: a formatted sample by
- * its attributes alone, prettier's to lay out, as the oracle compares it.
+ * What gives a block's or metadata's read as text to compare, spans left out: a
+ * formatted sample by its attributes alone, prettier's to lay out, as the
+ * oracle compares it.
  *
- * @param {{pandocSamples?: Map<object, string>, plugins: object[]}} options
+ * @param {Options} options
+ * @returns {(node: unknown) => string}
  */
 const readerOf = (options) => {
   const formats = options.pandocSamples?.size > 0;
@@ -35,12 +41,13 @@ const readerOf = (options) => {
 };
 
 /**
- * The source's blocks that read differently, by index: those between the
- * reads' common start and end, or the one before and after where none is.
- * Null where the reads are the same.
+ * The source's blocks that read differently, by index: those between the reads'
+ * common start and end, or the one before and after where none is. Null where
+ * the reads are the same.
  *
- * @param {{meta: object, blocks: object[]}} source
- * @param {{meta: object, blocks: object[]} | null} output
+ * @param {Read} source
+ * @param {Read | null} output Null where it fails to read.
+ * @param {(node: unknown) => string} readAs `readerOf`'s.
  * @returns {number[] | null}
  */
 function differing(source, output, readAs) {
@@ -74,9 +81,10 @@ export const DEFINITIONS = 'definitions';
  * differing, and its neighbors where that was held already: holding no
  * more than needs it, a second format holds the same.
  *
- * @param {{meta: object, blocks: object[]}} root The source's read.
- * @param {{originalText: string, pandocTabStop: number}} options
- * @param {(held: Set<number>) => string} render
+ * @param {Read} root The source's.
+ * @param {Options} options
+ * @param {(held: Set<number | typeof DEFINITIONS>) => string} render
+ * @returns {string}
  */
 export function heldBlocks(root, options, render) {
   const readAs = readerOf(options);

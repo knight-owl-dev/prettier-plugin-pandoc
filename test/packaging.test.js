@@ -24,7 +24,35 @@ const PACKABLE = /^(LICENSE|NOTICE\.md|README\.md|package\.json|src\/.+)$/;
 const UPSTREAM = 'upstream.json';
 const ROOT = new URL('../', import.meta.url);
 
+/**
+ * A `package.json`, the fields the rules read.
+ *
+ * @typedef {object} Manifest
+ * @property {string} name
+ * @property {string} version
+ * @property {string[]} [workspaces]
+ * @property {string | Record<string, string>} [exports]
+ * @property {string | Record<string, string>} [bin]
+ * @property {Record<string, string>} [dependencies]
+ * @property {Record<string, string>} [devDependencies]
+ * @property {Record<string, string>} [peerDependencies]
+ * @property {Record<string, string>} [optionalDependencies]
+ */
+
+/**
+ * A file's text.
+ *
+ * @param {URL} url
+ * @returns {string}
+ */
 const read = (url) => readFileSync(url, 'utf8');
+
+/**
+ * A `package.json`, read.
+ *
+ * @param {URL} url
+ * @returns {Manifest}
+ */
 const json = (url) => JSON.parse(read(url));
 const packages = json(new URL('package.json', ROOT)).workspaces.map((dir) => {
   const url = new URL(`${dir}/package.json`, ROOT);
@@ -32,12 +60,27 @@ const packages = json(new URL('package.json', ROOT)).workspaces.map((dir) => {
 });
 const parser = packages.find(({ manifest }) => manifest.name === PARSER);
 const { version } = parser.manifest;
+
+/**
+ * The files a package's `exports` and `bin` name, from its root.
+ *
+ * @param {Manifest} manifest
+ * @returns {string[]}
+ */
 const entries = ({ exports, bin }) =>
   [exports, bin]
     .flatMap((field) =>
       typeof field === 'string' ? [field] : Object.values(field ?? {}),
     )
     .map((path) => path.replace(/^\.\//, ''));
+
+/**
+ * Each version of pandoc-parser a package depends on, by the field that names
+ * it.
+ *
+ * @param {{manifest: Manifest}} pkg
+ * @returns {[string, string][]}
+ */
 const pins = ({ manifest }) =>
   FIELDS.filter((field) => PARSER in (manifest[field] ?? {})).map((field) => [
     field,

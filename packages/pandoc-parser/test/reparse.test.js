@@ -49,6 +49,12 @@ for (const [name, text] of Object.entries(CASES)) {
   });
 }
 
+/**
+ * Each node and the source it spans.
+ *
+ * @param {string} text
+ * @returns {[string, string][]}
+ */
 const spans = (text) => {
   const out = [];
   const visit = (nodes) => {

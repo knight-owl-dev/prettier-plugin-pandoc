@@ -28,11 +28,45 @@
  * @property {string} rule
  * @property {'error' | 'warn' | 'info'} severity
  * @property {'error' | 'warn' | 'info'} [spanSeverity] In a span's template.
- * @property {(msg: object, read: Read) => Record<string, string | string[]>} callouts
+ * @property {(msg: Message, read: Read | null) => Record<string, string | string[]>} callouts
+ *   `read` is null where Pandoc's read fails.
  */
 
-// Where a reference or note is defined: a template, read alone, holds its
-// own, after a blank line, as a paragraph runs on to one.
+/**
+ * What a rule reports, a message Pandoc logs or the linter's own: its type and
+ * span, and the fields its type has.
+ *
+ * @typedef {object} Message
+ * @property {string} type
+ * @property {number} start
+ * @property {number} end
+ * @property {string} [contents] What is defined again, not defined or not
+ *   escaped.
+ * @property {string} [key] A note's label.
+ * @property {string} [name] A macro's or an environment's; a macro's has its
+ *   backslash.
+ * @property {string} [message] Why Pandoc fails to read.
+ * @property {string} [file] The file whose raw TeX runs on into another.
+ * @property {string} [into] That other file.
+ * @property {string} [label] What a reference or note names.
+ * @property {string} [kind] A reference's, `link`, or a metadata block's,
+ *   `yaml`.
+ * @property {string} [form] How a reference is written, `full`.
+ * @property {string} [block] The block a paragraph swallows, `div fence`.
+ * @property {string} [escaped] Its marker, written as text.
+ * @property {number} [colons] A closing fence's length.
+ * @property {{colons: number, start: number, end: number}} [opener] The fence
+ *   it closes.
+ */
+
+/**
+ * Where a reference or note is defined: a template, read alone, holds its own,
+ * after a blank line, as a paragraph runs on to one.
+ *
+ * @param {Read} read
+ * @param {string} definition How it is written.
+ * @returns {{remedy: string, see?: string}}
+ */
 const defineIn = (read, definition) =>
   read.template
     ? {
@@ -44,11 +78,21 @@ const defineIn = (read, definition) =>
 // The characters TeX escapes with a backslash alone.
 const ESCAPED = new Set('&#%$_{}');
 
-// The place a span starts, and its first line, as an offender.
+/**
+ * The place a span starts, and its first line, as an offender.
+ *
+ * @param {Read} read
+ * @param {{start: number, end: number}} span
+ * @returns {string}
+ */
 const offender = (read, { start, end }) =>
   `${read.where(start)}: ${read.slice(start, end).split('\n')[0]}`;
 
-/** @type {Record<string, Rule>} */
+/**
+ * Each rule, by the type of message it reports: Pandoc's, or the linter's own.
+ *
+ * @type {Record<string, Rule>}
+ */
 export const RULES = {
   NotUTF8Encoded: {
     rule: 'not-utf8-encoded',

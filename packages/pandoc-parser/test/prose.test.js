@@ -45,7 +45,13 @@ for (const [name, text] of Object.entries(CASES)) {
   }
 }
 
-// Each node and the source it spans.
+/**
+ * Each node and the source it spans.
+ *
+ * @param {string} text
+ * @param {number} [tabStop]
+ * @returns {[string, string][]}
+ */
 const spans = (text, tabStop = 4) => {
   const out = [];
   const visit = (v) => {

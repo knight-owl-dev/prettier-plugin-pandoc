@@ -12,6 +12,9 @@ import { comparable, logCli, readAll, readCli } from '../lib/pandoc.mjs';
 import { args, failures, load, random } from '../lib/run.mjs';
 import * as documents from './documents.mjs';
 
+/** @typedef {import('../lib/run.mjs').Case} Case */
+/** @typedef {ReturnType<typeof import('../../packages/pandoc-parser/src/index.js').readMarkdown>} Document */
+
 const { kind, n, seed, show, ext } = args({
   kind: 'markdown',
   n: '1500',
@@ -50,8 +53,11 @@ const cases = Array.from({ length: Number(n) }, () => ({
 }));
 
 /**
- * The case's read by pandoc-parser, spans left out, as `comparable` gives
- * Pandoc's; and the document, for its spans.
+ * The case's read by pandoc-parser, spans left out, as `comparable` takes
+ * Pandoc's; and the document, for its spans, null where the read fails.
+ *
+ * @param {Case} c
+ * @returns {{read: Document | null, json: string}}
  */
 function ours({ doc, tabStop }) {
   try {
@@ -66,8 +72,14 @@ function ours({ doc, tabStop }) {
   }
 }
 
-// Each container's children: in order, and mapped into its contents and
-// back out to where they start and end.
+/**
+ * What is wrong with each container's children: they are in order, and map into
+ * its contents and back out to where they start and end.
+ *
+ * @param {unknown} value
+ * @param {string[]} [out] Where it goes.
+ * @returns {string[]} `out`, empty where nothing is.
+ */
 function contentsFail(value, out = []) {
   if (Array.isArray(value)) {
     const { contents } = value;
@@ -107,8 +119,16 @@ const reads = readAll(
 );
 const wants = reads.map((r) => r?.json ?? null);
 
-// Where our log differs from Pandoc's, Lua's and the CLI's: the first
-// messages that differ, as compared, else null.
+/**
+ * Where our log differs from both of Pandoc's, Lua's and the CLI's: the first
+ * messages that differ, ours and the CLI's, as compared, else null.
+ *
+ * @param {Case} c
+ * @param {Document} read
+ * @param {import('../../packages/pandoc-parser/test/helpers/oracle.js').Message[]} log
+ *   Lua's.
+ * @returns {[string, string] | null}
+ */
 function logDiffers({ doc, tabStop }, read, log) {
   const differ = (theirs) => {
     const [got, want] = logsCompared(doc, tabStop, read, theirs);

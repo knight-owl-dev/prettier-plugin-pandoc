@@ -67,7 +67,12 @@ after(() => {
   for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
 });
 
-// A directory holding `files`, and a host reading from it.
+/**
+ * A directory holding `files`, and a host reading from it.
+ *
+ * @param {Record<string, string>} files By path.
+ * @returns {{dir: string, host: Pick<import('../src/common-state.js').Host, 'readFile' | 'fileExists'>}}
+ */
 function where(files) {
   const dir = mkdtempSync(join(tmpdir(), 'latex-io-'));
   dirs.push(dir);

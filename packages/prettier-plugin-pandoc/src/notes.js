@@ -5,19 +5,29 @@
 import { contentsView, lineStart, prefixed, printIn } from './blocks.js';
 
 /** @typedef {import('./wrap.js').Context} Context */
+/** @typedef {import('./wrap.js').Node} Node */
+/** @typedef {import('./wrap.js').Options} Options */
 
 /**
+ * A note's definition.
+ *
  * @typedef {object} Definition
  * @property {number} start Where its marker starts in the source.
  * @property {number} end Where its contents end.
  * @property {string} marker `[^label]:`, as written.
- * @property {object[]} blocks Its blocks, carrying their `contents`.
+ * @property {import('./blocks.js').Contained} blocks
  */
 
 const MARKER = /^\[\^[^\]\s]+\]:$/;
 
-// Each Note under `value` whose blocks carry their contents: a definition's,
-// where an inline note's carry none.
+/**
+ * Each Note under `value` whose blocks carry their contents: a definition's,
+ * where an inline note's carry none.
+ *
+ * @param {unknown} value
+ * @param {Node[]} [out] Where they go.
+ * @returns {Node[]} `out`.
+ */
 function notesIn(value, out = []) {
   if (Array.isArray(value)) {
     for (const v of value) notesIn(v, out);
@@ -33,7 +43,7 @@ function notesIn(value, out = []) {
  * once. One whose contents start on a line of their own is left out: it
  * prints as written.
  *
- * @param {object[]} blocks
+ * @param {Node[]} blocks
  * @param {string} text The source.
  * @returns {Definition[]}
  */
@@ -67,7 +77,7 @@ export function definitionsOf(blocks, text) {
  *
  * @param {Definition} definition
  * @param {Context} context
- * @param {{pandocTabStop: number}} options
+ * @param {Options} options
  * @returns {string | null}
  */
 export function printDefinition(definition, context, options) {

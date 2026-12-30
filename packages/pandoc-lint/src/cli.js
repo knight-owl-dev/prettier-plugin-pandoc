@@ -23,7 +23,12 @@ try {
   process.exit(2);
 }
 
-// The run `argv` asks for: its exit status.
+/**
+ * The run `argv` asks for: its exit status.
+ *
+ * @param {string[]} argv
+ * @returns {number}
+ */
 function run(argv) {
   // Wherever it falls: a tool adds it to its usual options.
   if (argv.includes('--version')) {

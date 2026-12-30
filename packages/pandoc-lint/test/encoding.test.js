@@ -4,8 +4,21 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { decode } from '../src/encoding.js';
 
+/**
+ * The bytes `parts` spell in Latin-1.
+ *
+ * @param {...string} parts
+ * @returns {Buffer}
+ */
 const bytes = (...parts) =>
   Buffer.concat(parts.map((p) => Buffer.from(p, 'latin1')));
+
+/**
+ * A text's UTF-8, for `bytes` to spell.
+ *
+ * @param {string} text
+ * @returns {string}
+ */
 const utf8 = (text) => Buffer.from(text).toString('latin1');
 
 test('UTF-8, its byte order mark kept', () => {

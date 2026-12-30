@@ -7,17 +7,31 @@ import { splitTextByIndices } from '../src/shared.js';
 import { realLength } from '../src/text-width.js';
 import { pandocRealLength } from './helpers/oracle.js';
 
+/**
+ * The text of code points.
+ *
+ * @param {...number} cps
+ * @returns {string}
+ */
 const u = (...cps) => String.fromCodePoint(...cps);
 
-// Each code point but the surrogates and the line breaks the oracle reads
-// lines by.
+/**
+ * Each code point but the surrogates and the line breaks the oracle reads lines
+ * by.
+ *
+ * @returns {Generator<number>}
+ */
 function* codePoints() {
   for (let cp = 0; cp <= 0x10ffff; cp++) {
     if ((cp < 0xd800 || cp > 0xdfff) && cp !== 0x0a && cp !== 0x0d) yield cp;
   }
 }
 
-// Emoji and the blocks around them, each with the modifiers that may follow.
+/**
+ * Emoji and the blocks around them, each with the modifiers that may follow.
+ *
+ * @returns {Generator<string>}
+ */
 function* sequences() {
   for (const [from, to] of [
     [0x2000, 0x33ff],

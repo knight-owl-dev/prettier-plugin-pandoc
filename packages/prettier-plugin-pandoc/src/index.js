@@ -10,9 +10,16 @@ import { DEFAULT_TAB_STOP } from '@knight-owl-llc/pandoc-parser';
 import { parse } from './parse.js';
 import { embed, print } from './print.js';
 
+/** @typedef {import('./wrap.js').Node} Node */
+/** @typedef {import('./parse.js').Root} Root */
+
 const AST_FORMAT = 'pandoc';
 
-// Match what the documents are built with: every indentation rule follows it.
+/**
+ * Match what the documents are built with: every indentation rule follows it.
+ *
+ * @type {import('prettier').SupportOptions}
+ */
 export const options = {
   pandocTabStop: {
     type: 'int',
@@ -24,13 +31,36 @@ export const options = {
   },
 };
 
+/**
+ * Where a node starts in the source, for prettier.
+ *
+ * @param {Node | Root} node
+ * @returns {number}
+ */
 const locStart = (node) => node.start;
+
+/**
+ * Where a node ends in the source, for prettier.
+ *
+ * @param {Node | Root} node
+ * @returns {number}
+ */
 const locEnd = (node) => node.end;
 
+/**
+ * The plugin's parser: prettier's own name for Markdown, so it takes its place.
+ *
+ * @type {Record<string, import('prettier').Parser>}
+ */
 export const parsers = {
   markdown: { parse, astFormat: AST_FORMAT, locStart, locEnd },
 };
 
+/**
+ * The plugin's printer, by the format its parser names.
+ *
+ * @type {Record<string, import('prettier').Printer>}
+ */
 export const printers = {
   [AST_FORMAT]: { print, embed, getVisitorKeys: () => [] },
 };

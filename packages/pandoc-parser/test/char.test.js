@@ -26,6 +26,14 @@ import {
   string,
 } from '../src/index.js';
 
+/**
+ * What `p` gives on `text`, `FAIL` where it fails.
+ *
+ * @template T
+ * @param {import('../src/core.js').Parser<T>} p
+ * @param {string} text
+ * @returns {T | typeof FAIL}
+ */
 const value = (p, text) => parse(p, text).value;
 
 test('a character outside the BMP is one character', () => {

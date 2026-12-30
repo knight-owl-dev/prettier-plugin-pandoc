@@ -14,9 +14,31 @@ import {
   parseTagsOptions,
 } from '../src/tagsoup/parser.js';
 
-// A tag as Haskell's `Show` would name its parts.
+/** @typedef {import('../src/tagsoup/parser.js').Tag} Tag */
+
+/**
+ * An opening tag, as Haskell's `Show` would name its parts.
+ *
+ * @param {string} name
+ * @param {[string, string][]} [attrs]
+ * @returns {Tag}
+ */
 const open = (name, attrs = []) => ({ t: 'TagOpen', name, attrs });
+
+/**
+ * A closing tag.
+ *
+ * @param {string} name
+ * @returns {Tag}
+ */
 const close = (name) => ({ t: 'TagClose', name });
+
+/**
+ * Text between tags.
+ *
+ * @param {string} t
+ * @returns {Tag}
+ */
 const text = (t) => ({ t: 'TagText', text: t });
 
 // cspell:disable

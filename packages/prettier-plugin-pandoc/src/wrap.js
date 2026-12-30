@@ -12,14 +12,39 @@ import {
 import { util } from 'prettier';
 import { edited, markerEdits } from './emphasis.js';
 
+/** @typedef {import('@knight-owl-llc/pandoc-parser').Node} Node */
+
+/**
+ * The options a document is printed with: prettier's, its plugins loaded, and
+ * the plugin's own. The printer adds the last two for a read of the document:
+ * the code each sample was formatted to, and the definitions to print.
+ *
+ * @typedef {import('prettier').ParserOptions & {plugins: import('prettier').Plugin[], pandocTabStop: number, pandocSamples?: Map<Node, string>, pandocDefinitions?: import('./definitions.js').Definition[]}} Options
+ */
+
 const BREAKS = new Set(['Space', 'SoftBreak', 'LineBreak']);
 
 // Where prettier breaks no line: inside a link.
 const SINGLE_LINE = new Set(['Link', 'Image']);
 
-// The break nodes under `value`, nested ones included, each within every
-// node around it: a note's contents, read from its definition elsewhere,
-// hold none of the paragraph's. A break inside a link is glued.
+/**
+ * A break in a paragraph, `glued` where it is inside a link.
+ *
+ * @typedef {{t: 'Space' | 'SoftBreak' | 'LineBreak', start: number, end: number, glued: boolean}} Break
+ */
+
+/**
+ * The break nodes under `value`, nested ones included, each within every node
+ * around it: a note's contents, read from its definition elsewhere, hold none
+ * of the paragraph's. A break inside a link is glued.
+ *
+ * @param {unknown} value
+ * @param {Break[]} out Where they go.
+ * @param {number} [from] Where the node around `value` starts.
+ * @param {number} [to] Where it ends.
+ * @param {boolean} [glued] Whether `value` is inside a link.
+ * @returns {Break[]} `out`.
+ */
 function breaksIn(value, out, from = -Infinity, to = Infinity, glued = false) {
   if (Array.isArray(value)) {
     for (const v of value) breaksIn(v, out, from, to, glued);
@@ -60,6 +85,13 @@ const HARD = /^([ \t]*|\\)\n[ \t]*$/;
  */
 
 /**
+ * A word of a paragraph and the break before it, null for the first: see
+ * `wordsOf`.
+ *
+ * @typedef {{word: string, before: 'space' | 'soft' | 'keep' | 'hard' | null, glued: boolean}} Word
+ */
+
+/**
  * A paragraph's words as written, emphasis markers prettier's
  * (`emphasis.js`), each with the break before it: `space`, `soft` for a
  * line break, `keep` for one after a bare TeX command, which stays one, or
@@ -68,9 +100,9 @@ const HARD = /^([ \t]*|\\)\n[ \t]*$/;
  * Null where its breaks are not whitespace of its own text, in order — a
  * note's from elsewhere aside.
  *
- * @param {{c: unknown, start: number, end: number}} para
+ * @param {Node} para
  * @param {View} view
- * @returns {{word: string, before: 'space' | 'soft' | 'keep' | 'hard' | null, glued: boolean}[] | null}
+ * @returns {Word[] | null}
  */
 function wordsOf(para, view) {
   const { text } = view;
@@ -125,7 +157,12 @@ function wordsOf(para, view) {
   return words;
 }
 
-// Words, each glued one joined onto the word before it.
+/**
+ * Words, each glued one joined onto the word before it.
+ *
+ * @param {Word[]} words
+ * @returns {Word[]}
+ */
 function unitsOf(words) {
   const out = [];
   for (const w of words) {
@@ -139,13 +176,32 @@ function unitsOf(words) {
   return out;
 }
 
-// The width of a line's last row.
+/**
+ * The width of a line's last row: a word may hold line breaks.
+ *
+ * @param {string} line
+ * @returns {number}
+ */
 const widthOf = (line) =>
   util.getStringWidth(line.slice(line.lastIndexOf('\n') + 1));
 
+/**
+ * The words on one line.
+ *
+ * @param {Word[]} words
+ * @returns {string}
+ */
 const join = (words) => words.map(({ word }) => word).join(' ');
 
-// The words from `at` on that fit one line, all of them that do.
+/**
+ * The words from `at` on that fit one line, all of them that do, and the index
+ * of the word after them.
+ *
+ * @param {Word[]} words
+ * @param {number} at
+ * @param {number} width
+ * @returns {{line: string, next: number}}
+ */
 function lineFrom(words, at, width) {
   let line = words[at].word;
   let k = at + 1;
@@ -159,8 +215,14 @@ function lineFrom(words, at, width) {
   return { line, next: k };
 }
 
-// Whether `text` alone reads as one paragraph; text that fails to read
-// does not.
+/**
+ * Whether `text` alone reads as one paragraph; text that fails to read does
+ * not.
+ *
+ * @param {string} text
+ * @param {{tabStop: number}} read
+ * @returns {boolean}
+ */
 function isPara(text, read) {
   try {
     const { blocks } = readMarkdown(text, read);
@@ -192,7 +254,7 @@ function isPara(text, read) {
  * `always`, on one line between hard breaks with `never`, its line breaks
  * kept with `preserve`. Null where it prints as written.
  *
- * @param {{c: unknown, start: number, end: number}} para
+ * @param {Node} para
  * @param {View} view
  * @param {{proseWrap: string, pandocTabStop: number}} options
  * @param {Context} context

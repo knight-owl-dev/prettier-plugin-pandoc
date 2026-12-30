@@ -50,11 +50,17 @@ const CONFIGURATIONS = WIDTHS.flatMap((printWidth, i) =>
   ),
 );
 
-// Pandoc's parse, soft breaks read as spaces. With embedded formatting on,
-// prettier formats a sample by its tag: in a markdown one what must hold is
-// what Pandoc reads, and in any other tagged one the code is prettier's to
-// lay out. With it off, and for an untagged sample either way, the sample
-// prints as written and is compared as such.
+/**
+ * Pandoc's parse, soft breaks read as spaces. With embedded formatting on,
+ * prettier formats a sample by its tag: in a markdown one what must hold is
+ * what Pandoc reads, and in any other tagged one the code is prettier's to lay
+ * out. With it off, and for an untagged sample either way, the sample prints as
+ * written and is compared as such.
+ *
+ * @param {string} text
+ * @param {{samples: 'by-meaning' | 'as-written', tabStop: number}} read
+ * @returns {{meta: Record<string, unknown>, blocks: {t: string, c?: unknown}[]}}
+ */
 function pandoc(text, { samples, tabStop }) {
   const args = ['-f', 'markdown', '-t', 'json', `--tab-stop=${tabStop}`];
   const run = spawnSync('pandoc', args, { input: text, encoding: 'utf8' });

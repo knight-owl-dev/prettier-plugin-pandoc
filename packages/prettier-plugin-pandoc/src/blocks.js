@@ -12,6 +12,31 @@ import { reflow } from './wrap.js';
 
 /** @typedef {import('./wrap.js').View} View */
 /** @typedef {import('./wrap.js').Context} Context */
+/** @typedef {import('./wrap.js').Node} Node */
+/** @typedef {import('./wrap.js').Options} Options */
+/** @typedef {import('./emphasis.js').Edit} Edit */
+
+/**
+ * A container's text as the parser read it, its prefixes stripped, where each
+ * piece of it is in the source, and offsets mapped in from the source and back
+ * out: the parser's `SourceText`.
+ *
+ * @typedef {object} Contents
+ * @property {string} text
+ * @property {{from: number, to: number}[]} pieces
+ * @property {(offset: number) => number} toInnerStart
+ * @property {(offset: number) => number} toInnerEnd
+ * @property {(offset: number) => number} toOuterStart
+ * @property {(offset: number) => number} toOuterEnd
+ */
+
+/**
+ * A container's blocks: a quote's, a list item's, a definition's or a note's.
+ * They carry the text they were read from, and an item's or definition's the
+ * columns Pandoc strips from its lines.
+ *
+ * @typedef {Node[] & {contents?: Contents, indent?: number}} Contained
+ */
 
 /**
  * The source as a view of itself.
@@ -26,7 +51,12 @@ export const sourceView = (text) => ({
   contains: () => true,
 });
 
-// A container's contents as the parser read them.
+/**
+ * A container's contents as the parser read them.
+ *
+ * @param {Contents} contents
+ * @returns {View}
+ */
 export const contentsView = (contents) => ({
   text: contents.text,
   start: (offset) => contents.toInnerStart(offset),
@@ -36,7 +66,13 @@ export const contentsView = (contents) => ({
     contents.toOuterStart(contents.toInnerStart(offset)) === offset,
 });
 
-// Where the line `offset` is on starts.
+/**
+ * Where the line `offset` is on starts.
+ *
+ * @param {string} text
+ * @param {number} offset
+ * @returns {number}
+ */
 export const lineStart = (text, offset) =>
   text.lastIndexOf('\n', offset - 1) + 1;
 
@@ -55,10 +91,22 @@ export function extent(block, view) {
   return [start, end];
 }
 
+/**
+ * Whether the text between two lines holds a blank one.
+ *
+ * @param {string} text
+ * @returns {boolean}
+ */
 const hasBlankLine = (text) => /\n[ \t]*\n/.test(text);
 
-// A gap without the indentation before the block after it, where that is
-// short of a tab stop: Pandoc reads it no differently.
+/**
+ * A gap without the indentation before the block after it, where that is short
+ * of a tab stop: Pandoc reads it no differently.
+ *
+ * @param {string} gap
+ * @param {{pandocTabStop: number}} options
+ * @returns {string}
+ */
 function unindented(gap, options) {
   const indent = /(?:^|\n)( *)$/.exec(gap)[1];
   return indent.length > 0 && indent.length < options.pandocTabStop
@@ -74,6 +122,7 @@ function unindented(gap, options) {
  * @param {string} gap
  * @param {boolean} first
  * @param {boolean} last
+ * @returns {string}
  */
 function collapsed(gap, first, last) {
   let out = gap.replace(/\n(?:[ \t]*\n)+/g, '\n\n');
@@ -86,12 +135,12 @@ function collapsed(gap, first, last) {
  * Blocks printed with the text between them, from `from` to `to` in `view`.
  * Null where one of them reads past the next.
  *
- * @param {object[]} blocks
+ * @param {Node[]} blocks
  * @param {View} view
  * @param {number} from
  * @param {number} to
  * @param {Context} context
- * @param {object} options
+ * @param {Options} options
  * @returns {string | null}
  */
 export function printIn(blocks, view, from, to, context, options) {
@@ -133,6 +182,7 @@ export function printIn(blocks, view, from, to, context, options) {
  *
  * @param {{t: string}[]} blocks
  * @param {number} k
+ * @returns {number}
  */
 export function siblingsBefore(blocks, k) {
   let n = 0;
@@ -144,7 +194,13 @@ const IGNORE = /^<!--\s*prettier-ignore\s*-->$/;
 const IGNORE_START = /^<!--\s*prettier-ignore-start\s*-->$/;
 const IGNORE_END = /^<!--\s*prettier-ignore-end\s*-->$/;
 
-// An HTML comment's text, trimmed; null for any other block.
+/**
+ * A raw HTML block's text, trimmed, a comment's or not; null for any other
+ * block.
+ *
+ * @param {Node} block
+ * @returns {string | null}
+ */
 const commentOf = (block) =>
   block.t === 'RawBlock' && block.c[0] === 'html' ? block.c[1].trim() : null;
 
@@ -153,7 +209,7 @@ const commentOf = (block) =>
  * `<!-- prettier-ignore -->`, and each between `<!-- prettier-ignore-start
  * -->` and `<!-- prettier-ignore-end -->`, or the end where none follows.
  *
- * @param {object[]} blocks
+ * @param {Node[]} blocks
  * @returns {Set<number>}
  */
 export function ignoredOf(blocks) {
@@ -180,6 +236,7 @@ export function ignoredOf(blocks) {
  * @param {string} body
  * @param {string} first
  * @param {string} rest
+ * @returns {string}
  */
 export function prefixed(body, first, rest) {
   return body
@@ -191,7 +248,13 @@ export function prefixed(body, first, rest) {
     .join('\n');
 }
 
-// A string's tabs as the spaces they reach from column 0.
+/**
+ * A string's tabs as the spaces they reach from column 0.
+ *
+ * @param {string} text
+ * @param {number} tabStop
+ * @returns {string}
+ */
 function expandTabs(text, tabStop) {
   let out = '';
   for (const c of text) {
@@ -205,7 +268,7 @@ function expandTabs(text, tabStop) {
  * from where that line starts in `view`: the marker as written. Null where
  * that is no marker.
  *
- * @param {import('@knight-owl-llc/pandoc-parser').SourceText} contents
+ * @param {Contents} contents
  * @param {View} view
  * @param {number} tabStop
  * @returns {{marker: string, line: number, at: number} | null}
@@ -220,7 +283,11 @@ function markerOf(contents, view, tabStop) {
   return /^ *\S+ *$/.test(expanded) ? { marker, line, at } : null;
 }
 
-// Pandoc's reads of a marker, by the text read: markers repeat.
+/**
+ * What `indentAfter` gave, by the text it read: markers repeat.
+ *
+ * @type {Map<string, number | null>}
+ */
 const indents = new Map();
 
 /**
@@ -257,13 +324,13 @@ function indentAfter(marker, definition, tabStop, inline = false) {
  * two where there was one: the marker's line as written, each other line
  * indented as far as Pandoc strips. Null where one prints as written.
  *
- * @param {object[][]} items
+ * @param {Contained[]} items
  * @param {View} view
  * @param {number} after Where the text before the first item ends.
  * @param {boolean} definitions Whether they are a term's definitions, the
  *   first on the line after it.
  * @param {Context} context
- * @param {object} options
+ * @param {Options} options
  * @param {string[] | null} [markers] Each item's marker, where it changes.
  * @returns {{text: string, end: number} | null}
  */
@@ -348,10 +415,14 @@ function printItems(
 }
 
 /**
- * @param {object} block
+ * A bullet or ordered list: its items, each marker prettier's. Null where one
+ * prints as written.
+ *
+ * @param {Node} block
  * @param {View} view
  * @param {Context} context
- * @param {object} options
+ * @param {Options} options
+ * @returns {string | null}
  */
 function printList(block, view, context, options) {
   const items = block.t === 'OrderedList' ? block.c[1] : block.c;
@@ -377,8 +448,8 @@ function printList(block, view, context, options) {
  * for any other marker, which prints as written.
  *
  * @see prettier's src/language-markdown/printer-markdown.js (printList)
- * @param {object} block
- * @param {object[][]} items
+ * @param {Node} block
+ * @param {Contained[]} items
  * @param {View} view
  * @param {Context} context
  * @param {{pandocTabStop: number}} options
@@ -405,13 +476,14 @@ function markersOf(block, items, view, context, options) {
 }
 
 /**
- * A definition list: each term's line as written, its definitions as
- * items.
+ * A definition list: each term's line as written, its definitions as items.
+ * Null where one prints as written.
  *
- * @param {object} block
+ * @param {Node} block
  * @param {View} view
  * @param {Context} context
- * @param {object} options
+ * @param {Options} options
+ * @returns {string | null}
  */
 function printDefinitionList(block, view, context, options) {
   const start = extent(block, view)[0];
@@ -444,13 +516,14 @@ const HTML_OPEN = /^[ \t]*<div(\s[^>]*)?>[ \t]*$/i;
 const HTML_CLOSE = /^[ \t]*<\/div\s*>[ \t]*$/i;
 
 /**
- * A div, fenced or from HTML: its fences or tags as written, its blocks
- * printed in the div. Null where a tag shares its line with other text.
+ * A div, fenced or from HTML: its fences or tags as written, its blocks printed
+ * in the div. Null where a tag shares its line with other text.
  *
- * @param {object} block
+ * @param {Node} block
  * @param {View} view
  * @param {Context} context
- * @param {object} options
+ * @param {Options} options
+ * @returns {string | null}
  */
 function printDiv(block, view, context, options) {
   const { text } = view;
@@ -496,9 +569,10 @@ const ATTRIBUTES = /^\{[^}]*\}$/;
  * heading, one whose text spans lines, and one starting mid-line, after
  * raw TeX: ATX starts a line.
  *
- * @param {object} block
+ * @param {Node} block
  * @param {View} view
  * @param {Context} context
+ * @returns {string | null}
  */
 function printHeader(block, view, context) {
   const [level, , inlines] = block.c;
@@ -526,14 +600,15 @@ function printHeader(block, view, context) {
 const CAPTION_MARKER = /^ {0,3}([Tt]able:|:)[ \t]*$/;
 
 /**
- * A table: a pipe table's rows aligned (tables.js), or else its cells'
- * emphasis edited in place; its caption as a paragraph after its marker
- * and a space; the rest as written.
+ * A table: a pipe table's rows aligned (tables.js), or else its cells' emphasis
+ * edited in place; its caption as a paragraph after its marker and a space; the
+ * rest as written. Null where nothing changes.
  *
- * @param {object} block
+ * @param {Node} block
  * @param {View} view
  * @param {Context} context
- * @param {object} options
+ * @param {Options} options
+ * @returns {string | null}
  */
 function printTable(block, view, context, options) {
   const { text } = view;
@@ -556,8 +631,16 @@ function printTable(block, view, context, options) {
   return out + text.slice(at, end);
 }
 
-// A caption's paragraph after its marker and a space, as an edit of the
-// line it starts on through its end.
+/**
+ * A caption's paragraph after its marker and a space, as an edit of the line it
+ * starts on through its end. Null where it prints as written.
+ *
+ * @param {Node} block
+ * @param {View} view
+ * @param {Context} context
+ * @param {Options} options
+ * @returns {Edit | null}
+ */
 function captionEdit(block, view, context, options) {
   const [, [, captionBlocks]] = block.c;
   if (captionBlocks.length !== 1 || captionBlocks[0].t !== 'Plain') return null;
@@ -573,18 +656,24 @@ function captionEdit(block, view, context, options) {
 }
 
 /**
- * A paragraph, or plain text in a tight item, through its words
- * (wrap.js).
+ * A paragraph, or plain text in a tight item, through its words (wrap.js).
  *
- * @param {object} block
+ * @param {Node} block
  * @param {View} view
  * @param {Context} context
- * @param {object} options
+ * @param {Options} options
+ * @returns {string | null}
  */
 function printPara(block, view, context, options) {
   return reflow(block, view, options, context);
 }
 
+/**
+ * What prints each kind of block, null where it prints as written; a kind not
+ * here always does.
+ *
+ * @type {Record<string, (block: Node, view: View, context: Context, options: Options) => string | null>}
+ */
 const PRINTERS = {
   Para: printPara,
   Plain: printPara,
@@ -617,16 +706,21 @@ const PRINTERS = {
   },
 };
 
-// The column the end of `out` is at.
+/**
+ * The column the end of `out` is at.
+ *
+ * @param {string} out
+ * @returns {number}
+ */
 export const columnAfter = (out) => out.length - lineStart(out, out.length);
 
 /**
  * A block printed in `view`: by its kind, or as written.
  *
- * @param {{t: string, start: number, end: number}} block
+ * @param {Node} block
  * @param {View} view
  * @param {Context} context
- * @param {object} options
+ * @param {Options} options
  * @returns {string}
  */
 export function printBlock(block, view, context, options) {

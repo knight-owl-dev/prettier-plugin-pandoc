@@ -54,7 +54,12 @@ for (const [name, text] of Object.entries(CASES)) {
   }
 }
 
-// Each block and the source it spans.
+/**
+ * Each block and the source it spans.
+ *
+ * @param {string} text
+ * @returns {[string, string][]}
+ */
 const blockSpans = (text) =>
   readMarkdown(text).blocks.map((b) => [b.t, text.slice(b.start, b.end)]);
 

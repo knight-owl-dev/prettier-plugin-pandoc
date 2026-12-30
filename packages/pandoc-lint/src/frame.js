@@ -27,6 +27,7 @@ const ORDER = [
  * The columns `s` takes: a code point each.
  *
  * @param {string} s
+ * @returns {number}
  */
 export const columns = (s) => [...s].length;
 
@@ -66,6 +67,7 @@ export function wrap(s, width, first, rest) {
  * past ASCII, which has none, as U+FFFD, as Pandoc shows it.
  *
  * @param {string} line
+ * @returns {string}
  */
 export const printable = (line) =>
   // biome-ignore lint/suspicious/noControlCharactersInRegex: the characters it shows
@@ -75,13 +77,32 @@ export const printable = (line) =>
     return code === 0x7f ? '^?' : `^${String.fromCharCode(code + 0x40)}`;
   });
 
+/**
+ * A callout's value as prose, its parts joined.
+ *
+ * @param {string | string[]} value
+ * @returns {string}
+ */
 const text = (value) => (Array.isArray(value) ? value.join(' ') : value);
+
+/**
+ * Whether a callout has nothing to say.
+ *
+ * @param {string | string[] | undefined} value
+ * @returns {boolean}
+ */
 const isEmpty = (value) =>
   value === undefined ||
   (Array.isArray(value) ? value.every((v) => v === '') : value === '');
 
-// The lines callout `key` adds: offenders and relayed text line by line,
-// the URL on its own, the rest wrapped.
+/**
+ * The lines callout `key` adds: offenders and relayed text line by line, the
+ * URL on its own, the rest wrapped.
+ *
+ * @param {string} key One of `ORDER`.
+ * @param {string | string[]} value
+ * @returns {string[]}
+ */
 function lines(key, value) {
   switch (key) {
     case 'offenders':
@@ -127,8 +148,16 @@ export function frame(severity, callouts, lead = '') {
   return out.map(printable);
 }
 
-// The line `start` is on, numbered `line`, carets under `start` to `end`
-// or the line's end; a tab a space, so that they line up.
+/**
+ * The line `start` is on, numbered `line`, carets under `start` to `end` or the
+ * line's end; a tab a space, so that they line up.
+ *
+ * @param {string} text
+ * @param {number} start
+ * @param {number} end
+ * @param {number} line
+ * @returns {string[]} The line, then its carets.
+ */
 export function codeFrame(text, start, end, line) {
   const lineStart = text.lastIndexOf('\n', start - 1) + 1;
   const found = text.indexOf('\n', start);

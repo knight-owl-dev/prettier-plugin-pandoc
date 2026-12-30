@@ -6,6 +6,14 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { lintShortcuts } from '../src/index.js';
 
+/**
+ * The diagnostics of a shortcuts file: each one's rule, line, column and the
+ * first line of what it spans.
+ *
+ * @param {string} text
+ * @param {import('../src/index.js').Options} [options]
+ * @returns {[string, number, number, string][]}
+ */
 const found = (text, options) =>
   lintShortcuts('s.yaml', text, options).map((d) => [
     d.rule,

@@ -16,6 +16,8 @@ import { decode } from '../encoding.js';
 import { CliError } from './error.js';
 
 /**
+ * A file read, and its identity, to tell the tree's file from it.
+ *
  * @typedef {object} Input
  * @property {string} path
  * @property {string} text
@@ -24,6 +26,8 @@ import { CliError } from './error.js';
  */
 
 /**
+ * The file at `path`, read. A `CliError` where it cannot be, or is binary.
+ *
  * @param {string} path
  * @returns {Input}
  */
@@ -45,7 +49,7 @@ export function readInput(path) {
  *
  * @param {string} path
  * @param {Input[]} inputs
- * @returns {(tree: object) => void} Writes the tree there.
+ * @returns {(tree: import('../index.js').Tree) => void} Writes the tree there.
  */
 export function openTree(path, inputs) {
   const refuseInput = (file) => {
@@ -76,11 +80,33 @@ export function openTree(path, inputs) {
     );
 }
 
+/**
+ * An open file's identity, its numbers exact.
+ *
+ * @param {number} fd
+ * @returns {import('node:fs').BigIntStats}
+ */
 const statOf = (fd) => fstatSync(fd, { bigint: true });
 
+/**
+ * Whether two are one file.
+ *
+ * @param {import('node:fs').BigIntStats} a
+ * @param {import('node:fs').BigIntStats} b
+ * @returns {boolean}
+ */
 const isSame = (a, b) => a.dev === b.dev && a.ino === b.ino;
 
-// What `act` gives, a step in reading or writing the file at `path`.
+/**
+ * What `act` gives, a step in reading or writing the file at `path`; a
+ * `CliError` where it throws.
+ *
+ * @template T
+ * @param {'read' | 'write'} what
+ * @param {string} path
+ * @param {() => T} act
+ * @returns {T}
+ */
 function attempt(what, path, act) {
   try {
     return act();

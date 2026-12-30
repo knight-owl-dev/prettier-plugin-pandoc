@@ -12,7 +12,12 @@
 import assert from 'node:assert/strict';
 import { Node, Row } from '../../src/index.js';
 
-// The nodes and rows in `value`, in order, not inside one another.
+/**
+ * The nodes and rows in `value`, in order, not inside one another.
+ *
+ * @param {unknown} value
+ * @returns {(Node | Row)[]}
+ */
 const collect = (value) => {
   const out = [];
   const visit = (v) => {
@@ -23,10 +28,22 @@ const collect = (value) => {
   return out;
 };
 
-// Each node's children, in order.
+/**
+ * Each node's children, in order.
+ *
+ * @param {Node} node
+ * @returns {(Node | Row)[]}
+ */
 export const childrenOf = (node) => collect(node.c);
 
-// Every node within `[start, end)`, in order, each within its own.
+/**
+ * Every node within `[start, end)`, in order, each within its own.
+ *
+ * @param {(Node | Row)[]} nodes
+ * @param {number} start
+ * @param {number} end
+ * @param {string} path What holds them, for a failure to name.
+ */
 export function assertNested(nodes, start, end, path) {
   let last = start;
   for (const node of nodes) {

@@ -12,6 +12,21 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+/**
+ * A document in Pandoc's JSON.
+ *
+ * @typedef {object} Ast
+ * @property {number[]} pandoc-api-version
+ * @property {Record<string, {t: string, c?: unknown}>} meta
+ * @property {{t: string, c?: unknown}[]} blocks
+ */
+
+/**
+ * A message in Pandoc's `--log` JSON, and the fields its type has.
+ *
+ * @typedef {{type: string, verbosity: string, pretty: string, source?: string, line?: number, column?: number} & Record<string, unknown>} Message
+ */
+
 // The tab stops every comparison runs at: below, at and above Pandoc's
 // default, since each indentation rule moves with it.
 export const TAB_STOPS = [2, 4, 8];
@@ -22,7 +37,7 @@ export const TAB_STOPS = [2, 4, 8];
  * @param {string} text
  * @param {number} [tabStop]
  * @param {string} [ext]
- * @returns {object}
+ * @returns {Ast}
  */
 export function pandocAst(text, tabStop = 4, ext = '') {
   const args = ['-f', `markdown${ext}`, '-t', 'json', `--tab-stop=${tabStop}`];
@@ -37,7 +52,7 @@ export function pandocAst(text, tabStop = 4, ext = '') {
  * @param {string} [ext]
  * @param {string[]} [args]
  * @param {string} [cwd]
- * @returns {object}
+ * @returns {Ast}
  */
 export function pandocLaTeXAst(text, ext = '', args = [], cwd = undefined) {
   const flags = ['-f', `latex${ext}`, '-t', 'json', ...args];
@@ -50,7 +65,7 @@ export function pandocLaTeXAst(text, ext = '', args = [], cwd = undefined) {
  * @param {string} text
  * @param {string} [format]
  * @param {number} [tabStop]
- * @returns {object[]}
+ * @returns {Message[]}
  */
 export function pandocLog(text, format = 'markdown', tabStop = 4) {
   const dir = mkdtempSync(join(tmpdir(), 'log-'));
@@ -71,7 +86,7 @@ export function pandocLog(text, format = 'markdown', tabStop = 4) {
  * @param {{path: string, text: string}[]} files
  * @param {number} [tabStop]
  * @param {string} [format]
- * @returns {{ast: object, log: object[]}}
+ * @returns {{ast: Ast, log: Message[]}}
  */
 export function pandocFiles(files, tabStop = 4, format = 'markdown') {
   const dir = mkdtempSync(join(tmpdir(), 'files-'));
@@ -91,7 +106,7 @@ export function pandocFiles(files, tabStop = 4, format = 'markdown') {
  * Pandoc's AST of `files`, read together as its CLI reads several.
  *
  * @param {{path: string, text: string}[]} files
- * @returns {object}
+ * @returns {Ast}
  */
 export const pandocFilesAst = (files) => pandocFiles(files).ast;
 
@@ -147,7 +162,15 @@ export function pandocLinks(names) {
   );
 }
 
-// What Pandoc writes, run with `args` on `input`, in `cwd`.
+/**
+ * What Pandoc writes, run with `args` on `input`, in `cwd`. Throws where it
+ * fails.
+ *
+ * @param {string[]} args
+ * @param {string} input
+ * @param {string} [cwd]
+ * @returns {string}
+ */
 function pandoc(args, input, cwd) {
   const options = { input, cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 };
   const run = spawnSync('pandoc', args, options);

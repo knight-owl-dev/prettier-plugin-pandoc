@@ -26,10 +26,23 @@ import {
 } from '../src/latex/parsing.js';
 import { readerOptions } from '../src/options.js';
 
+/**
+ * A context at the start of `text`, in the reader's first state.
+ *
+ * @param {string} text
+ * @returns {ReturnType<typeof lpContext>}
+ */
 const context = (text) =>
   lpContext(streamOf(tokenize(text)), defaultLaTeXState(readerOptions()));
 
-// `parser` on `text`: its value, the text it read, and what is left.
+/**
+ * `parser` on `text`: its value, and what is left.
+ *
+ * @template T
+ * @param {(ctx: ReturnType<typeof lpContext>) => T | typeof FAIL} parser
+ * @param {string} text
+ * @returns {{value: T | typeof FAIL, rest: string}}
+ */
 function run(parser, text) {
   const ctx = context(text);
   const value = parser(ctx);

@@ -5,6 +5,14 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { frame, printable, wrap } from '../src/frame.js';
 
+/**
+ * A diagnostic's frame, as printed.
+ *
+ * @param {string} severity
+ * @param {Record<string, string | string[]>} callouts
+ * @param {string} [lead]
+ * @returns {string}
+ */
 const render = (severity, callouts, lead) =>
   frame(severity, callouts, lead).join('\n');
 

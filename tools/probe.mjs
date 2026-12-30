@@ -12,6 +12,16 @@ import { readFileSync } from 'node:fs';
 import { comparable, nativeCli, readCli } from './lib/pandoc.mjs';
 import { args, load } from './lib/run.mjs';
 
+/** @typedef {import('../packages/pandoc-parser/src/index.js').Node} Node */
+/** @typedef {ReturnType<typeof import('../packages/pandoc-parser/src/index.js').readMarkdown>} Document */
+
+/**
+ * A block's list of blocks, with the text it was read from and the columns
+ * Pandoc strips from it, where the parser keeps them.
+ *
+ * @typedef {Node[] & {contents?: import('../packages/pandoc-parser/src/source-text.js').SourceText, indent?: number}} Blocks
+ */
+
 const { file, format, spans } = args({
   file: '',
   format: 'markdown',
@@ -21,6 +31,12 @@ const text = readFileSync(file === '' ? 0 : file, 'utf8');
 const parser = await load('packages/pandoc-parser/src/index.js');
 const isLaTeX = format.startsWith('latex');
 
+/**
+ * pandoc-parser's read, null where it fails, and its JSON, or `ERROR …`.
+ *
+ * @param {number} tabStop
+ * @returns {{read: Document | null, json: string}}
+ */
 const ours = (tabStop) => {
   try {
     const extensions = format.match(/[+-][a-z_]+/g) ?? [];
@@ -33,13 +49,25 @@ const ours = (tabStop) => {
   }
 };
 
-// Where two strings first part.
+/**
+ * Where two strings first part.
+ *
+ * @param {string} a
+ * @param {string} b
+ * @returns {number}
+ */
 const parting = (a, b) => {
   let k = 0;
   while (k < a.length && a[k] === b[k]) k++;
   return k;
 };
 
+/**
+ * A value on one line, its line breaks escaped.
+ *
+ * @param {string} s
+ * @returns {string}
+ */
 const show = (s) => JSON.stringify(s);
 const BLOCKS = new Set([
   ...['Plain', 'Para', 'LineBlock', 'CodeBlock', 'RawBlock', 'BlockQuote'],
@@ -47,8 +75,14 @@ const BLOCKS = new Set([
   ...['HorizontalRule', 'Table', 'Figure', 'Div'],
 ]);
 
-// The lists of blocks directly under a block: a quote's, each item's or
-// definition's, a div's.
+/**
+ * The lists of blocks directly under a block: a quote's, each item's or
+ * definition's, a div's.
+ *
+ * @param {unknown} value The block's content.
+ * @param {Blocks[]} [out] Where they go.
+ * @returns {Blocks[]} `out`.
+ */
 function blockLists(value, out = []) {
   if (Array.isArray(value)) {
     if (value.length > 0 && value.every((x) => BLOCKS.has(x?.t))) {
@@ -60,6 +94,13 @@ function blockLists(value, out = []) {
   return out;
 }
 
+/**
+ * Print each block with the source it spans, and under it the contents of each
+ * list of blocks it holds.
+ *
+ * @param {Node[]} blocks
+ * @param {number} [depth] Indents of two spaces.
+ */
 function outline(blocks, depth = 0) {
   const pad = '  '.repeat(depth);
   for (const b of blocks) {

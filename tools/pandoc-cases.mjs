@@ -44,6 +44,15 @@ const FILES = [
 /** @type {{name: string, format: string, text: string}[]} */
 const cases = [];
 let unported = 0;
+
+/**
+ * Add a case whose name has `match`, counted instead where its format needs an
+ * extension the port does not read.
+ *
+ * @param {string} name
+ * @param {string} format
+ * @param {string} text
+ */
 function add(name, format, text) {
   if (!name.includes(match)) return;
   if (UNPORTED.some((e) => format.includes(`+${e}`))) unported++;
@@ -75,7 +84,14 @@ if (cases.length === 0) {
   process.exit(2);
 }
 
-// Run where no file a case includes exists, as the port has none.
+/**
+ * Pandoc's read as JSON, or `ERROR …`. Run where no file a case includes
+ * exists, as the port has none.
+ *
+ * @param {string} format
+ * @param {string} text
+ * @returns {Promise<string>}
+ */
 const pandocRead = (format, text) =>
   new Promise((done, fail) => {
     const run = spawn('pandoc', ['-f', format, '-t', 'json'], {
@@ -96,6 +112,13 @@ const pandocRead = (format, text) =>
     run.stdin.end(text);
   });
 
+/**
+ * The port's read as JSON, or `ERROR …`.
+ *
+ * @param {string} format
+ * @param {string} text
+ * @returns {string}
+ */
 function portRead(format, text) {
   const extensions = format.match(/[+-][a-z_]+/g) ?? [];
   const read = format.startsWith('latex')
@@ -111,6 +134,12 @@ function portRead(format, text) {
 let refused = 0;
 const different = [];
 const queue = [...cases];
+
+/**
+ * Compare cases off the queue until it is empty: one of several at once.
+ *
+ * @returns {Promise<void>}
+ */
 async function work() {
   for (let c = queue.shift(); c !== undefined; c = queue.shift()) {
     const want = comparable(await pandocRead(c.format, c.text), { meta: true });

@@ -30,6 +30,12 @@ const CASES = {
   ],
 };
 
+/**
+ * The lookups that missed, a shortcut's left out.
+ *
+ * @param {[string, string, string][]} misses Each one's kind, form and source.
+ * @returns {[string, string, string][]}
+ */
 const full = (misses) => misses.filter(([, form]) => form !== 'shortcut');
 
 for (const [name, [text, expected, definitions]] of Object.entries(CASES)) {

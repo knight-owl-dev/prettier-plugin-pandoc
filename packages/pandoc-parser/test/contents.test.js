@@ -24,14 +24,32 @@ const CASES = {
 
 const PLAIN = { t: 'Para' };
 
-// Blocks to compare: spans left out, and plain as a paragraph, which a list
-// decides as a whole.
+/**
+ * A list of blocks, with the text it was read from.
+ *
+ * @typedef {import('../src/index.js').Node[] & {contents?: import('../src/source-text.js').SourceText}} Blocks
+ */
+
+/**
+ * Blocks to compare: spans left out, and plain as a paragraph, which a list
+ * decides as a whole.
+ *
+ * @param {Blocks} blocks
+ * @returns {string}
+ */
 const comparable = (blocks) =>
   JSON.stringify(withoutSpans(blocks), (_, v) =>
     v?.t === 'Plain' ? { ...PLAIN, c: v.c } : v,
   );
 
-// Each list of blocks carrying its contents, and whether a quote holds it.
+/**
+ * Each list of blocks carrying its contents, and whether a quote holds it.
+ *
+ * @param {unknown} value
+ * @param {{list: Blocks, quote: boolean}[]} [out] Where they go.
+ * @param {boolean} [quote] Whether `value` is in a quote.
+ * @returns {{list: Blocks, quote: boolean}[]} `out`.
+ */
 function containers(value, out = [], quote = false) {
   if (Array.isArray(value)) {
     if (value.contents !== undefined && value.some((b) => b?.t)) {

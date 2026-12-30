@@ -36,8 +36,18 @@ import {
   string,
 } from '../src/index.js';
 
-// Where a parse ends: its value, and how far it read. A failure that read
-// nothing is empty; one that read is consumed.
+/** @template T @typedef {import('../src/core.js').Parser<T>} Parser */
+
+/**
+ * Where a parse ends: its value, and how far it read. A failure that read
+ * nothing is empty; one that read is consumed.
+ *
+ * @template T
+ * @param {Parser<T>} p
+ * @param {string} text
+ * @param {unknown} [state]
+ * @returns {{value: T, pos: number, state: unknown} | {failed: 'empty' | 'consumed', state: unknown}}
+ */
 const run = (p, text, state) => {
   const { value, pos, state: after } = parse(p, text, state);
   return value === FAIL
@@ -45,7 +55,14 @@ const run = (p, text, state) => {
     : { value, pos, state: after };
 };
 
-// A parser that writes the state, then runs `p`.
+/**
+ * A parser that writes the state, then runs `p`.
+ *
+ * @template T
+ * @param {unknown} mark The state it writes.
+ * @param {Parser<T>} p
+ * @returns {Parser<T>}
+ */
 const marking = (mark, p) => (ctx) => {
   ctx.state = mark;
   return p(ctx);
@@ -264,11 +281,21 @@ test('sepBy and sepEndBy: each empty result a list of its own', () => {
   }
 });
 
-// A parser reading nothing that counts in the state, and one ending at 2.
+/**
+ * A parser reading nothing that counts in the state.
+ *
+ * @type {Parser<number>}
+ */
 const bump = (ctx) => {
   ctx.state += 1;
   return ctx.state;
 };
+
+/**
+ * A parser reading nothing that succeeds once `bump` has counted to 2.
+ *
+ * @type {Parser<true>}
+ */
 const atTwo = (ctx) => (ctx.state === 2 ? true : FAIL);
 
 test('manyTill: a round changing only the state goes on', () => {

@@ -33,8 +33,13 @@ test('--version: its version, then the Pandoc release it follows', () => {
   assert.equal(run('--tab-stop=0', '--version', 'unread.md'), VERSION);
 });
 
-// Run in a directory of its own holding `files`, given how to run the CLI
-// there and where a file is.
+/**
+ * Run in a directory of its own holding `files`, given how to run the CLI there
+ * and where a file is.
+ *
+ * @param {Record<string, string | Buffer>} files By path.
+ * @param {(run: (...args: string[]) => import('node:child_process').SpawnSyncReturns<string>, at: (path: string) => string) => void} body
+ */
 function inDirectory(files, body) {
   const dir = mkdtempSync(join(tmpdir(), 'cli-'));
   const at = (path) => join(dir, path);
