@@ -36,7 +36,9 @@ import { keepContents } from './spans.js';
  */
 export function walk(visitor, value) {
   const w = walker(visitor);
-  return Array.isArray(value) ? w.blocks(value) : w.block(value);
+  return /** @type {T} */ (
+    Array.isArray(value) ? w.blocks(value) : w.block(value)
+  );
 }
 
 /**

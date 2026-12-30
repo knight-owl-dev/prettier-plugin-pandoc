@@ -8,6 +8,7 @@ import { Node } from './ast/nodes.js';
 import { keepContents } from './ast/spans.js';
 import { walk, walkInlines } from './ast/walk.js';
 import { isAlpha, isAlphaNum, isSpace } from './char.js';
+import { characterAt } from './code-points.js';
 import { charWidth } from './text-width.js';
 
 /** @typedef {import('./metadata.js').MetaValue} MetaValue */
@@ -134,7 +135,7 @@ export const trim = (s) => s.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
 function splitAtWidth(n, text, from) {
   let [at, width] = [from, 0];
   while (width < n && at < text.length) {
-    const c = String.fromCodePoint(text.codePointAt(at));
+    const c = characterAt(text, at);
     width += charWidth(c);
     at += c.length;
   }
@@ -206,7 +207,7 @@ export function extractSpaces(f, is, start, end) {
    * @returns {x is Node}
    */
   const isBreak = (x) => x?.t === 'Space' || x?.t === 'SoftBreak';
-  const [first, last] = [is[0], is.at(-1)];
+  const [first, last] = [is.at(0), is.at(-1)];
   const left = isBreak(first)
     ? [new Node(first.t, undefined, start, start)]
     : [];
@@ -620,7 +621,12 @@ export const paraToPlain = (block) =>
  */
 export function compactifyTable(table) {
   if (Array.isArray(table)) {
-    return keepContents(table, table.map(compactifyTable));
+    return /** @type {T} */ (
+      keepContents(
+        table,
+        table.map((b) => compactifyTable(b)),
+      )
+    );
   }
   let simple = true;
   walk(
@@ -670,7 +676,7 @@ const isParaOrPlain = (b) => b.t === 'Para' || b.t === 'Plain';
 export function compactify(items) {
   if (items.length === 0) return items;
   const others = items.slice(0, -1);
-  const final = items.at(-1);
+  const final = items[items.length - 1];
   const last = final.at(-1);
   const otherParas = others.some((item) => item.some(isPara));
   if (last?.t === 'Para' && !final.slice(0, -1).some(isPara) && !otherParas) {

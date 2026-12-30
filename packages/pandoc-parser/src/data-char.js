@@ -4,6 +4,8 @@
 //
 // Ported from GHC's `Data.Char` (base).
 
+import { codePoint } from './code-points.js';
+
 /**
  * Whether `c` is ASCII, whose classes are decided by range, the rest's by
  * Unicode general category.
@@ -41,7 +43,7 @@ const SEPARATOR = /^\p{Zs}$/u;
  * @returns {boolean}
  */
 export function isSpace(c) {
-  const code = c.codePointAt(0);
+  const code = codePoint(c);
   if (code <= 0x377) {
     return code === 0x20 || (code >= 0x9 && code <= 0xd) || code === 0xa0;
   }

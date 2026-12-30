@@ -32,7 +32,7 @@ const spnlText = attempt((ctx) => {
       return c.text.slice(from, c.pos);
     }),
   )(ctx);
-  return xs + ys;
+  return xs === FAIL || ys === FAIL ? FAIL : xs + ys;
 });
 
 /**

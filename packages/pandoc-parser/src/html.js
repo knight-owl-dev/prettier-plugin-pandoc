@@ -274,7 +274,7 @@ function closes(t1, t2) {
  * @returns {string}
  */
 const fromAttrib = (name, tag) =>
-  tag.attrs?.find(([k]) => k === name)?.[1] ?? '';
+  tag.attrs.find(([k]) => k === name)?.[1] ?? '';
 
 /**
  * Whether `tag` may stand in a paragraph: a comment, `<script>` of TeX
@@ -393,8 +393,13 @@ export function htmlTag(ctx, f) {
   const found = tags.next().value;
   // No text, warning or position passes `htmlTag`'s cases: none is read
   // past, which would lex all the text that merges into it.
-  const kinds = ['TagOpen', 'TagClose', 'TagComment'];
-  if (found === undefined || !kinds.includes(found.t)) return FAIL;
+  if (
+    found?.t !== 'TagOpen' &&
+    found?.t !== 'TagClose' &&
+    found?.t !== 'TagComment'
+  ) {
+    return FAIL;
+  }
   const tag = canonicalizeTag(found);
   const after = tags.next().value;
   if (after?.t !== 'TagPosition' || !f(tag)) return FAIL;
@@ -534,15 +539,18 @@ function balancedTags(open, tags) {
 function htmlElementTags(open, tags) {
   /** @type {Tag[]} */
   const out = [open];
-  const stack = [{ name: open.name, offset: null }];
+  // The element itself, whose offset nothing reads, then those open in it.
+  const stack = [{ name: open.name, offset: 0 }];
   let offset = 0;
   for (let next = tags.next(); !next.done; next = tags.next()) {
     const t = canonicalizeTag(next.value);
     out.push(t);
     if (t.t === 'TagPosition') offset = t.offset;
     else if (t.t === 'TagOpen') {
-      while (stack.length > 0 && closes(t.name, stack.at(-1).name)) stack.pop();
-      if (stack.length === 0) return [];
+      while (closes(t.name, stack[stack.length - 1].name)) {
+        stack.pop();
+        if (stack.length === 0) return [];
+      }
       if (!VOID_TAGS.has(t.name)) stack.push({ name: t.name, offset });
     } else if (t.t === 'TagClose') {
       const k = stack.findLastIndex(({ name }) => name === t.name);

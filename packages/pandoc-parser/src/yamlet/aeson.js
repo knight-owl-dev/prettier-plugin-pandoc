@@ -53,10 +53,11 @@ const ZERO = { number: { coefficient: 0n, exponent: -1 } };
 function parseValue(n, failures) {
   if (n.kind === 'seq') {
     const xs = n.items.map((x) => parseValue(x, failures));
-    return xs.includes(FAILED) ? FAILED : xs;
+    return xs.includes(FAILED) ? FAILED : /** @type {Value[]} */ (xs);
   }
   if (n.kind === 'map') return entries(n, failures);
-  const v = scalarValue(n);
+  // The check left no alias.
+  const v = scalarValue(/** @type {Scalar} */ (n));
   if (typeof v === 'bigint') return { number: { coefficient: v, exponent: 0 } };
   if (v === null || typeof v !== 'object') return v;
   const f = v.float;

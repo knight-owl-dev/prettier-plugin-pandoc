@@ -55,11 +55,20 @@ export const cell = (align, rowSpan, colSpan, blocks) => [
 ];
 
 /**
+ * No blocks, for the values below to share.
+ *
+ * @see none: Haskell shares every empty list
+ * @type {Blocks}
+ */
+export const noBlocks = [];
+Object.freeze(noBlocks);
+
+/**
  * What fills the grid where a row has no cell.
  *
  * @see Text.Pandoc.Builder.emptyCell
  */
-const emptyCell = Object.freeze(cell(AlignDefault, 1, 1, Object.freeze([])));
+const emptyCell = Object.freeze(cell(AlignDefault, 1, 1, noBlocks));
 
 /**
  * A table, its head, bodies and foot normalized to as many columns as
@@ -222,10 +231,12 @@ const withColSpan = ([attr, align, rowSpan, , blocks], colSpan) => [
 function clipRows(rows) {
   return rows.map((row, i) => {
     const high = rows.length - i;
-    const cells = row.cells.map((c) => {
-      const rowSpan = Math.min(high, Math.max(1, c[2]));
-      return rowSpan === c[2] ? c : [c[0], c[1], rowSpan, c[3], c[4]];
-    });
+    const cells = row.cells.map(
+      /** @returns {Cell} */ (c) => {
+        const rowSpan = Math.min(high, Math.max(1, c[2]));
+        return rowSpan === c[2] ? c : [c[0], c[1], rowSpan, c[3], c[4]];
+      },
+    );
     return new Row(row.attr, cells, row.start, row.end);
   });
 }

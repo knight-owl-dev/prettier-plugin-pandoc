@@ -145,7 +145,8 @@ const definitionListAt = attempt((ctx) => {
   if (opens(ctx) === FAIL) return FAIL;
   const items = definitionItems(ctx);
   if (items === FAIL) return FAIL;
-  const last = items.at(-1)[1].at(-1);
+  const [, definitions] = items[items.length - 1];
+  const last = definitions[definitions.length - 1];
   const end = blockEnd(ctx.text, start, ctx.pos, last);
   return B.definitionList(items, start, end);
 });

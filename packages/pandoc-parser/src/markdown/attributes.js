@@ -3,6 +3,7 @@
 //
 // Ported from Pandoc's `Text.Pandoc.Readers.Markdown`.
 
+import { nullAttr } from '../ast/nodes.js';
 import {
   alphaNum,
   char,
@@ -247,7 +248,7 @@ export const attributes = attempt((ctx) => {
   if (open(ctx) === FAIL || spnl(ctx) === FAIL) return FAIL;
   const changes = attributeList(ctx);
   if (changes === FAIL || close(ctx) === FAIL) return FAIL;
-  return changes.reduce((attr, change) => change(attr), ['', [], []]);
+  return changes.reduce((attr, change) => change(attr), nullAttr);
 });
 
 /**

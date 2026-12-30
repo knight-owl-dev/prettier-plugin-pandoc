@@ -251,8 +251,8 @@ const quotedTitles = new Map();
  * @returns {Parser<string>}
  */
 export function quotedTitle(c) {
-  let title = quotedTitles.get(c);
-  if (title !== undefined) return title;
+  const known = quotedTitles.get(c);
+  if (known !== undefined) return known;
   const quote = char(c);
   const noSpaces = notFollowedBy(spaces);
   const notAlphaNum = notFollowedBy(satisfy(isAlphaNum));
@@ -263,9 +263,10 @@ export function quotedTitle(c) {
     const inner = title(ctx);
     return inner === FAIL ? FAIL : c + inner + c;
   };
-  const run = textOf(many1(noneOf(['\\', '\n', '&', c])));
+  const run = textOf(many1(noneOf(`\\\n&${c}`)));
   const chunks = manyTill(alt(nested, run, litChar), ender);
-  title = attempt((ctx) => {
+  /** @type {Parser<string>} */
+  const title = attempt((ctx) => {
     if (quote(ctx) === FAIL || noSpaces(ctx) === FAIL) return FAIL;
     const read = chunks(ctx);
     return read === FAIL ? FAIL : unwords(read.join(''));
@@ -695,11 +696,11 @@ const extraChars = manyTill(nonspaceChar, greaterThan);
 const target = alt(
   (ctx) => {
     const u = uri(ctx);
-    return u === FAIL ? FAIL : { ...u, cls: 'uri' };
+    return u === FAIL ? FAIL : { ...u, cls: /** @type {const} */ ('uri') };
   },
   (ctx) => {
     const e = emailAddress(ctx);
-    return e === FAIL ? FAIL : { ...e, cls: 'email' };
+    return e === FAIL ? FAIL : { ...e, cls: /** @type {const} */ ('email') };
   },
 );
 

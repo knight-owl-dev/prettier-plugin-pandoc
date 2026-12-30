@@ -79,8 +79,8 @@ const noteAt = attempt((ctx) => {
   countNote(ctx);
   updateState(ctx, { noteRefs: ctx.state.noteRefs.set(label, true) });
   if (!lookupTables(ctx).notes.has(label)) {
-    const item = { kind: 'note', form: 'full', label, start, end: ctx.pos };
-    unresolved(ctx, /** @type {const} */ (item));
+    const end = ctx.pos;
+    unresolved(ctx, { kind: 'note', form: 'full', label, start, end });
     return B.str(`[^${label}]`, start, ctx.pos);
   }
   const pending = pendingNote(label, ctx.state.noteNumber);

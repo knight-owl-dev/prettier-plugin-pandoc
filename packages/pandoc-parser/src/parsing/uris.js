@@ -3,6 +3,7 @@
 // Ported from Pandoc's `Text.Pandoc.Parsing.General`.
 
 import { alphaNum, char, isAlphaNum, isSpace, satisfy } from '../char.js';
+import { characterAt } from '../code-points.js';
 import {
   alt,
   attempt,
@@ -41,7 +42,7 @@ function oneOfStringsCI(strings) {
     let matched = -1;
     let key = '';
     for (let at = from; at < ctx.text.length; ) {
-      const c = String.fromCodePoint(ctx.text.codePointAt(at));
+      const c = characterAt(ctx.text, at);
       key += toLower(c);
       if (!prefixes.has(key)) break;
       at += c.length;
@@ -238,6 +239,7 @@ export const uri = attempt((ctx) => {
   const chunks = uriChunks(ctx);
   if (chunks === FAIL) return FAIL;
   const slash = trailingSlash(ctx);
+  if (slash === FAIL) return FAIL;
   const orig = `${scheme}:${fromEntities(chunks.join('') + slash)}`;
   return { orig, src: escapeURI(orig) };
 });

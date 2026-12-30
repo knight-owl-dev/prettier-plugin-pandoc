@@ -20,6 +20,26 @@ export function codePointLength(text, pos) {
 }
 
 /**
+ * The code point at `pos`, as a string.
+ *
+ * @see Text.Pandoc.Sources.unconsSources
+ * @param {string} text
+ * @param {number} pos
+ * @returns {string}
+ */
+export const characterAt = (text, pos) =>
+  codePointLength(text, pos) === 1 ? text[pos] : text.slice(pos, pos + 2);
+
+/**
+ * The code point of the character `c`.
+ *
+ * @see Data.Char.ord
+ * @param {string} c One character.
+ * @returns {number}
+ */
+export const codePoint = (c) => /** @type {number} */ (c.codePointAt(0));
+
+/**
  * Haskell's order of `Text`: by code point, where JavaScript's compares
  * UTF-16 code units.
  *
@@ -31,7 +51,7 @@ export function codePointLength(text, pos) {
 export function byCodePoint(a, b) {
   const [x, y] = [[...a], [...b]];
   for (let k = 0; k < Math.min(x.length, y.length); k++) {
-    const d = x[k].codePointAt(0) - y[k].codePointAt(0);
+    const d = codePoint(x[k]) - codePoint(y[k]);
     if (d !== 0) return d;
   }
   return x.length - y.length;

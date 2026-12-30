@@ -69,9 +69,12 @@ export function yamlBsToMeta(readBlocks, text, at, place) {
  * @returns {Record<string, MetaValue>}
  */
 function orderedYamlMap(readBlocks, o, at) {
-  const keys = [...o.keys()].filter((k) => !k.endsWith('_'));
+  const kept = [...o].filter(([k]) => !k.endsWith('_'));
   return Object.fromEntries(
-    keys.map((k) => [k, yamlToMetaValue(readBlocks, o.get(k), at)]),
+    kept.map(([k, v]) => [
+      k,
+      yamlToMetaValue(readBlocks, /** @type {Value} */ (v), at),
+    ]),
   );
 }
 
@@ -92,7 +95,9 @@ function yamlToMetaValue(readBlocks, v, at) {
   if (Array.isArray(v)) {
     return {
       t: 'MetaList',
-      c: v.map((x) => yamlToMetaValue(readBlocks, x, at)),
+      c: v.map((x) =>
+        yamlToMetaValue(readBlocks, /** @type {Value} */ (x), at),
+      ),
     };
   }
   if (v instanceof Map) {

@@ -4,6 +4,7 @@
 // Ported from yamlet's `Yamlet.Internal.Compose`, and the node views of
 // `Yamlet.Internal.View` it and the decoder share.
 
+import { codePoint } from '../code-points.js';
 import {
   boolTag,
   coreTagPrefix,
@@ -92,6 +93,18 @@ export const aliasLimit = (roots) =>
   );
 
 /**
+ * The nodes right in `n`, in the text's order: a mapping's keys and values.
+ *
+ * @see Yamlet.Internal.Compose.syntaxSize
+ * @param {Node} n
+ * @returns {Node[]}
+ */
+export function childrenOf(n) {
+  if (n.kind === 'seq') return n.items;
+  return n.kind === 'map' ? n.pairs.flat() : [];
+}
+
+/**
  * The visits of a node and all within it, an alias's node not followed.
  *
  * @see Yamlet.Internal.Compose.syntaxSize
@@ -99,9 +112,7 @@ export const aliasLimit = (roots) =>
  * @returns {number}
  */
 const syntaxSize = (n) =>
-  ownVisits(n) +
-  (n.items ?? []).reduce((s, x) => s + syntaxSize(x), 0) +
-  (n.pairs ?? []).reduce((s, [k, v]) => s + syntaxSize(k) + syntaxSize(v), 0);
+  childrenOf(n).reduce((s, x) => s + syntaxSize(x), ownVisits(n));
 
 /**
  * The visits of a node alone: one, and one more for each character of its
@@ -115,7 +126,7 @@ const ownVisits = (n) =>
   1 +
   (n.anchor?.length ?? 0) +
   (n.tag !== null && n.tag !== '!' ? n.tag.length : 0) +
-  (n.text?.length ?? 0);
+  (n.kind === 'scalar' ? n.text.length : 0);
 
 /**
  * A document checked: each tag valid for its node, each mapping's keys
@@ -450,7 +461,7 @@ export function showText(t) {
     else if (c === '\r') out += '\\r';
     else if (c === '\t') out += '\\t';
     else if (isPrint(c)) out += c;
-    else out += hexEscape(c.codePointAt(0));
+    else out += hexEscape(codePoint(c));
   }
   return `${out}"`;
 }

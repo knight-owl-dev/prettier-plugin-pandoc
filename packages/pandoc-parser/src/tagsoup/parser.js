@@ -189,6 +189,8 @@ function* output(options, lexer, positionAt) {
   // biome-ignore lint/correctness/noUnusedFunctionParameters: names the assertion
   const skip = (kind) => advance();
   const kind = () => token?.t;
+  // Whether the token is a reference's end, and `;` written there.
+  const endsInSemicolon = () => token?.t === ENTITY_END && token.semi;
   const positioned = (at, tag) => (tagPosition ? [positionAt(at), tag] : [tag]);
   const addWarnings = (at, tags) => {
     for (const w of tags) pending.push(...positioned(at, w));
@@ -199,14 +201,15 @@ function* output(options, lexer, positionAt) {
   const chars = (refs) => {
     let s = '';
     for (;;) {
-      const k = kind();
-      if (k === CHAR) {
-        s += token.c;
+      const now = token;
+      const k = now?.t;
+      if (now?.t === CHAR) {
+        s += now.c;
         advance();
       } else if (refs && k === ENTITY_NAME) {
         advance();
         const name = chars(false);
-        const semi = token?.semi === true;
+        const semi = endsInSemicolon();
         skip(ENTITY_END);
         const [text, warnings] = options.entityAttrib(name, semi);
         if (tagWarning) addWarnings(p, warnings);
@@ -216,11 +219,11 @@ function* output(options, lexer, positionAt) {
         const digits = chars(false);
         skip(ENTITY_END);
         s += entityChr(k === ENTITY_HEX, digits);
-      } else if (k === POS) {
-        p = token.at;
+      } else if (now?.t === POS) {
+        p = now.at;
         advance();
-      } else if (k === WARN) {
-        if (tagWarning) addWarnings(p, [warning(token.warn)]);
+      } else if (now?.t === WARN) {
+        if (tagWarning) addWarnings(p, [warning(now.warn)]);
         advance();
       } else {
         return s;
@@ -255,11 +258,12 @@ function* output(options, lexer, positionAt) {
       if (tagWarning) yield* pending;
       pending = [];
     }
-    const k = kind();
+    const now = token;
     const at = p;
-    if (k === undefined) return;
-    if (k === POS) {
-      p = token.at;
+    if (now === undefined) return;
+    const k = now.t;
+    if (now.t === POS) {
+      p = now.at;
       advance();
     } else if (k === CHAR) {
       yield* positioned(at, { t: 'TagText', text: chars(false) });
@@ -300,7 +304,7 @@ function* output(options, lexer, positionAt) {
     } else if (k === ENTITY_NAME) {
       advance();
       const name = chars(false);
-      const semi = token?.semi === true;
+      const semi = endsInSemicolon();
       for (const tag of options.entityData(name, semi)) {
         if (tagWarning || tag.t !== 'TagWarning') yield* positioned(at, tag);
       }
@@ -310,8 +314,8 @@ function* output(options, lexer, positionAt) {
       const text = entityChr(k === ENTITY_HEX, chars(false));
       yield* positioned(at, { t: 'TagText', text });
       skip(ENTITY_END);
-    } else if (k === WARN) {
-      if (tagWarning) yield* positioned(at, warning(token.warn));
+    } else if (now.t === WARN) {
+      if (tagWarning) yield* positioned(at, warning(now.warn));
       advance();
     } else {
       throw new Error(`TagSoup: ${k} out of place`);
@@ -372,13 +376,15 @@ function* tagTextMerge(tags) {
       yield first;
       continue;
     }
-    let text = first.text;
+    let { text } = first;
     for (;;) {
-      if (isText(peek(0))) {
-        text += buffer.shift().text;
+      const next = peek(0);
+      if (isText(next)) {
+        text += next.text;
+        buffer.shift();
         continue;
       }
-      if (isPosition(peek(0)) && isText(peek(1))) {
+      if (isPosition(next) && isText(peek(1))) {
         buffer.shift();
         continue;
       }
@@ -390,13 +396,11 @@ function* tagTextMerge(tags) {
         else break;
       }
       if (k === 0) break;
-      if (isPosition(peek(k)) && isText(peek(k + 1))) {
-        text += buffer.splice(k, 2)[1].text;
-      } else if (isText(peek(k))) {
-        text += buffer.splice(k, 1)[0].text;
-      } else {
-        break;
-      }
+      const size = isPosition(peek(k)) ? 2 : 1;
+      const more = peek(k + size - 1);
+      if (!isText(more)) break;
+      text += more.text;
+      buffer.splice(k, size);
     }
     yield { t: 'TagText', text };
   }
@@ -434,7 +438,10 @@ export function canonicalizeTag(tag) {
     return { ...tag, name: `!${upperCase(tag.name.slice(1))}` };
   }
   if (tag.t === 'TagOpen') {
-    const attrs = tag.attrs.map(([k, v]) => [lowerCase(k), v]);
+    const attrs = tag.attrs.map(
+      /** @returns {[string, string]} */
+      ([k, v]) => [lowerCase(k), v],
+    );
     return { ...tag, name: lowerCase(tag.name), attrs };
   }
   if (tag.t === 'TagClose') return { ...tag, name: lowerCase(tag.name) };
@@ -453,27 +460,25 @@ export function canonicalizeTag(tag) {
  * @returns {boolean}
  */
 export function tagMatches(tag, pattern) {
-  if (tag.t !== pattern.t) return false;
-  switch (tag.t) {
-    case 'TagText':
-    case 'TagComment':
-    case 'TagWarning':
-      return pattern.text === '' || pattern.text === tag.text;
-    case 'TagClose':
-      return pattern.name === '' || pattern.name === tag.name;
-    case 'TagOpen':
-      return (
-        (pattern.name === '' || pattern.name === tag.name) &&
-        pattern.attrs.every(([name, value]) =>
-          tag.attrs.some(([n, v]) => {
-            if (name === '') return v === value;
-            return n === name && (value === '' || v === value);
-          }),
-        )
-      );
-    case 'TagPosition':
-      return tag.row === pattern.row && tag.column === pattern.column;
-    default:
-      return false;
+  if (tag.t === 'TagOpen' && pattern.t === 'TagOpen') {
+    return (
+      (pattern.name === '' || pattern.name === tag.name) &&
+      pattern.attrs.every(([name, value]) =>
+        tag.attrs.some(([n, v]) => {
+          if (name === '') return v === value;
+          return n === name && (value === '' || v === value);
+        }),
+      )
+    );
   }
+  if (tag.t === 'TagClose' && pattern.t === 'TagClose') {
+    return pattern.name === '' || pattern.name === tag.name;
+  }
+  if (tag.t === 'TagPosition' && pattern.t === 'TagPosition') {
+    return tag.row === pattern.row && tag.column === pattern.column;
+  }
+  if ('text' in tag && 'text' in pattern && tag.t === pattern.t) {
+    return pattern.text === '' || pattern.text === tag.text;
+  }
+  return false;
 }

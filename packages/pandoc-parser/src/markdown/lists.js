@@ -626,7 +626,7 @@ export function bulletList(ctx) {
     listItem(fourSpaceRule, bulletListStart),
   )(ctx);
   if (items === FAIL) return FAIL;
-  const end = blockEnd(ctx.text, start, ctx.pos, items.at(-1));
+  const end = blockEnd(ctx.text, start, ctx.pos, items[items.length - 1]);
   return B.bulletList(compactify(items), start, end);
 }
 
@@ -677,7 +677,7 @@ const orderedItems = attempt((ctx) => {
   )(ctx);
   if (items === FAIL) return FAIL;
   const number = style.t === 'Example' || enabled(ctx, 'startnum') ? start : 1;
-  const end = blockEnd(ctx.text, begin, ctx.pos, items.at(-1));
+  const end = blockEnd(ctx.text, begin, ctx.pos, items[items.length - 1]);
   return B.orderedListWith(
     [number, style, delim],
     compactify(items),

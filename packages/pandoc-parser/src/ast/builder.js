@@ -17,6 +17,7 @@ import {
   nullAttr,
   SingleQuote,
 } from './nodes.js';
+import { noBlocks } from './tables.js';
 
 export { concat, join, text, trimInlines } from './inlines.js';
 export { cell, tableWith } from './tables.js';
@@ -539,7 +540,7 @@ export const simpleCaption = (blocks) => caption(null, blocks);
  *
  * @see Text.Pandoc.Builder.emptyCaption
  */
-export const emptyCaption = Object.freeze(simpleCaption(Object.freeze([])));
+export const emptyCaption = Object.freeze(simpleCaption(noBlocks));
 
 /**
  * Blocks with a caption and attributes, set apart from the text.

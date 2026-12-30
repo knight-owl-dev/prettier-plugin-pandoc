@@ -95,8 +95,8 @@ export class Node {
   constructor(t, c, start, end) {
     this.t = t;
     this.c = c;
-    this.start = start;
-    this.end = end;
+    this.start = /** @type {number} */ (start);
+    this.end = /** @type {number} */ (end);
   }
 }
 
@@ -120,8 +120,8 @@ export class Row {
   constructor(attr, cells, start, end) {
     this.attr = attr;
     this.cells = cells;
-    this.start = start;
-    this.end = end;
+    this.start = /** @type {number} */ (start);
+    this.end = /** @type {number} */ (end);
   }
 
   /**

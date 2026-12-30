@@ -5,7 +5,7 @@
 // stream. Like that stream, they read a code point at a time; offsets stay
 // UTF-16 code units.
 
-import { codePointLength } from './code-points.js';
+import { characterAt, codePointLength } from './code-points.js';
 import { FAIL, skipMany } from './core.js';
 import {
   isAlpha,
@@ -18,18 +18,8 @@ import {
 
 export { isAlpha, isAlphaNum, isDigit, isLower, isSpace, isUpper };
 
-/** @template T @typedef {import('./core.js').Parser<T>} Parser */
-
-/**
- * The code point at `pos`, as a string.
- *
- * @see Text.Pandoc.Sources.unconsSources
- * @param {string} text
- * @param {number} pos
- * @returns {string}
- */
-const charAt = (text, pos) =>
-  codePointLength(text, pos) === 1 ? text[pos] : text.slice(pos, pos + 2);
+// `@import`: a `@typedef` would have `index.js` export `Parser` twice.
+/** @import {Parser} from './core.js' */
 
 /**
  * The next character, where `test` holds of it; fails without consuming
@@ -44,7 +34,7 @@ export function satisfy(test) {
   return (ctx) => {
     const { text, pos } = ctx;
     if (pos >= text.length) return FAIL;
-    const c = charAt(text, pos);
+    const c = characterAt(text, pos);
     if (!test(c)) return FAIL;
     ctx.pos = pos + c.length;
     return c;
