@@ -3,6 +3,7 @@
 // Ported from Pandoc's `Text.Pandoc.Readers.Markdown`.
 
 import * as B from '../ast/builder.js';
+import { nullAttr } from '../ast/nodes.js';
 import { isSpace, satisfy } from '../char.js';
 import { alt, attempt, FAIL, many1, option } from '../core.js';
 import {
@@ -110,6 +111,7 @@ const fencedAttributes = option(
  */
 function fenceAttributes(ctx) {
   const name = languageId(ctx);
+  if (name === FAIL) return FAIL;
   const classes = name === null ? [] : [toLanguageId(name)];
   skipSpaces(ctx);
   const attr = fencedAttributes(ctx);
@@ -160,7 +162,7 @@ export const codeBlockFenced = attempt((ctx) => {
   if (size === FAIL) return FAIL;
   skipSpaces(ctx);
   const format = rawFormat(ctx);
-  const attr = format === FAIL ? fenceAttributes(ctx) : null;
+  const attr = format === FAIL ? fenceAttributes(ctx) : nullAttr;
   if (attr === FAIL || blankline(ctx) === FAIL) return FAIL;
   // `manyTill`, keeping where the closing fence ends.
   const lines = [];

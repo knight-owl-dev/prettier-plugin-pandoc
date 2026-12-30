@@ -106,7 +106,7 @@ export function withPositions(
   };
   return {
     ...doc,
-    meta: withoutSpans(doc.meta),
+    meta: /** @type {Pandoc['meta']} */ (withoutSpans(doc.meta)),
     blocks: positioned(doc.blocks),
   };
 }

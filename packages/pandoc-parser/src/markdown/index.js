@@ -91,25 +91,27 @@ export function readMarkdown(source, options) {
   const opts = readerOptions(options);
   const { text, toSource, input } = readerInput(source, opts.tabStop);
   const sources = joined(options?.sources, text, input);
-  const [blocks, meta, definitions, log, missed, metadataBlocks, notes] =
+  const { blocks, meta, definitions, log, missed, metadataBlocks, notes } =
     inSource(toSource, () =>
       readResolved((references) => {
         const state = { ...defaultParserState(opts), sources };
-        const ctx = { text, pos: 0, state, references, log: [] };
+        /** @type {import('../logging.js').LogMessage[]} */
+        const log = [];
+        const ctx = { text, pos: 0, state, references, log };
         optional(titleBlock)(ctx);
         const value = parseBlocks(ctx);
         if (value === FAIL) throw new Error('the markdown reader failed');
         checkNotes(ctx);
         const held = inOrder(ctx.state.logMessages);
-        const read = [
-          value,
-          ctx.state.meta,
-          inOrder(ctx.state.definitions),
-          [...ctx.log, ...held],
-          inOrder(ctx.state.unresolved),
-          inOrder(ctx.state.metadataBlocks),
-          inOrder(ctx.state.noteDefinitions),
-        ];
+        const read = {
+          blocks: value,
+          meta: ctx.state.meta,
+          definitions: inOrder(ctx.state.definitions),
+          log: [...log, ...held],
+          missed: inOrder(ctx.state.unresolved),
+          metadataBlocks: inOrder(ctx.state.metadataBlocks),
+          notes: inOrder(ctx.state.noteDefinitions),
+        };
         return { value: read, state: ctx.state };
       }),
     );
@@ -147,7 +149,7 @@ export function readMarkdown(source, options) {
     end: toSource(end),
   }));
   Object.defineProperty(result, 'notes', { value: noteSpans });
-  return result;
+  return /** @type {typeof result & Reading} */ (result);
 }
 
 /**

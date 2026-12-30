@@ -18,7 +18,7 @@ import {
   UpperRoman,
 } from '../ast/nodes.js';
 import { alphaNum, char, digit } from '../char.js';
-import { alt, attempt, FAIL, skipMany, skipMany1 } from '../core.js';
+import { alt, attempt, choice, FAIL, skipMany, skipMany1 } from '../core.js';
 import { textOf } from './general.js';
 import { updateState } from './state.js';
 
@@ -294,8 +294,9 @@ const count = textOf(skipMany(digit));
  */
 function exampleNum(ctx) {
   const counted = count(ctx);
-  if (at(ctx) === FAIL) return FAIL;
+  if (counted === FAIL || at(ctx) === FAIL) return FAIL;
   const name = label(ctx);
+  if (name === FAIL) return FAIL;
   if (counted !== '') updateState(ctx, { nextExample: readInt(counted) });
   const { examples, nextExample } = ctx.state;
   const known = examples.get(name);
@@ -409,16 +410,16 @@ const withDelim = (num, paren) =>
  * @see Text.Pandoc.Parsing.Lists.anyOrderedListMarker
  * @type {[(c: string) => boolean, Parser<ListAttributes>[]][]}
  */
-const NUMBERS = [
+const NUMBERS = /** @type {[(c: string) => boolean, Parser<Numbered>[]][]} */ ([
   [(c) => c === '@', [exampleNum]],
   [(c) => c === '#', [defaultNum]],
   [(c) => c >= '0' && c <= '9', [exampleNum, decimal]],
   [(c) => c >= 'a' && c <= 'z', [romanOne, lowerAlpha, lowerRoman]],
   [(c) => c >= 'A' && c <= 'Z', [romanOne, upperAlpha, upperRoman]],
-].map(([starts, nums]) => [
+]).map(([starts, nums]) => [
   starts,
   [false, true].map((paren) =>
-    alt(...nums.map((num) => withDelim(num, paren))),
+    choice(nums.map((num) => withDelim(num, paren))),
   ),
 ]);
 
@@ -486,8 +487,12 @@ export function orderedListMarker(style, delim) {
   const key = `${style.t} ${delim.t}`;
   let marker = markers.get(key);
   if (marker === undefined) {
-    const num = alt(defaultNum, NUMBER_OF.get(style.t));
-    const delimited = DELIMITED_BY.get(delim.t)(num);
+    const ofStyle = NUMBER_OF.get(style.t);
+    const delimit = DELIMITED_BY.get(delim.t);
+    if (ofStyle === undefined || delimit === undefined) {
+      throw new Error(`no list marker of ${key}`);
+    }
+    const delimited = delimit(alt(defaultNum, ofStyle));
     marker = (ctx) => {
       const attrs = delimited(ctx);
       return attrs === FAIL ? FAIL : attrs[0];

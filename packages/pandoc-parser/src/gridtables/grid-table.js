@@ -5,6 +5,7 @@
 // Ported from gridtables' `Text.GridTable` (`Parse`, `Trace`,
 // `ArrayTable`, `rows`). Rows and columns count from 1, as gridtables'.
 
+import { characterAt } from '../code-points.js';
 import { charWidth, realLength } from '../text-width.js';
 
 /**
@@ -226,14 +227,12 @@ function gridChars({ text, at }, width) {
   const row = [];
   let i = 0;
   const next = () => {
-    const c = String.fromCodePoint(text.codePointAt(i));
+    const c = characterAt(text, i);
     const offset = at + i;
     i += c.length;
     return { c, at: offset };
   };
-  const width0 = () =>
-    i < text.length &&
-    charWidth(String.fromCodePoint(text.codePointAt(i))) === 0;
+  const width0 = () => i < text.length && charWidth(characterAt(text, i)) === 0;
   while (i < text.length && row.length < width) {
     const { c, at: offset } = next();
     const w = charWidth(c);
@@ -680,17 +679,17 @@ function tableFromTraceInfo(traced, partSeps, specs1) {
   const alignFor = (left, right) =>
     alignSpecs.find((s) => s.colStart - 1 <= left && right <= s.colEnd)
       ?.align ?? 'AlignDefault';
-  const colSpecs = widths.map((w, k) => [
-    alignFor(colseps[k], colseps[k + 1]),
-    w,
-  ]);
+  const colSpecs = widths.map(
+    /** @returns {[string, number]} */
+    (w, k) => [alignFor(colseps[k], colseps[k + 1]), w],
+  );
   const lastLine = rowseps.at(-1);
   const headSep =
     partSeps.length > 0 ? rowIndex.get(partSeps[0].line) : undefined;
   const head = headSep === undefined ? null : headSep - 1;
   const [last, beforeLast] = [partSeps.at(-1), partSeps.at(-2)];
   const foot =
-    beforeLast !== undefined && last.line === lastLine
+    beforeLast !== undefined && last?.line === lastLine
       ? (rowIndex.get(beforeLast.line) ?? null)
       : null;
   const rowCount = rowIndex.size - 1;
@@ -701,10 +700,13 @@ function tableFromTraceInfo(traced, partSeps, specs1) {
   const ordered = [...traced.cells].sort(
     (a, b) => a.top - b.top || a.left - b.left,
   );
+  // A cell's borders are all among the table's.
+  const rowAt = (line) => /** @type {number} */ (rowIndex.get(line));
+  const colAt = (column) => /** @type {number} */ (colIndex.get(column));
   for (const { content, left, right, top, bottom } of ordered) {
-    const [r, c] = [rowIndex.get(top), colIndex.get(left)];
-    const rowSpan = rowIndex.get(bottom) - r;
-    const colSpan = colIndex.get(right) - c;
+    const [r, c] = [rowAt(top), colAt(left)];
+    const rowSpan = rowAt(bottom) - r;
+    const colSpan = colAt(right) - c;
     cells[r - 1][c - 1] = { content, rowSpan, colSpan };
     for (let i = r; i < r + rowSpan; i++) {
       for (let j = c; j < c + colSpan; j++) {

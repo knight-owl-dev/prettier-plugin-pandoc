@@ -474,7 +474,8 @@ export function parseFromString(ctx, parser, extracted) {
   mapNotes(ctx, defined, toStart, toEnd, source);
   mapHeld(ctx, before, toStart, toEnd);
   const mapped = mapSpans(x, toStart, toEnd, source);
-  return Array.isArray(mapped) ? withContents(mapped, source) : mapped;
+  if (Array.isArray(mapped)) withContents(mapped, source);
+  return mapped;
 }
 
 // The lists a read holds in its state, whose items carry spans: what a
@@ -501,9 +502,10 @@ const HELD = [
 export function mapItemSpans(item, toStart, toEnd) {
   const out = {};
   for (const [key, value] of Object.entries(item)) {
-    if (key === 'start' || key === 'pos') out[key] = toStart(value);
-    else if (key === 'end') out[key] = toEnd(value);
-    else if (
+    if (typeof value === 'number') {
+      if (key === 'start' || key === 'pos') out[key] = toStart(value);
+      else out[key] = key === 'end' ? toEnd(value) : value;
+    } else if (
       Array.isArray(value) &&
       value.length === 2 &&
       value.every(Number.isInteger)

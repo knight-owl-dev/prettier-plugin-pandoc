@@ -12,6 +12,7 @@ import { isSpace } from '../data-char.js';
 import { fromYaml } from './aeson.js';
 import {
   aliasLimit,
+  childrenOf,
   Failure,
   isPrint,
   prepareWithin,
@@ -143,9 +144,7 @@ function restricted(text, roots) {
  * @returns {Scalar[]}
  */
 const scalarsOf = (n) =>
-  n.kind === 'scalar'
-    ? [n]
-    : [...(n.items ?? []), ...(n.pairs ?? []).flat()].flatMap(scalarsOf);
+  n.kind === 'scalar' ? [n] : childrenOf(n).flatMap(scalarsOf);
 
 /**
  * Whether only byte order marks are before `at` on its line.
@@ -233,7 +232,7 @@ function syntax(node, text, indent, at) {
     const plain = node.type === 'PLAIN';
     // Before `afterKey`: a mark hides a `?`, and its colon looks misplaced.
     if (plain && text[offset] === BOM) throw unexpectedMark(offset);
-    const quoted = node.type.startsWith('QUOTE_');
+    const quoted = node.type?.startsWith('QUOTE_');
     return { ...base, kind: 'scalar', plain, quoted, text: node.source };
   }
   const token = node.srcToken;
@@ -249,18 +248,23 @@ function syntax(node, text, indent, at) {
     };
   }
   if (!isMap(node)) throw new Error('the yaml package gave an unknown node');
-  const pairs = node.items.map(({ key, value, srcToken }, index) => {
-    const from = block ? keyMapping(srcToken, text, inner) : null;
-    if (from !== null) {
-      const inKey = [child(key, from), child(value, from)];
-      const at = inKey[1].end;
-      const mapping = { offset: from, end: at, anchor: null, tag: null };
-      return [{ ...mapping, kind: 'map', pairs: [inKey] }, child(null, at)];
-    }
-    const k = child(key, offset);
-    if (block) afterKey(srcToken, index === 0, k.end, text, inner);
-    return [k, child(value, k.end)];
-  });
+  const pairs = node.items.map(
+    /** @returns {[Node, Node]} */ (pair, index) => {
+      const { key, value } = pair;
+      const srcToken = /** @type {CollectionItem} */ (pair.srcToken);
+      const from = block ? keyMapping(srcToken, text, inner) : null;
+      if (from !== null) {
+        /** @type {[Node, Node]} */
+        const inKey = [child(key, from), child(value, from)];
+        const at = inKey[1].end;
+        const mapping = { offset: from, end: at, anchor: null, tag: null };
+        return [{ ...mapping, kind: 'map', pairs: [inKey] }, child(null, at)];
+      }
+      const k = child(key, offset);
+      if (block) afterKey(srcToken, index === 0, k.end, text, inner);
+      return [k, child(value, k.end)];
+    },
+  );
   return { ...base, kind: 'map', pairs };
 }
 
@@ -353,7 +357,7 @@ function afterKey(item, isFirst, end, text, indent) {
     }
   } else if (lineOf(text, next.offset) > end) {
     // Past the spaces after the key, but not before a comment.
-    const [spaces] = /^[ \t]*/.exec(text.slice(end, next.offset));
+    const [spaces] = text.slice(end, next.offset).match(/^[ \t]*/) ?? [''];
     const at = end + spaces.length;
     throw fail("expected ':' after the key", text[at] === '#' ? end : at);
   }
@@ -447,11 +451,13 @@ function nodePath(offset, root) {
   const walk = (n, path) => {
     if (n.offset === offset) return path;
     if (offset < n.offset || offset > n.end) return null;
-    for (const [i, x] of (n.items ?? []).entries()) {
+    const items = n.kind === 'seq' ? n.items : [];
+    for (const [i, x] of items.entries()) {
       const found = walk(x, [...path, i]);
       if (found) return found;
     }
-    for (const [k, v] of n.pairs ?? []) {
+    const pairs = n.kind === 'map' ? n.pairs : [];
+    for (const [k, v] of pairs) {
       if (offset === k.offset || (offset > k.offset && offset < k.end)) {
         return path;
       }

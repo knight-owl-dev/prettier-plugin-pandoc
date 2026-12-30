@@ -80,28 +80,29 @@ export function mapSpans(value, toStart, toEnd, outer) {
   if (value instanceof Node) {
     const c = mapSpans(value.c, toStart, toEnd, outer);
     const [start, end] = mapSpan(value, toStart, toEnd);
-    return new Node(value.t, c, start, end);
+    return /** @type {T} */ (new Node(value.t, c, start, end));
   }
   if (value instanceof Row) {
     const cells = mapSpans(value.cells, toStart, toEnd, outer);
     const [start, end] = mapSpan(value, toStart, toEnd);
-    return new Row(value.attr, cells, start, end);
+    return /** @type {T} */ (new Row(value.attr, cells, start, end));
   }
   if (value === null || typeof value !== 'object' || Object.isFrozen(value)) {
     return value;
   }
   if (Array.isArray(value)) {
     const list = value.map((v) => mapSpans(v, toStart, toEnd, outer));
-    const { contents } = value;
-    if (outer === undefined || contents === undefined) return list;
-    return withContents(list, contents.through(outer), value.indent);
+    const { contents, indent } = /** @type {ReadFrom} */ (value);
+    if (outer !== undefined && contents !== undefined) {
+      withContents(list, contents.through(outer), indent);
+    }
+    return /** @type {T} */ (list);
   }
-  return Object.fromEntries(
-    Object.entries(value).map(([k, v]) => [
-      k,
-      mapSpans(v, toStart, toEnd, outer),
-    ]),
-  );
+  const mapped = Object.entries(value).map(([k, v]) => [
+    k,
+    mapSpans(v, toStart, toEnd, outer),
+  ]);
+  return /** @type {T} */ (Object.fromEntries(mapped));
 }
 
 /**

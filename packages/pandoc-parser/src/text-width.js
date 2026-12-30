@@ -4,6 +4,7 @@
 //
 // Ported from doclayout's `Text.DocLayout`, its narrow context.
 
+import { codePoint } from './code-points.js';
 import { BASE_EMOJIS, UNICODE_SPEC } from './text-width-table.js';
 
 const ZWJ = 0x200d;
@@ -54,11 +55,13 @@ const RANGES = (() => {
     if (width !== last) map.set(cp, width);
     last = width;
   }
-  for (const [from, to, width] of [
+  /** @type {[number, number, WidthClass][]} */
+  const modifiers = [
     [0x1f3fb, 0x1f3ff, 'S'],
     [VARIATION, VARIATION, 'V'],
     [ZWJ, ZWJ, 'J'],
-  ]) {
+  ];
+  for (const [from, to, width] of modifiers) {
     const keys = [...map.keys()].sort((x, y) => x - y);
     const i = lastAtOrBelow(keys, from);
     const before = i < 0 ? undefined : map.get(keys[i]);
@@ -263,7 +266,7 @@ function guarded(guards, cp) {
       (op === '=' && cp === a) ||
       (op === 'in' && cp >= a && cp <= b);
     if (holds) {
-      const then = guard.at(-1);
+      const then = /** @type {Then} */ (guard.at(-1));
       return typeof then === 'string' ? then : guarded(then, cp);
     }
   }
@@ -332,6 +335,7 @@ function step({ first, total, last, tentative }, cp) {
   });
   const regroup = (t) => ({ first: false, total: t, last: cp, tentative: 2 });
   const emoji = EMOJI.get(last);
+  const takes = emoji ?? 0;
   switch (widthClass(cp)) {
     case 'N':
       return width(1);
@@ -344,9 +348,9 @@ function step({ first, total, last, tentative }, cp) {
         ? regroup(total - 2)
         : width(0);
     case 'V':
-      return emoji & TAKES_VARIATION ? regroup(total) : width(0);
+      return takes & TAKES_VARIATION ? regroup(total) : width(0);
     case 'S':
-      return emoji & TAKES_SKIN_TONE ? regroup(total) : width(2);
+      return takes & TAKES_SKIN_TONE ? regroup(total) : width(2);
     default:
       return width(0);
   }
@@ -361,7 +365,7 @@ function step({ first, total, last, tentative }, cp) {
  */
 export function realLength(text) {
   let state = { first: true, total: 0, last: 0x20, tentative: 0 };
-  for (const c of text) state = step(state, c.codePointAt(0));
+  for (const c of text) state = step(state, codePoint(c));
   return state.total + state.tentative;
 }
 
@@ -374,6 +378,6 @@ export function realLength(text) {
  */
 export function charWidth(c) {
   const state = { first: false, total: 0, last: 0x20, tentative: 0 };
-  const { total, tentative } = step(state, c.codePointAt(0));
+  const { total, tentative } = step(state, codePoint(c));
   return total + tentative;
 }

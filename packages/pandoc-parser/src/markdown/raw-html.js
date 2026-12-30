@@ -150,7 +150,7 @@ export function spanHtml(ctx) {
 const spanHtmlAt = attempt((ctx) => {
   const start = ctx.pos;
   const open = htmlTag(ctx, (tag) => tagMatches(tag, SPAN_OPEN));
-  if (open === FAIL) return FAIL;
+  if (open === FAIL || open.tag.t !== 'TagOpen') return FAIL;
   const contents = spanContents(ctx);
   if (contents === FAIL) return FAIL;
   return wrapSpan(attrOf(open.tag.attrs), B.concat(contents), start, ctx.pos);
@@ -413,7 +413,7 @@ export function divHtml(ctx) {
 const divHtmlAt = attempt((ctx) => {
   const start = ctx.pos;
   const open = htmlTag(ctx, (tag) => tagMatches(tag, DIV_OPEN));
-  if (open === FAIL) return FAIL;
+  if (open === FAIL || open.tag.t !== 'TagOpen') return FAIL;
   const outer = ctx.state.inHtmlBlock;
   updateState(ctx, { inHtmlBlock: 'div' });
   optionalBlanklines(ctx);

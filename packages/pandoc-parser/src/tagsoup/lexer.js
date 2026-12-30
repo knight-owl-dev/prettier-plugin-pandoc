@@ -52,7 +52,7 @@ export const POS = 'Pos';
  * @type {Map<unknown, Mark>}
  */
 const MARKS = new Map(
-  [
+  /** @type {Mark['t'][]} */ ([
     TAG,
     TAG_SHUT,
     ATT_NAME,
@@ -64,7 +64,7 @@ const MARKS = new Map(
     ENTITY_NAME,
     ENTITY_NUM,
     ENTITY_HEX,
-  ].map((t) => [t, Object.freeze({ t })]),
+  ]).map((t) => [t, Object.freeze({ t })]),
 );
 
 /**
@@ -174,8 +174,12 @@ export class Lexer {
     /** @type {Out[]} */
     this.out = [];
     this.read = 0;
-    /** The state to run next and its arguments; null at the end. */
-    this.k = [dat, from];
+    /**
+     * Runs the next state; null at the end.
+     *
+     * @type {(() => void) | null}
+     */
+    this.k = () => dat(this, from);
   }
 
   /**
@@ -186,12 +190,12 @@ export class Lexer {
    */
   next() {
     while (this.read === this.out.length) {
-      if (this.k === null) return undefined;
+      const run = this.k;
+      if (run === null) return undefined;
       this.out.length = 0;
       this.read = 0;
-      const [state, ...args] = this.k;
       this.k = null;
-      state(this, ...args);
+      run();
     }
     return this.out[this.read++];
   }
@@ -279,11 +283,13 @@ export class Lexer {
    * lexer.
    *
    * @see none: a lazy tail in Haskell
-   * @param {State} state
-   * @param {...unknown} args
+   * @template {unknown[]} A
+   * @param {State<A>} state
+   * @param {number} i
+   * @param {A} args
    */
-  continueWith(state, ...args) {
-    this.k = [state, ...args];
+  continueWith(state, i, ...args) {
+    this.k = () => state(this, i, ...args);
   }
 }
 
@@ -296,7 +302,10 @@ export class Lexer {
  * @param {A} args
  * @returns {Resume}
  */
-const resumeWith = (state, ...args) => ({ state, args });
+const resumeWith =
+  (state, ...args) =>
+  (L, i) =>
+    state(L, i, ...args);
 
 /**
  * Continue with `r` at `i`.
@@ -307,7 +316,7 @@ const resumeWith = (state, ...args) => ({ state, args });
  * @param {number} i
  * @returns {void}
  */
-const resume = (L, r, i) => L.continueWith(r.state, i, ...r.args);
+const resume = (L, r, i) => L.continueWith(r, i);
 
 const DAT = resumeWith(dat);
 

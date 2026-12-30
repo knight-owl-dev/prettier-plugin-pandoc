@@ -146,7 +146,7 @@ function toColSpecs(aligns, widths) {
  */
 export function widthsFromIndices(columns, indices) {
   if (indices.length === 0) return [];
-  const textWidth = Math.max(columns, indices.at(-1));
+  const textWidth = Math.max(columns, indices[indices.length - 1]);
   const lengths = indices.map((index, i) => index - (indices[i - 1] ?? 0));
   const n = lengths.length;
   if (n >= 2 && lengths[n - 1] < lengths[n - 2]) {
@@ -300,10 +300,10 @@ export function gridTableWith(blocks) {
       table.colSpecs,
       ctx.state.options.columns,
     );
-    const specs = table.colSpecs.map(([align], k) => [
-      ALIGNMENTS[align],
-      colWidth(widths[k]),
-    ]);
+    const specs = table.colSpecs.map(
+      /** @returns {import('../ast/nodes.js').ColSpec} */
+      ([align], k) => [ALIGNMENTS[align], colWidth(widths[k])],
+    );
     const headLen = table.head ?? 0;
     const headRows = rowList.slice(0, headLen);
     let bodyRows = rowList.slice(headLen);

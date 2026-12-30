@@ -162,7 +162,9 @@ const dashedLines = many1(dashedLine);
  */
 function indicesOf(indent, dashes) {
   const indices = [indent];
-  for (const [, width] of dashes) indices.push(indices.at(-1) + width);
+  for (const [, width] of dashes) {
+    indices.push(indices[indices.length - 1] + width);
+  }
   return indices;
 }
 
@@ -475,7 +477,7 @@ const multilineRow = (indices) => {
     if (lines === FAIL) return FAIL;
     const cells = cellsOf(ctx, columns(ctx.text, lines));
     if (cells === FAIL) return FAIL;
-    const last = lines.at(-1);
+    const last = lines[lines.length - 1];
     return { cells, start: lines[0].from, end: last.from + last.line.length };
   };
 };
@@ -528,9 +530,11 @@ function multilineTableHeader(headless) {
     if (dashes === FAIL || newline(ctx) === FAIL) return FAIL;
     const indices = indicesOf(indent, dashes);
     indices[indices.length - 1]++;
-    const lines = headless ? [peekLine(ctx)] : content;
-    if (lines[0] === FAIL) return FAIL;
-    const split = lines.map(({ line }) => columnTexts(line, indices));
+    const next = headless ? peekLine(ctx) : null;
+    if (next === FAIL) return FAIL;
+    const split = (next === null ? content : [next]).map(({ line }) =>
+      columnTexts(line, indices),
+    );
     const aligns = dashes.map(([length], k) =>
       alignType(
         split.map((pieces) => pieces[k]),
@@ -544,7 +548,7 @@ function multilineTableHeader(headless) {
     }));
     const cells = cellsOf(ctx, columns(text, withSpans).map(trimSource));
     if (cells === FAIL) return FAIL;
-    const last = content.at(-1);
+    const last = content[content.length - 1];
     const end = last.from + last.line.length;
     return { heads: [{ cells, start: content[0].from, end }], aligns, indices };
   });

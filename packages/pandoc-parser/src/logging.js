@@ -78,9 +78,10 @@ export function report(ctx, msg) {
  */
 export function unlogged(ctx, f) {
   const log = logOf(ctx);
-  const logged = log?.length;
+  if (log === undefined) return f();
+  const logged = log.length;
   const value = f();
-  if (log) log.length = logged;
+  log.length = logged;
   return value;
 }
 

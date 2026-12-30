@@ -14,7 +14,7 @@ import { isSpace } from './data-char.js';
  * @returns {[number, string] | null}
  */
 export function numUnit(s) {
-  const nums = /^[0-9.]*/.exec(s)[0];
+  const [nums] = s.match(/^[0-9.]*/) ?? [''];
   if (!/^[0-9]+(\.[0-9]+)?$/.test(nums)) return null;
   let unit = s.slice(nums.length);
   while (unit !== '' && isSpace(unit)) {

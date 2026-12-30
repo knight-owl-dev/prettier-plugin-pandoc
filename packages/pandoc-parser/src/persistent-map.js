@@ -85,7 +85,10 @@ function lookup(node, key, h, level) {
   const slot = node[slotOf(h, level)];
   if (slot === undefined) return undefined;
   if (slot instanceof Leaf) return slot.key === key ? slot : undefined;
-  if (level === LEVELS - 1) return slot.find((leaf) => leaf.key === key);
+  if (level === LEVELS - 1) {
+    const bucket = /** @type {Leaf<V>[]} */ (slot);
+    return bucket.find((leaf) => leaf.key === key);
+  }
   return lookup(slot, key, h, level + 1);
 }
 
@@ -107,7 +110,9 @@ function insert(node, leaf, h, level) {
   if (slot === undefined || (slot instanceof Leaf && slot.key === leaf.key)) {
     copy[i] = leaf;
   } else if (level === LEVELS - 1) {
-    const bucket = slot instanceof Leaf ? [slot] : slot;
+    const bucket = /** @type {Leaf<V>[]} */ (
+      slot instanceof Leaf ? [slot] : slot
+    );
     copy[i] = [...bucket.filter((l) => l.key !== leaf.key), leaf];
   } else if (slot instanceof Leaf) {
     const child = insert(new Array(WIDTH), slot, hash(slot.key), level + 1);

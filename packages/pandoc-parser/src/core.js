@@ -64,7 +64,7 @@ export const FAIL = Symbol('FAIL');
  *   failure, `pos` where it stopped: past 0 if it consumed.
  */
 export function parse(p, text, state) {
-  const ctx = { text, pos: 0, state };
+  const ctx = /** @type {Context} */ ({ text, pos: 0, state });
   const value = p(ctx);
   return { value, pos: ctx.pos, state: ctx.state };
 }

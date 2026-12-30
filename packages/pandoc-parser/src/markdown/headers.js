@@ -98,6 +98,7 @@ function headingText(ctx, ends) {
     withoutTables(ctx, (c) => readHeadingText(c, ends)),
   );
   [ctx.pos, ctx.state] = [pos, state];
+  if (unresolved === FAIL) return FAIL;
   return { ils, raw, unresolved };
 }
 

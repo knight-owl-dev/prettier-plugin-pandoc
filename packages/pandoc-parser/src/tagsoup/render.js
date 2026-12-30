@@ -37,7 +37,7 @@ const XML_ESCAPES = new Map([
  * @returns {string}
  */
 export const escapeHTML = (text) =>
-  text.replace(/[&"<>']/g, (c) => XML_ESCAPES.get(c));
+  text.replace(/[&"<>']/g, (c) => XML_ESCAPES.get(c) ?? c);
 
 /**
  * The default options: `<br>` minimized, `<script>` raw.
@@ -103,13 +103,10 @@ export function renderTagsOptions(options, tags) {
     } else if (t.t === 'TagOpen' && options.rawTag(t.name)) {
       // To its closing tag, its text unescaped.
       let j = i;
-      while (
-        j < tags.length &&
-        !(tags[j].t === 'TagClose' && tags[j].name === t.name)
-      ) {
+      for (; j < tags.length; j++) {
         const x = tags[j];
+        if (x.t === 'TagClose' && x.name === t.name) break;
         out += x.t === 'TagText' ? x.text : tag(x);
-        j++;
       }
       i = j;
     } else {
