@@ -22,7 +22,8 @@ make fuzz-parser KIND=containers SEED=2
 `fuzz-print` formats random Markdown at random tab stops, widths and
 `proseWrap`, and asks the Pandoc CLI to read each output. `fuzz-parser` reads
 random documents with `pandoc-parser` and Pandoc. Its `KIND` is `markdown`,
-`containers`, `raw-tex` or `yaml`, read as Markdown at random tab stops, or
+`containers`, `raw-tex`, `yaml`, `yaml-keys` (explicit keys, `? k`) or
+`yaml-chars` (characters YAML refuses), read as Markdown at random tab stops, or
 `latex` and `latex-tables`, which take `EXT=+raw_tex-latex_macros`. Run several
 seeds; each draws other documents.
 

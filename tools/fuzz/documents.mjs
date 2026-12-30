@@ -438,3 +438,134 @@ export function yaml({ below, pick }) {
   );
   return `---\n${lines.join('\n')}\n...\n\nBody.\n`;
 }
+
+const KEY_NODES = [
+  ...['k', '"k"', "'k'", '*a', '[a]', '{a: b}', '|\n  k', '&b "k"', '!t "k"'],
+  ...['"a\n  b"', '', 'a: b', '- a'],
+];
+const KEY_GAPS = [
+  ...['', '', ' ', '\n', '\n  ', '\n\n', ' # c\n', ' # c\n  ', '\t', '\n '],
+];
+const AFTER_KEYS = [
+  ...['', '', '', 'x', '"j"', '[b]', '*a', '&c x', '!t', '|\n  x', '- x'],
+  ...[': y', 'x: y', '? z', '#x', ','],
+];
+const KEY_LINES = [
+  ...['z: &a q', 'k: [x]', 'k: {x: y}', 'k: "v"', 'k: *a', 'k: v', 'k:'],
+  ...['"k": v', ': v', '&b : v', '!t : v', '&b k: v', '? k', '? "k"', '? : v'],
+  ...['?', '? &b : v', '? !t', '? [x]', '? - x', '- x', '- : v', '- ? k'],
+  ...['- &b : v', '? |', '  t', '', '# c', '[x]: v', '{x: y}: v'],
+];
+const KEY_TAILS = [
+  ...['', '', '', '', ': w', ' : w', ':', ' # c', ' ? w', ' x', ' : w: u'],
+];
+
+/**
+ * Entries of a YAML mapping, one to three, each an explicit key, what comes
+ * between it and its value, and the value, any of them out of place; or an
+ * implicit key.
+ *
+ * @param {Random} r
+ * @returns {string}
+ */
+function keyEntries({ below, pick }) {
+  const entries = Array.from({ length: 1 + below(3) }, (_, k) => {
+    if (below(4) === 0) return `m${k}${pick(KEY_GAPS)}: ${pick(KEY_NODES)}\n`;
+    const key = pick(KEY_NODES).replaceAll('k', `k${k}`);
+    const end = pick(['\n', '\n', ' ']);
+    const value = pick([': v\n', ': v\n', ':\n  - v\n', '']);
+    return `? ${key}${pick(KEY_GAPS)}${pick(AFTER_KEYS)}${end}${value}`;
+  });
+  return entries.join('');
+}
+
+/**
+ * Lines of YAML mappings and sequences, one to six, each at its own indent.
+ *
+ * @param {Random} r
+ * @returns {string}
+ */
+function keyLines({ below, pick }) {
+  const lines = Array.from({ length: 1 + below(6) }, (_, k) => {
+    const line = pick(KEY_LINES).replace('k', `k${k}`).replace('&b', `&b${k}`);
+    return `${pick(['', '', '', '', '  ', ' '])}${line}${pick(KEY_TAILS)}\n`;
+  });
+  return lines.join('');
+}
+
+/**
+ * A YAML mapping of explicit and implicit keys, all in place, others nested in
+ * it up to two deep.
+ *
+ * @param {Random} r
+ * @param {number} [depth]
+ * @returns {string}
+ */
+function keysInPlace(r, depth = 0) {
+  const { below, pick } = r;
+  const at = '  '.repeat(depth);
+  const entries = Array.from({ length: 1 + below(4) }, (_, k) => {
+    const name = `k${depth}${k}`;
+    const key = pick([
+      ...[name, `"${name}"`, `'${name}'`, `&b${depth}${k} "${name}"`],
+      `!t ${name}`,
+    ]);
+    const value =
+      depth < 2 && below(3) === 0
+        ? `\n${keysInPlace(r, depth + 1)}`
+        : pick([
+            ...[' v\n', ' "v"\n', ' [a, b]\n', ' *a\n', '\n'],
+            ` |\n${at}  t\n${at}  u\n`,
+            `\n${at}- a\n${at}- ? "b"\n${at}  : c\n`,
+          ]);
+    if (below(3) === 0) return `${at}${key}${pick(['', ' '])}:${value}`;
+    const gap = pick([
+      ...['\n', '\n', ' # c\n', '\n\n', ' \n'],
+      `\n${at}# c\n`,
+    ]);
+    return `${at}? ${key}${gap}${below(6) === 0 ? '' : `${at}:${value}`}`;
+  });
+  return entries.join('');
+}
+
+/**
+ * A YAML metadata block of explicit keys (`? k`) among implicit ones, and a
+ * paragraph after it.
+ *
+ * @param {Random} r
+ * @returns {string}
+ */
+export function yamlKeys(r) {
+  const keys = r.pick([keyEntries, keyLines, keysInPlace])(r);
+  return `---\nz: &a q\n${keys.replace(/\n?$/, '\n')}---\n\nBody.\n`;
+}
+
+// Characters YAML refuses, or takes in some places alone.
+const ODD_CHARS = [
+  ...['\x01', '\x7f', '\x80', '\x85', '\x93', '\x9f', '\xa0'],
+  ...['\ufeff', '\ufffd', '\ufffe', '\uffff'],
+];
+const CHAR_HOSTS = [
+  ...['a: b c', 'a: "b c"', "a: 'b c'", 'a: |\n  b\n  c', 'a: >-\n  b\n  c'],
+  ...['a: [b, "c", \'d\']', '- "x"\n- y', '"k": v', '? "k"\n: v', '# note'],
+  ...['a: b # note', 'a: &x "b"\nc: *x', 'a: !t "b"', 'a: "b\n  c"'],
+  ...['a: {b: "c", d: e}', 'a: "b"\n--- \nc: d', 'a: *nope', 'a: [b'],
+];
+
+/**
+ * A paragraph and a YAML metadata block with one or two odd characters
+ * anywhere in it.
+ *
+ * @param {Random} r
+ * @returns {string}
+ */
+export function yamlChars({ below, pick }) {
+  let text = Array.from({ length: 1 + below(2) }, (_, k) =>
+    pick(CHAR_HOSTS).replace(/^a:/, `a${k}:`),
+  ).join('\n');
+  for (let k = 1 + below(2); k > 0; k--) {
+    const at = below(text.length + 1);
+    text = text.slice(0, at) + pick(ODD_CHARS) + text.slice(at);
+  }
+  return `Body.\n\n---\n${text}\n...\n`;
+}

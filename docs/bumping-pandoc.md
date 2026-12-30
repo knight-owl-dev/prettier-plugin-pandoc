@@ -149,6 +149,8 @@ make fuzz-parser KIND=markdown SEED=1
 make fuzz-parser KIND=containers SEED=1
 make fuzz-parser KIND=raw-tex SEED=1
 make fuzz-parser KIND=yaml SEED=1
+make fuzz-parser KIND=yaml-keys SEED=1
+make fuzz-parser KIND=yaml-chars SEED=1
 make fuzz-parser KIND=latex EXT=+raw_tex-latex_macros SEED=1
 make fuzz-parser KIND=latex-tables EXT=+raw_tex-latex_macros SEED=1
 ```
