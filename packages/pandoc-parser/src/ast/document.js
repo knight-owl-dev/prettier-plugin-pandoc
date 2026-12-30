@@ -1,8 +1,25 @@
 // A whole document, and its JSON as `pandoc -t json` writes it.
+//
+// Ported from pandoc-types' `Text.Pandoc.Builder` and `Text.Pandoc.Definition`.
 
 import { DEFAULT_TAB_STOP } from '../options.js';
 import { sourceRanges } from '../sources.js';
 import { API_VERSION, Node } from './nodes.js';
+
+/** @typedef {import('../metadata.js').MetaValue} MetaValue */
+
+/**
+ * A document, as `pandoc -t json` writes it but for its nodes' spans.
+ *
+ * @see Text.Pandoc.Definition.Pandoc
+ * @typedef {{'pandoc-api-version': readonly number[], meta: Record<string, MetaValue>, blocks: Node[]}} Pandoc
+ */
+
+/**
+ * A block or inline in plain JSON, without a span.
+ *
+ * @typedef {{t: string, c?: unknown}} JsonNode
+ */
 
 /**
  * A document of `blocks`, with `meta` as Aeson encodes Pandoc's `Meta`: a
@@ -11,7 +28,8 @@ import { API_VERSION, Node } from './nodes.js';
  * @see Text.Pandoc.Builder.doc
  * @see Text.Pandoc.Definition.Pandoc
  * @param {Node[]} blocks
- * @param {Record<string, unknown>} [meta]
+ * @param {Record<string, MetaValue>} [meta]
+ * @returns {Pandoc}
  */
 export const doc = (blocks, meta = {}) => ({
   'pandoc-api-version': API_VERSION,
@@ -23,6 +41,7 @@ export const doc = (blocks, meta = {}) => ({
  * `value` as plain JSON with every node's span left out: what Pandoc's JSON
  * holds.
  *
+ * @see none: spans are the port's own
  * @param {unknown} value
  * @returns {unknown}
  */
@@ -54,9 +73,11 @@ const ATTR_AT = {
  * last of them, in place of one so named. As Pandoc's `sourcepos` does,
  * metadata goes without.
  *
- * @param {ReturnType<typeof doc>} doc
+ * @see none: Pandoc's Markdown reader has no `sourcepos`
+ * @param {Pandoc} doc
  * @param {{path: string, text: string}[]} files
  * @param {{tabStop?: number, attribute?: string}} [options]
+ * @returns {Omit<Pandoc, 'blocks'> & {blocks: JsonNode[]}}
  */
 export function withPositions(
   doc,

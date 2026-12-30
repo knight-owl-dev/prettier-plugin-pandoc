@@ -35,10 +35,13 @@ export function fromYaml(n) {
   throw failures.reduce((a, b) => (b.offset < a.offset ? b : a));
 }
 
-// Aeson's zero, of exponent -1, as yamlet gives every zero.
+// Aeson's zero, of exponent -1, as yamlet-aeson gives every zero.
 const ZERO = { number: { coefficient: 0n, exponent: -1 } };
 
 /**
+ * A checked node as Aeson's value, or `FAILED`, its failures added to
+ * `failures`.
+ *
  * @see Yamlet.Aeson.FromYaml
  * @param {Node} n
  * @param {Failure[]} failures
@@ -69,6 +72,7 @@ function parseValue(n, failures) {
  * @see Text.Pandoc.MetaFields.fromList
  * @param {Node} n
  * @param {Failure[]} failures
+ * @returns {Map<string, Value> | typeof FAILED}
  */
 function entries(n, failures) {
   const out = new Map();

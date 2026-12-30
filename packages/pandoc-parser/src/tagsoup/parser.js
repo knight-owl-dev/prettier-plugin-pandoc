@@ -82,9 +82,17 @@ export function parseOptionsEntities(lookup) {
  * The default options, resolving references as HTML5 does.
  *
  * @see Text.HTML.TagSoup.Options.parseOptions
+ * @type {ParseOptions}
  */
 export const parseOptions = parseOptionsEntities(lookupEntity);
 
+/**
+ * A warning about the input.
+ *
+ * @see Text.HTML.TagSoup.Type.TagWarning
+ * @param {string} text
+ * @returns {Tag}
+ */
 const warning = (text) => ({ t: 'TagWarning', text });
 
 /**
@@ -94,6 +102,7 @@ const warning = (text) => ({ t: 'TagWarning', text });
  * @see Text.HTML.TagSoup.Type.positionChar
  * @param {Lexer} lexer
  * @param {number} from
+ * @returns {(offset: number) => Tag} Quickest with offsets that rise.
  */
 function positionsOf(lexer, from) {
   let [at, row, column] = [from, 1, 1];
@@ -117,6 +126,7 @@ function positionsOf(lexer, from) {
  * @see Text.HTML.TagSoup.Implementation.entityChr
  * @param {boolean} hex
  * @param {string} digits
+ * @returns {string}
  */
 function entityChr(hex, digits) {
   const code = BigInt(hex ? `0x${digits}` : digits);
@@ -145,6 +155,7 @@ export function* parseTagsOptions(options, text, from = 0, suffix = '') {
  *
  * @see Text.HTML.TagSoup.Parser.parseTags
  * @param {string} text
+ * @returns {Generator<Tag>}
  */
 export const parseTags = (text) => parseTagsOptions(parseOptions, text);
 
@@ -304,8 +315,31 @@ function* output(options, lexer, positionAt) {
   }
 }
 
+/**
+ * Whether there is a tag, and it is text.
+ *
+ * @see Text.HTML.TagSoup.Type.isTagText
+ * @param {Tag | undefined} tag
+ * @returns {boolean}
+ */
 const isText = (tag) => tag?.t === 'TagText';
+
+/**
+ * Whether there is a tag, and it is a position.
+ *
+ * @see Text.HTML.TagSoup.Type.isTagPosition
+ * @param {Tag | undefined} tag
+ * @returns {boolean}
+ */
 const isPosition = (tag) => tag?.t === 'TagPosition';
+
+/**
+ * Whether there is a tag, and it is a warning.
+ *
+ * @see Text.HTML.TagSoup.Type.isTagWarning
+ * @param {Tag | undefined} tag
+ * @returns {boolean}
+ */
 const isWarning = (tag) => tag?.t === 'TagWarning';
 
 /**
@@ -364,8 +398,22 @@ function* tagTextMerge(tags) {
   }
 }
 
-// Each character in lower or upper case, as `StringLike`'s `map` does.
+/**
+ * Each character in lower case by itself: one never becomes two.
+ *
+ * @see Text.HTML.TagSoup.canonicalizeTags
+ * @param {string} s
+ * @returns {string}
+ */
 const lowerCase = (s) => [...s].map(toLower).join('');
+
+/**
+ * Each character in upper case by itself: one never becomes two.
+ *
+ * @see Text.HTML.TagSoup.canonicalizeTags
+ * @param {string} s
+ * @returns {string}
+ */
 const upperCase = (s) => [...s].map(toUpper).join('');
 
 /**
@@ -397,6 +445,7 @@ export function canonicalizeTag(tag) {
  * @see Text.HTML.TagSoup.(~==)
  * @param {Tag} tag
  * @param {Tag} pattern
+ * @returns {boolean}
  */
 export function tagMatches(tag, pattern) {
   if (tag.t !== pattern.t) return false;

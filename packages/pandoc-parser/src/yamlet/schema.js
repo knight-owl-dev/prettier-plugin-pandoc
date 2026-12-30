@@ -48,6 +48,7 @@ export const mapTag = `${CORE}map`;
  *
  * @see Yamlet.Value.valueTag
  * @param {Value} v
+ * @returns {string}
  */
 export function valueTag(v) {
   if (v === null) return nullTag;
@@ -88,6 +89,7 @@ export function resolvePlainExact(t) {
  *
  * @see Yamlet.Internal.Schema.startsNumber
  * @param {string} c
+ * @returns {boolean}
  */
 export const startsNumber = (c) =>
   (c >= '0' && c <= '9') || c === '-' || c === '+' || c === '.';
@@ -128,9 +130,22 @@ export function resolveTaggedExact(tag, t) {
   }
 }
 
+/**
+ * The text of a null, plain or under its tag.
+ *
+ * @see Yamlet.Internal.Schema.isNull
+ * @param {string} t
+ * @returns {boolean}
+ */
 const isNull = (t) =>
   t === '' || t === '~' || t === 'null' || t === 'Null' || t === 'NULL';
 
+/**
+ * The booleans, by the texts that write them.
+ *
+ * @see Yamlet.Internal.Schema.readBool
+ * @type {Map<string, boolean>}
+ */
 const BOOLS = new Map([
   ['true', true],
   ['True', true],
@@ -140,6 +155,13 @@ const BOOLS = new Map([
   ['FALSE', false],
 ]);
 
+/**
+ * The boolean `t` writes, or null.
+ *
+ * @see Yamlet.Internal.Schema.readBool
+ * @param {string} t
+ * @returns {boolean | null}
+ */
 const readBool = (t) => BOOLS.get(t) ?? null;
 
 /**
@@ -147,11 +169,18 @@ const readBool = (t) => BOOLS.get(t) ?? null;
  *
  * @see Yamlet.Internal.Schema.isYaml11Bool
  * @param {string} t
+ * @returns {boolean}
  */
 export const isYaml11Bool = (t) =>
   /^(?:[yYnN]|yes|Yes|YES|on|On|ON|no|No|NO|off|Off|OFF)$/.test(t);
 
-// [-+]?[0-9]+, 0o[0-7]+ or 0x[0-9a-fA-F]+.
+/**
+ * The integer `t` writes, or null: [-+]?[0-9]+, 0o[0-7]+ or 0x[0-9a-fA-F]+.
+ *
+ * @see Yamlet.Internal.Schema.readInt
+ * @param {string} t
+ * @returns {bigint | null}
+ */
 function readInt(t) {
   if (/^0o[0-7]+$/.test(t) || /^0x[0-9a-fA-F]+$/.test(t)) return BigInt(t);
   const m = /^([-+]?)([0-9]+)$/.exec(t);
@@ -189,6 +218,13 @@ function readFloat(t) {
   return f === null || !negative ? f : { ...f, value: negateFloat(f.value) };
 }
 
+/**
+ * The float `t` writes, its sign and `.nan` aside, or null.
+ *
+ * @see Yamlet.Internal.Schema.unsigned
+ * @param {string} t
+ * @returns {{value: FloatValue, exact: boolean} | null}
+ */
 function unsigned(t) {
   if (INFINITY.test(t)) return { value: 'Infinity', exact: true };
   const m = DECIMAL.exec(t);
@@ -199,7 +235,14 @@ function unsigned(t) {
   return decimal(int + frac, e);
 }
 
-// The digits times 10^e; past the limit, infinity or zero, not exact.
+/**
+ * The digits times 10^e; past the limit, infinity or zero, not exact.
+ *
+ * @see Yamlet.Internal.Schema.decimal
+ * @param {string} ds
+ * @param {bigint} e
+ * @returns {{value: FloatValue, exact: boolean}}
+ */
 function decimal(ds, e) {
   const c = BigInt(ds);
   if (c === 0n) return { value: { coefficient: 0n, exponent: 0 }, exact: true };
@@ -212,6 +255,13 @@ function decimal(ds, e) {
   return { value: { coefficient: c, exponent: Number(e) }, exact: true };
 }
 
+/**
+ * A float with its sign changed: zero has one only as `NegativeZero`.
+ *
+ * @see Yamlet.Internal.Schema.negateFloat
+ * @param {FloatValue} f
+ * @returns {FloatValue}
+ */
 function negateFloat(f) {
   if (f === 'NegativeZero') return { coefficient: 0n, exponent: 0 };
   if (f === 'Infinity') return 'NegativeInfinity';

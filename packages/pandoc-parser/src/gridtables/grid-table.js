@@ -21,16 +21,23 @@ import { charWidth, realLength } from '../text-width.js';
  */
 
 /**
- * A cell with content, spanning `rowSpan` rows and `colSpan` columns, or
- * one a spanning cell covers.
+ * A cell with content, spanning `rowSpan` rows and `colSpan` columns.
  *
- * @see Text.GridTable.ArrayTable.GridCell
- * @typedef {{content: CellLine[], rowSpan: number, colSpan: number} | {continues: [number, number]}} GridCell
+ * @see Text.GridTable.ArrayTable.ContentCell
+ * @typedef {{content: CellLine[], rowSpan: number, colSpan: number}} ContentCell
  */
 
 /**
- * A table: its cells by row and column, the rows its head and foot end at,
- * and each column's alignment and width.
+ * A cell with content, or one a spanning cell covers: that one's row and
+ * column.
+ *
+ * @see Text.GridTable.ArrayTable.GridCell
+ * @typedef {ContentCell | {continues: [number, number]}} GridCell
+ */
+
+/**
+ * A table: its cells by row and column, its head's last row and its foot's
+ * first, null for none, and each column's alignment and width.
  *
  * @see Text.GridTable.ArrayTable.ArrayTable
  * @typedef {object} ArrayTable
@@ -41,12 +48,85 @@ import { charWidth, realLength } from '../text-width.js';
  * @property {number[]} rowSeps The character rows of the rows' borders.
  */
 
+/**
+ * A character written, and its source offset.
+ *
+ * @typedef {{c: string, at: number}} Written
+ */
+
+/**
+ * A grid character: one written (`c`, at `at`), one after zero-width ones
+ * (`zw` before it), a wide one's padding, or a short line's.
+ *
+ * @see Text.GridTable.Trace.GChar
+ * @typedef {{k: 'C', c: string, at: number} | {k: 'CZ', zw: Written[], c: string, at: number} | {k: 'WP'} | {k: 'Missing'}} GChar
+ */
+
+/**
+ * Lines as grid characters, row after row.
+ *
+ * @see Text.GridTable.Trace.CharGrid
+ * @typedef {{flat: GChar[], height: number, width: number}} CharGrid
+ */
+
+/**
+ * A column a separator line marks: where it starts and its closing `+`, and
+ * its alignment.
+ *
+ * @see Text.GridTable.Trace.ColSpec
+ * @typedef {{colStart: number, colEnd: number, align: string}} ColSpec
+ */
+
+/**
+ * A separator line of `=`: its row and its columns.
+ *
+ * @see Text.GridTable.Trace.PartSeparator
+ * @typedef {{line: number, specs: ColSpec[]}} PartSeparator
+ */
+
+/**
+ * What tracing a cell from its top-left corner finds: its bottom-right
+ * corner, and the row and column borders seen.
+ *
+ * @see Text.GridTable.Trace.ScanResult
+ * @typedef {{bottom: number, right: number, rowseps: Set<number>, colseps: Set<number>}} ScanResult
+ */
+
+/**
+ * A traced cell: its lines and the borders around it.
+ *
+ * @see Text.GridTable.Trace.CellTrace
+ * @typedef {{content: CellLine[], left: number, right: number, top: number, bottom: number}} CellTrace
+ */
+
+/**
+ * What tracing a grid finds: its row and column borders, and its cells.
+ *
+ * @see Text.GridTable.Trace.TraceInfo
+ * @typedef {{rowSeps: Set<number>, colSeps: Set<number>, cells: CellTrace[]}} TraceInfo
+ */
+
+/**
+ * The offset past the spaces and tabs at `at`.
+ *
+ * @see Text.GridTable.Parse.skipSpaces
+ * @param {string} text
+ * @param {number} at
+ * @returns {number}
+ */
 const skipSpaces = (text, at) => {
   while (text[at] === ' ' || text[at] === '\t') at++;
   return at;
 };
 
-// `:`? dashes `:`? `+`: where it ends, or -1.
+/**
+ * Where a column of the first line ends, `:`? dashes `:`? `+`, or -1.
+ *
+ * @see Text.GridTable.Parse.gridPart
+ * @param {string} text
+ * @param {number} at
+ * @returns {number}
+ */
 function gridPart(text, at) {
   if (text[at] === ':') at++;
   const dashes = at;
@@ -94,11 +174,13 @@ export function gridTable(text, from) {
 }
 
 /**
- * A line opening with `+` or `|`, its end stripped, and where it ends.
+ * A line opening with `+` or `|`, its end stripped, and where the next
+ * starts; null for another line, or one the text ends without a line feed.
  *
  * @see Text.GridTable.Parse.tableLine
  * @param {string} text
  * @param {number} at
+ * @returns {{line: Line, end: number} | null}
  */
 function tableLine(text, at) {
   if (text[at] !== '+' && text[at] !== '|') return null;
@@ -109,8 +191,6 @@ function tableLine(text, at) {
   return { line: { text: line, at }, end: end + 1 };
 }
 
-// A grid character: one written (`c`, at `at`), one after zero-width ones
-// (`zw` before it), a wide one's padding, or a short line's.
 const WP = Object.freeze({ k: 'WP' });
 const MISSING = Object.freeze({ k: 'Missing' });
 
@@ -122,6 +202,7 @@ const MISSING = Object.freeze({ k: 'Missing' });
  *
  * @see Text.GridTable.Trace.toCharGrid
  * @param {Line[]} lines
+ * @returns {CharGrid}
  */
 function toCharGrid(lines) {
   const width = Math.max(0, ...lines.map((l) => realLength(l.text)));
@@ -130,8 +211,15 @@ function toCharGrid(lines) {
   return { flat, height: lines.length, width };
 }
 
-// A line's grid characters, `width` of them unless it ends in zero-width
-// ones.
+/**
+ * A line's grid characters, `width` of them unless it ends in zero-width
+ * ones.
+ *
+ * @see Text.GridTable.Trace.toCharGrid
+ * @param {Line} line
+ * @param {number} width
+ * @returns {GChar[]}
+ */
 function gridChars({ text, at }, width) {
   const row = [];
   let i = 0;
@@ -166,15 +254,44 @@ function gridChars({ text, at }, width) {
   return row;
 }
 
-// The character at row `i`, column `j`, from 1; undefined outside.
+/**
+ * The grid character at row `i`, column `j`; undefined outside.
+ *
+ * @see none: stands in for Data.Array's (!)
+ * @param {CharGrid} grid
+ * @param {number} i
+ * @param {number} j
+ * @returns {GChar | undefined}
+ */
 const at = (grid, i, j) =>
   j >= 1 && j <= grid.width
     ? grid.flat[(i - 1) * grid.width + (j - 1)]
     : undefined;
+
+/**
+ * The character written at row `i`, column `j`; undefined for any other, one
+ * after zero-width characters included.
+ *
+ * @see none: stands in for Data.Array's (!)
+ * @param {CharGrid} grid
+ * @param {number} i
+ * @param {number} j
+ * @returns {string | undefined}
+ */
 const charAt = (grid, i, j) => {
   const g = at(grid, i, j);
   return g?.k === 'C' ? g.c : undefined;
 };
+
+/**
+ * Whether the grid has a row `i` and a column `j`.
+ *
+ * @see none: stands in for Data.Array's inRange
+ * @param {CharGrid} grid
+ * @param {number} i
+ * @param {number} j
+ * @returns {boolean}
+ */
 const inRange = (grid, i, j) =>
   i >= 1 && i <= grid.height && j >= 1 && j <= grid.width;
 
@@ -184,6 +301,9 @@ const inRange = (grid, i, j) =>
  *
  * @see Text.GridTable.Trace.colSpecsInLine
  * @param {string} c
+ * @param {CharGrid} grid
+ * @param {number} i
+ * @returns {ColSpec[] | null}
  */
 function colSpecsInLine(c, grid, i) {
   if (charAt(grid, i, 1) !== '+') return null;
@@ -220,6 +340,8 @@ function colSpecsInLine(c, grid, i) {
  * The rows of separator lines of `=`, which part head, body and foot.
  *
  * @see Text.GridTable.Trace.findSeparators
+ * @param {CharGrid} grid
+ * @returns {PartSeparator[]}
  */
 function findSeparators(grid) {
   const seps = [];
@@ -234,6 +356,9 @@ function findSeparators(grid) {
  * The grid with the given rows' `=` and `:` made `-`.
  *
  * @see Text.GridTable.Trace.convertToNormalLines
+ * @param {number[]} sepLines
+ * @param {CharGrid} grid
+ * @returns {CharGrid}
  */
 function convertToNormalLines(sepLines, grid) {
   const flat = grid.flat.slice();
@@ -249,17 +374,30 @@ function convertToNormalLines(sepLines, grid) {
 }
 
 /**
- * A cell traced from its top-left corner: its bottom-right corner, and the
- * row and column borders seen. Right along its top to a `+` it can trace
- * down, left and up from, else further right, else the last cell of a
- * short row.
+ * A cell traced from its top-left corner, null where none starts. Right
+ * along its top to a `+` it can trace down, left and up from, else further
+ * right, else the last cell of a short row.
  *
  * @see Text.GridTable.Trace.scanRight
+ * @param {CharGrid} grid
+ * @param {number} top
+ * @param {number} left
+ * @returns {ScanResult | null}
  */
 const scanRight = (grid, top, left) =>
   scanRightFrom(grid, top, left, left + 1, new Set());
 
-// `scanRight` from column `from`, the borders seen before it in `colseps`.
+/**
+ * `scanRight` from column `from`, the borders seen before it in `colseps`.
+ *
+ * @see Text.GridTable.Trace.scanRight
+ * @param {CharGrid} grid
+ * @param {number} top
+ * @param {number} left
+ * @param {number} from
+ * @param {Set<number>} colseps
+ * @returns {ScanResult | null}
+ */
 function scanRightFrom(grid, top, left, from, colseps) {
   for (let j = from; ; j++) {
     if (!inRange(grid, top, j)) return null;
@@ -279,7 +417,18 @@ function scanRightFrom(grid, top, left, from, colseps) {
   }
 }
 
-/** @see Text.GridTable.Trace.scanDown */
+/**
+ * The cell whose right border goes down from its top at column `right`, to the
+ * first `+` that closes it; null where the border breaks. The grid's last
+ * column may lack it.
+ *
+ * @see Text.GridTable.Trace.scanDown
+ * @param {CharGrid} grid
+ * @param {number} top
+ * @param {number} left
+ * @param {number} right
+ * @returns {ScanResult | null}
+ */
 function scanDown(grid, top, left, right) {
   const rowseps = new Set();
   for (let i = top + 1; ; i++) {
@@ -298,7 +447,18 @@ function scanDown(grid, top, left, right) {
   }
 }
 
-/** @see Text.GridTable.Trace.scanLeft */
+/**
+ * The borders seen along a cell's bottom and up its left; null where either
+ * breaks.
+ *
+ * @see Text.GridTable.Trace.scanLeft
+ * @param {CharGrid} grid
+ * @param {number} top
+ * @param {number} left
+ * @param {number} bottom
+ * @param {number} right
+ * @returns {{rowseps: Set<number>, colseps: Set<number>} | null}
+ */
 function scanLeft(grid, top, left, bottom, right) {
   if (charAt(grid, bottom, left) !== '+') return null;
   const colseps = new Set();
@@ -311,7 +471,16 @@ function scanLeft(grid, top, left, bottom, right) {
   return rowseps === null ? null : { rowseps, colseps };
 }
 
-/** @see Text.GridTable.Trace.scanUp */
+/**
+ * The row borders seen up a cell's left; null where it breaks.
+ *
+ * @see Text.GridTable.Trace.scanUp
+ * @param {CharGrid} grid
+ * @param {number} top
+ * @param {number} left
+ * @param {number} bottom
+ * @returns {Set<number> | null}
+ */
 function scanUp(grid, top, left, bottom) {
   const rowseps = new Set();
   for (let i = top + 1; i <= bottom - 1; i++) {
@@ -323,11 +492,17 @@ function scanUp(grid, top, left, bottom) {
 }
 
 /**
- * The last cell of a row whose line is short: to the first row below that
- * ends it, its right border the grid's last column.
+ * The last cell of a row whose line is short, ending before column `right`:
+ * to the first row below that ends it, its right border the grid's last
+ * column; null for a line that is not short.
  *
  * @see Text.GridTable.Trace.lastCellInRow
  * @see Text.GridTable.Trace.scanRestOfLines
+ * @param {CharGrid} grid
+ * @param {number} top
+ * @param {number} left
+ * @param {number} right
+ * @returns {ScanResult | null}
  */
 function lastCellInRow(grid, top, left, right) {
   if (!inRange(grid, top, right) || at(grid, top, right) !== MISSING) {
@@ -346,7 +521,16 @@ function lastCellInRow(grid, top, left, right) {
   return null;
 }
 
-/** @see Text.GridTable.Trace.scanRightRestOfLine */
+/**
+ * Whether row `bottom` is a border from column `left` to its line's end, which
+ * may be short.
+ *
+ * @see Text.GridTable.Trace.scanRightRestOfLine
+ * @param {CharGrid} grid
+ * @param {number} left
+ * @param {number} bottom
+ * @returns {boolean}
+ */
 function scanRightRestOfLine(grid, left, bottom) {
   if (charAt(grid, bottom, left) !== '+') return false;
   for (let j = left + 1; j <= grid.width; j++) {
@@ -361,6 +545,11 @@ function scanRightRestOfLine(grid, left, bottom) {
  * A cell's lines, its borders left out: each character with its offset.
  *
  * @see Text.GridTable.Trace.getLines
+ * @param {CharGrid} grid
+ * @param {number} top
+ * @param {number} left
+ * @param {number} bottom
+ * @param {number} right
  * @returns {CellLine[]}
  */
 function getLines(grid, top, left, bottom, right) {
@@ -391,6 +580,8 @@ function getLines(grid, top, left, bottom, right) {
  * where one starts there, a traced cell's other corners queued.
  *
  * @see Text.GridTable.Trace.traceCharGrid
+ * @param {CharGrid} grid
+ * @returns {TraceInfo}
  */
 function traceCharGrid(grid) {
   const rowSeps = new Set([1]);
@@ -455,6 +646,13 @@ export function traceLines(lines) {
   return tableFromTraceInfo(traced, partSeps, specs1);
 }
 
+/**
+ * The set's numbers in order.
+ *
+ * @see none: stands in for Data.Set's toAscList
+ * @param {Set<number>} set
+ * @returns {number[]}
+ */
 const ascending = (set) => [...set].sort((a, b) => a - b);
 
 /**
@@ -464,6 +662,10 @@ const ascending = (set) => [...set].sort((a, b) => a - b);
  * at the one before a last separator that is the table's last line.
  *
  * @see Text.GridTable.Trace.tableFromTraceInfo
+ * @param {TraceInfo} traced
+ * @param {PartSeparator[]} partSeps
+ * @param {ColSpec[] | null} specs1 The first line's columns.
+ * @returns {ArrayTable}
  */
 function tableFromTraceInfo(traced, partSeps, specs1) {
   const rowseps = ascending(traced.rowSeps);
@@ -523,6 +725,7 @@ function tableFromTraceInfo(traced, partSeps, specs1) {
  *
  * @see Text.GridTable.rows
  * @param {ArrayTable} table
+ * @returns {ContentCell[][]}
  */
 export const rows = (table) =>
   table.cells.map((row) => row.filter((cell) => 'content' in cell));

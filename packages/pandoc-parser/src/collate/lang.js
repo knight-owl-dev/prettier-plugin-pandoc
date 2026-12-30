@@ -18,6 +18,9 @@
  */
 
 /**
+ * A tag of `language` and what `fields` gives, nothing else.
+ *
+ * @see Text.Collate.Lang.Lang
  * @param {string} language
  * @param {Partial<Lang>} [fields]
  * @returns {Lang}
@@ -51,7 +54,7 @@ export function lookupLang(l, pairs) {
   const collation = (x) =>
     x.extensions.find(([c]) => c === 'u')?.[1].find(([k]) => k === 'co')?.[1] ??
     null;
-  // Pandoc sorts the matches by (language, script, region, collation),
+  // Haskell sorts the matches by (language, script, region, collation),
   // all booleans, and takes the first of the best: a score orders them so.
   let best = null;
   for (const pair of pairs) {
@@ -74,6 +77,7 @@ export function lookupLang(l, pairs) {
  *
  * @see Text.Collate.Lang.renderLang
  * @param {Lang} l
+ * @returns {string}
  */
 export function renderLang(l) {
   const keyword = ([k, v]) => `-${k}${v === '' ? '' : `-${v}`}`;
@@ -89,21 +93,113 @@ export function renderLang(l) {
   );
 }
 
+/**
+ * Whether `c` is an ASCII letter.
+ *
+ * @see Text.Collate.Lang.isAsciiAlpha
+ * @param {string} c
+ * @returns {boolean}
+ */
 const isAsciiAlpha = (c) => /^[A-Za-z]$/.test(c);
+
+/**
+ * Whether `c` is an ASCII letter or digit.
+ *
+ * @see Text.Collate.Lang.isAsciiAlphaNum
+ * @param {string} c
+ * @returns {boolean}
+ */
 const isAsciiAlphaNum = (c) => /^[A-Za-z0-9]$/.test(c);
+
+/**
+ * Whether `c` is an ASCII digit.
+ *
+ * @see Data.Char.isDigit
+ * @param {string} c
+ * @returns {boolean}
+ */
 const isDigit = (c) => /^[0-9]$/.test(c);
+
+/**
+ * Whether each character of `t` passes `f`.
+ *
+ * @see Data.Text.all
+ * @param {string} t
+ * @param {(c: string) => boolean} f
+ * @returns {boolean}
+ */
 const all = (t, f) => [...t].every(f);
+
+/**
+ * Whether `t` has from `lo` to `hi` characters.
+ *
+ * @see Text.Collate.Lang.lengthBetween
+ * @param {number} lo
+ * @param {number} hi
+ * @param {string} t
+ * @returns {boolean}
+ */
 const lengthBetween = (lo, hi, t) => {
   const n = [...t].length;
   return n >= lo && n <= hi;
 };
+
+/**
+ * The test for a subtag of `n` letters.
+ *
+ * @see Text.Collate.Lang.alphas
+ * @param {number} n
+ * @returns {(t: string) => boolean}
+ */
 const alphas = (n) => (t) => all(t, isAsciiAlpha) && [...t].length === n;
+
+/**
+ * The test for a subtag of `n` digits.
+ *
+ * @see Text.Collate.Lang.digits
+ * @param {number} n
+ * @returns {(t: string) => boolean}
+ */
 const digits = (n) => (t) => all(t, isDigit) && [...t].length === n;
+
+/**
+ * The test for a subtag of `lo` to `hi` letters.
+ *
+ * @see Text.Collate.Lang.alphasBetween
+ * @param {number} lo
+ * @param {number} hi
+ * @returns {(t: string) => boolean}
+ */
 const alphasBetween = (lo, hi) => (t) =>
   all(t, isAsciiAlpha) && lengthBetween(lo, hi, t);
+
+/**
+ * The test for a subtag of `lo` to `hi` letters and digits.
+ *
+ * @see Text.Collate.Lang.alphanumsBetween
+ * @param {number} lo
+ * @param {number} hi
+ * @returns {(t: string) => boolean}
+ */
 const alphanumsBetween = (lo, hi) => (t) =>
   all(t, isAsciiAlphaNum) && lengthBetween(lo, hi, t);
+
+/**
+ * A subtag in lower case.
+ *
+ * @see Data.Text.toLower
+ * @param {string} t
+ * @returns {string}
+ */
 const toLower = (t) => t.toLowerCase();
+
+/**
+ * A subtag with its first letter upper case, the others lower.
+ *
+ * @see Data.Text.toTitle
+ * @param {string} t
+ * @returns {string}
+ */
 const toTitle = (t) => t.slice(0, 1).toUpperCase() + t.slice(1).toLowerCase();
 
 // Haskell's `isSpace`, as `T.takeWhile (not . isSpace)` stops at it.
