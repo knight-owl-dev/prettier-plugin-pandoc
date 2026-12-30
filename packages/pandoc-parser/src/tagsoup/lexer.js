@@ -154,8 +154,7 @@ const hexChar = (hex, c) =>
   isDigit(c) || (hex && ((c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')));
 
 /**
- * The tokens of `text` from `from`, then of `suffix`, read as though
- * appended without copying the text: `next()` lexes until one is ready.
+ * The tokens of `text` from `from`: `next()` lexes until one is ready.
  *
  * @see Text.HTML.TagSoup.Specification.parse
  */
@@ -165,12 +164,9 @@ export class Lexer {
    *
    * @param {string} text
    * @param {number} [from]
-   * @param {string} [suffix]
    */
-  constructor(text, from = 0, suffix = '') {
+  constructor(text, from = 0) {
     this.text = text;
-    this.suffix = suffix;
-    this.length = text.length + suffix.length;
     /** @type {Out[]} */
     this.out = [];
     this.read = 0;
@@ -208,8 +204,7 @@ export class Lexer {
    * @returns {string}
    */
   hd(i) {
-    if (i >= this.length) return '\0';
-    if (i >= this.text.length) return this.suffix[i - this.text.length];
+    if (i >= this.text.length) return '\0';
     return this.text.slice(i, i + codePointLength(this.text, i));
   }
 
@@ -221,19 +216,18 @@ export class Lexer {
    * @returns {number}
    */
   tl(i) {
-    if (i >= this.length) return i;
-    return i >= this.text.length ? i + 1 : i + codePointLength(this.text, i);
+    return i >= this.text.length ? i : i + codePointLength(this.text, i);
   }
 
   /**
-   * Whether the text and its suffix end at `i`: a `\0` may be written.
+   * Whether the text ends at `i`: a `\0` may be written.
    *
    * @see Text.HTML.TagSoup.Implementation.eof
    * @param {number} i
    * @returns {boolean}
    */
   eof(i) {
-    return i >= this.length;
+    return i >= this.text.length;
   }
 
   /**
@@ -245,11 +239,7 @@ export class Lexer {
    * @returns {number}
    */
   nextAfter(i, s) {
-    const end = i + s.length;
-    const own = this.text.slice(i, end);
-    const from = Math.max(0, i - this.text.length);
-    const tail = this.suffix.slice(from, end - this.text.length);
-    return own + tail === s ? end : -1;
+    return this.text.startsWith(s, i) ? i + s.length : -1;
   }
 
   /**

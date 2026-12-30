@@ -373,8 +373,7 @@ const isPI = (s) => s.startsWith('?');
  * The tag at the position where `f` holds of it, and its text, read: the
  * first tag TagSoup finds in the rest of the input, its names lower case.
  * A tag or comment only, its name a name or a processing instruction's, and
- * not a URL's (`<https://example.org>`). A space added after the input puts
- * a position after a tag that ends it, which Pandoc works out.
+ * not a URL's (`<https://example.org>`).
  *
  * @see Text.Pandoc.Readers.HTML.htmlTag
  * @param {Context} ctx
@@ -388,7 +387,7 @@ export function htmlTag(ctx, f) {
   // need not lex a tag left open to the end, as it would at each `<`.
   let close = text.indexOf('>', start + 1);
   if (close === -1) return FAIL;
-  const tags = parseTagsOptions(OPTIONS, text, start, ' ');
+  const tags = parseTagsOptions(OPTIONS, text, start);
   if (tags.next().value?.t !== 'TagPosition') return FAIL;
   const found = tags.next().value;
   // No text, warning or position passes `htmlTag`'s cases: none is read
@@ -401,8 +400,10 @@ export function htmlTag(ctx, f) {
     return FAIL;
   }
   const tag = canonicalizeTag(found);
+  if (!f(tag)) return FAIL;
+  // The input's last tag has no position after it.
   const after = tags.next().value;
-  if (after?.t !== 'TagPosition' || !f(tag)) return FAIL;
+  const tagEnd = after?.t === 'TagPosition' ? after.offset : text.length;
   if (tag.t === 'TagComment') {
     // As many characters as the comment's text has, whatever they are.
     if (!text.startsWith('<!--', start)) return FAIL;
@@ -420,7 +421,7 @@ export function htmlTag(ctx, f) {
   }
   if (!(isName(name) || isPI(name)) || name.endsWith(':')) return FAIL;
   // To the first `>` at or past where TagSoup's tag ends.
-  while (close !== -1 && close + 1 < after.offset) {
+  while (close !== -1 && close + 1 < tagEnd) {
     close = text.indexOf('>', close + 1);
   }
   if (close === -1) return FAIL;

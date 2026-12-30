@@ -24,6 +24,10 @@ const CASES = {
   'over lines': 'a <a\nhref="u">x</a> <e>\n</e>\n\na <a\n\nb>',
   'unbalanced spans': 'a <span>b a </span> b a <span>*x</span>*',
   'in link text': '[a <b>]</b>](u)',
+  'an unclosed quote in a tag that ends its text':
+    '% a <a b=">\n\n[<a b=">](u) [é <a b="c" d=\'x>\ny>](u) [</a b=">](u)',
+  'an unclosed quote in a tag, text after it':
+    '% a <a b="> c\n\n[<a b="> c](u) <a b=">',
   'tags left open': 'a x<y and 3 <4 b\n\nc <b c="d',
 };
 
