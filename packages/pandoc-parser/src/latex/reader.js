@@ -4,8 +4,6 @@
 // Ported from Pandoc's `Text.Pandoc.Readers.LaTeX`. What it reads
 // outside the text it reads through its host's hooks: `common-state.js`.
 
-// @ts-nocheck
-
 import * as B from '../ast/builder.js';
 import { doc } from '../ast/document.js';
 import { DefaultDelim, DefaultStyle, Node, nullAttr } from '../ast/nodes.js';

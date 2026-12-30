@@ -4,8 +4,6 @@
 // command's output is made from its arguments, reordered and rewritten: it
 // spans nothing, where the command starts.
 
-// @ts-nocheck
-
 import * as B from '../ast/builder.js';
 import { Node } from '../ast/nodes.js';
 import { mapSpans } from '../ast/spans.js';

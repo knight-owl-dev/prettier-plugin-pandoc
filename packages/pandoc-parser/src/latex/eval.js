@@ -3,8 +3,6 @@
 //
 // Ported from Pandoc's `Text.Pandoc.Readers.LaTeX.Parsing`.
 
-// @ts-nocheck
-
 import { characterAt } from '../code-points.js';
 import { isAlpha as isLetter } from '../data-char.js';
 

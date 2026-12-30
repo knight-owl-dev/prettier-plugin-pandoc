@@ -1,9 +1,10 @@
 // Checks the documentation CLAUDE.md § Documentation requires of the repo's
 // JavaScript: each module's opening comment, each function's JSDoc block, its
-// types, and in pandoc-parser the Haskell it ports. Prints what is missing and
-// exits 1. It sees what a statement declares or assigns: a table that only names
-// functions passes, as does a parser inside a larger value. Runs in the ci-tools
-// image, on the prettier installed there.
+// types, and in pandoc-parser the Haskell it ports; and that no file turns
+// TypeScript's check off. Prints what is missing and exits 1. It sees what a
+// statement declares or assigns: a table that only names functions passes, as
+// does a parser inside a larger value. Runs in the ci-tools image, on the
+// prettier installed there.
 //
 //   node tools/lint-docs.mjs [PATH...]
 
@@ -372,6 +373,11 @@ function check(path) {
   const types = blocks.flatMap(({ value, start }) =>
     vague(value).map((why) => `${path}:${lineOf(start)} ${why}`),
   );
+  const unchecked = comments
+    .filter(({ value }) => /^[\s/*]*@ts-nocheck\b/.test(value))
+    .map(
+      ({ start }) => `${path}:${lineOf(start)} @ts-nocheck: types unchecked`,
+    );
   // The first declaration's block, or a type's, says nothing of the module.
   const shebang = text.match(/^#!.*\n/)?.[0] ?? '';
   const [first] = program.body;
@@ -387,6 +393,7 @@ function check(path) {
     ...(opens ? [] : [`${path}:1 the module: no opening comment`]),
     ...found,
     ...types,
+    ...unchecked,
   ];
 }
 
