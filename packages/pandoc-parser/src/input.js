@@ -7,6 +7,7 @@
 // newlines. So no parser sees a tab or a carriage return.
 
 import { codePointLength } from './code-points.js';
+import { positions } from './position.js';
 import { SourceText } from './source-text.js';
 
 const NEWLINES = 3;
@@ -75,6 +76,30 @@ export function readerInput(source, tabStop, newlines = NEWLINES) {
     text,
     toSource: (offset) => bounds[offset],
     input: inputOf(source, text, units),
+  };
+}
+
+/**
+ * The line and column of an offset in `source`, as the text Pandoc's reader
+ * parses counts them: a tab the columns it expands to, a byte order mark and
+ * a carriage return none.
+ *
+ * @param {string} source
+ * @param {number} tabStop
+ * @returns {(offset: number) => {line: number, column: number}} Both from 1.
+ */
+export function readerPositions(source, tabStop) {
+  const { text, toSource } = readerInput(source, tabStop, 0);
+  const { locate } = positions(text);
+  return (offset) => {
+    // The last place in the text at or before it: past all a tab's spaces.
+    let [lo, hi] = [0, text.length];
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (toSource(mid) <= offset) lo = mid;
+      else hi = mid - 1;
+    }
+    return locate(lo);
   };
 }
 

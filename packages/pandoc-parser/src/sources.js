@@ -8,6 +8,9 @@
 // file keeps positions of its own, which raw TeX's extent compares, so
 // `readMarkdown` takes the files as `sources`.
 
+import { readerPositions } from './input.js';
+import { lastStarting } from './source-text.js';
+
 /**
  * The text of `files` joined as Pandoc joins them, and where an offset in
  * it is: its file's path, and the offset there. An offset in what the join
@@ -40,4 +43,37 @@ export function toSources(files) {
   };
   const sources = pieces.map(({ path, at }) => ({ path, at }));
   return { text, sources, locate };
+}
+
+/**
+ * A span of `files`' joined text as Pandoc's `sourcepos` writes a range,
+ * `file@line:col-line:col`, its end exclusive: one range for each file it
+ * covers text of, `;` between them.
+ *
+ * @see Commonmark.Types.prettyRange
+ * @param {{path: string, text: string}[]} files
+ * @param {number} tabStop
+ * @returns {(start: number, end: number) => string}
+ */
+export function sourceRanges(files, tabStop) {
+  const { sources, locate } = toSources(files);
+  const places = files.map((f) => readerPositions(f.text, tabStop));
+  return (start, end) => {
+    const ranges = [];
+    let k = lastStarting(sources, start, true);
+    do {
+      const next = sources[k + 1]?.at ?? Number.POSITIVE_INFINITY;
+      const from = locate(Math.max(start, sources[k].at)).offset;
+      // The join's last newline is no file's: before it is the file's end.
+      const to = locate(Math.min(end, next - 1)).offset;
+      if (from < to || ranges.length === 0) {
+        const [a, b] = [places[k](from), places[k](Math.max(from, to))];
+        ranges.push(
+          `${sources[k].path}@${a.line}:${a.column}-${b.line}:${b.column}`,
+        );
+      }
+      k++;
+    } while (k < sources.length && sources[k].at < end);
+    return ranges.join(';');
+  };
 }

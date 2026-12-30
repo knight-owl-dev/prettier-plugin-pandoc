@@ -57,7 +57,7 @@
     "commonmark": {
       "version": "0.4",
       "sha256": "2baf8668f2d76e8a2ab4484593a0f0246ccf718c50e447d2bae479c56457396f",
-      "modules": ["Commonmark.Entity"]
+      "modules": ["Commonmark.Entity", "Commonmark.Types"]
     },
     "doclayout": {
       "version": "0.6.1",
