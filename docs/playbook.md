@@ -1,16 +1,16 @@
 # Maintainer playbook
 
 Recipes for the tools under `tools/`. Each runs by a `make` target in the
-compose `node` service (`docker-compose.yaml`): the test image's Node and
-Pandoc, no network, the repo mounted at `/work`. `make help` lists every target
-with its variables.
+compose `node` service (`docker-compose.yaml`) unless its recipe names another:
+the test image's Node and Pandoc, no network, the repo mounted at `/work`.
+`make help` lists every target with its variables.
 
-Every run stops after `TIMEOUT` seconds (default 480), a lint run after
-`LINT_TIMEOUT` (default 120): a hung parse otherwise blocks forever, and
-`timeout` inside the image cannot stop Node. A fuzz run of a larger `N` needs a
-larger `TIMEOUT`. Right after many files under the repo are deleted, a run can
-fail throughout while Docker Desktop's mount catches up, and passes when run
-again. Output the tools keep lands in `.scratch/`.
+Every run in that service stops after `TIMEOUT` seconds (default 480), a lint
+run after `LINT_TIMEOUT` (default 120): a hung parse otherwise blocks forever,
+and `timeout` inside the image cannot stop Node. A fuzz run of a larger `N`
+needs a larger `TIMEOUT`. Right after many files under the repo are deleted, a
+run can fail throughout while Docker Desktop's mount catches up, and passes when
+run again. Output the tools keep lands in `.scratch/`.
 
 ## Fuzz before a printer or parser PR
 
@@ -129,6 +129,32 @@ Writes the tables taken from upstream data (`*-table.js`, `abbreviations.js`,
 `uri-schemes.js`, `skylighting/syntaxes.js`) from the sources `upstream.json`
 names, fetched from Hackage into `.scratch/hackage/`. Run with nothing moved, it
 rewrites each as it is.
+
+## Check the citations
+
+```sh
+make citations
+make citations SHOW=none
+```
+
+Checks that each `@see` in `pandoc-parser` names a module `upstream.json`
+records and something that module defines, in the sources recorded there,
+fetched from Hackage into `.scratch/hackage/` by the `fetch` service, which has
+the network. `SHOW=none` lists the functions marked as the port's own, each with
+its reason. A stand-in for one of GHC's own libraries is one of these and says
+what it stands in for, `Data.Char` aside: `upstream.json` lists it, so its
+functions are cited, but Hackage has no source to check them in. A name that
+exists can still be the wrong one: compare a changed citation with the Haskell.
+
+## Check a change to comments
+
+```sh
+make comments-only
+make comments-only REF=HEAD~3
+```
+
+Fails on a JavaScript file that differs from where the branch left `REF` in more
+than its comments and layout. Runs in the `ci-tools` image.
 
 ## Lint a manuscript
 

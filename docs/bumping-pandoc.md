@@ -106,7 +106,8 @@ For each behavior row:
 
 1. Probe the input that shows it (`make probe`), at more than one tab stop where
    indentation is involved.
-2. Port the hunk where its `@see` points, as `CLAUDE.md` § Gotchas says.
+2. Port the hunk where its `@see` points, and cite the source of what it adds,
+   as `CLAUDE.md` § Documentation says.
 3. Add the input as a case to the module's test, compared against Pandoc.
 4. Prove the case catches the change: restore the source alone
    (`git show HEAD:<file> > <file>`), see the case fail, then put the port back
@@ -134,6 +135,9 @@ In `upstream.json`:
   the rest stay. A module is added or dropped as the `@see` names change.
 - `libraries`: each at the version `upstream.test.js` names, with the sha256 the
   drift README gives; one added or dropped with its port.
+
+`make citations` then reads the new sources: a name it no longer finds was moved
+or renamed upstream.
 
 `NOTICE.md` gains or loses a library with the port, and takes a license that
 changed (the library's diff shows its `LICENSE`); each package's copy follows.

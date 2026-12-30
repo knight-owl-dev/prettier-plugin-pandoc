@@ -14,7 +14,8 @@ DOCKER_TTY ?= $(if $(IS_TTY),-t)
 .PHONY: resolve test test-image lint lint-fix lint-actions lint-docker lint-js \
 	lint-js-fix lint-md lint-md-fix lint-md-fmt lint-md-fmt-fix lint-sh lint-spell help \
 	fuzz-print fuzz-parser shrink probe snapshots-diff snapshots-write bench \
-	bench-compare pandoc-drift pandoc-cases tables pandoc-lint bun-check release
+	bench-compare pandoc-drift pandoc-cases tables citations comments-only pandoc-lint \
+	bun-check release
 
 # Node, npm and Pandoc come from the compose services (docker-compose.yaml),
 # never the host. They run as the invoking user, so node_modules on the mount
@@ -88,6 +89,17 @@ pandoc-cases: test-image node_modules/.package-lock.json
 tables: test-image node_modules/.package-lock.json
 	@$(COMPOSE) run --rm -T fetch node tools/tables.mjs
 	@$(LINT_RUNNER) lint-js-fix
+
+# In the `fetch` service: it reads Hackage.
+citations: test-image
+	@$(COMPOSE) run --rm -T fetch node tools/citations.mjs '$(filter none,$(SHOW))'
+
+# In the ci-tools image, for its Git and its prettier. A worktree's history is in
+# the main checkout's `.git`, mounted where the worktree looks for it.
+comments-only:
+	@git=$$(git rev-parse --path-format=absolute --git-common-dir) \
+		&& docker run --rm -v "$$git:$$git:ro" -v "$(CURDIR):/work" -w /work \
+			$(CI_TOOLS_IMAGE) node tools/comments-only.mjs '$(REF)'
 
 pandoc-lint: test-image node_modules/.package-lock.json
 	@test -n "$(FILES)" || { echo "FILES=<file.md ...> [ARGS]" >&2; exit 2; }
@@ -207,6 +219,8 @@ help:
 	@echo "  make pandoc-drift      What moved upstream since the Pandoc the port was reviewed on"
 	@echo "  make pandoc-cases      Read Pandoc's own test cases with both [MATCH SHOW]"
 	@echo "  make tables            Generate the tables taken from upstream data again"
+	@echo "  make citations         Check each @see names what its Haskell module defines [SHOW]"
+	@echo "  make comments-only     Check a change is to comments alone, against REF (default main)"
 	@echo "  make pandoc-lint       Lint a manuscript (FILES=<file.md ...> [ARGS])"
 	@echo "  make bun-check         Compile pandoc-lint with Bun; check it lints as Node does"
 	@echo "  make release           Open a release PR (RELEASE=patch|minor|major|X.Y.Z, AUTOMERGE=1)"
