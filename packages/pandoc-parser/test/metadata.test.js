@@ -62,6 +62,12 @@ const CASES = {
   'a byte order mark before comments alone': yaml(
     '\ufeff# a\u2028\n\n\ufeff\ufeff # b\n\ufeff',
   ),
+  'missing keys': yaml(
+    'a:\n  &a : 1\nb:\n\n  !t &b : 2\nc:\n  - : 3\n  - &c : 4\nd:\n  e: 5\n  &d : 6\nf: &e\n  : 7\n&f : 8',
+  ),
+  'explicit keys': yaml(
+    '? "a"\n: 1\n? b\n  c\n\n# note\n: 2\n? &d "d" # note\n:\n  ? \'e\'\n  :\n    3\n? "f"\n? "g"\nh: 4\n\u00a0: x\n?\n: 5\n"i" : 6',
+  ),
   'blocks later in the document':
     'First.\n\n---\na: 1\n---\n\nMiddle.\n\n---\na: 2\nb: 3\n...\n\nEnd.',
   'a title block and YAML':
@@ -181,6 +187,25 @@ const DECODING = {
   'a sequence closed too far left': 'a:\n  - [b,\n  ]',
   'an explicit key closed too far left': '? [a,\n]\n: b',
   'a failure in the second document': 'a: 1\n--- *x',
+  'an explicit key that is a mapping of no key': '? # c\n  : v',
+  'one after a blank line': 'a: 1\n\n? : v',
+  'one with a tag': 'a: 1\n\n? !t : v',
+  'one after a failure to decode': '[c]: a\n?\n  : v',
+  'one before a failure to parse': '?\n  : v\na: [b,\n]',
+  "a key's colon after spaces": 'a: 1\nk  \n : v',
+  "a flow key's colon after a comment": 'a: 1\n[k] # c\n : v',
+  "an explicit key's alias against its colon": 'a: &k x\n? *k: v',
+  'a tag for no key, further in': 'a: {b: c}\n !t : v',
+  'a sequence closed too far left, before a key with no colon':
+    'a: [b,\n]\n? "k"x\n: v',
+  'a C1 control after an explicit key': '? "k"\x80\n: v',
+  'a byte order mark before a nested explicit key': 'a:\n  \ufeff? "k"\n  : v',
+  'a byte order mark before its indentation': 'a:\n\ufeff  ? "k"\n  : v',
+  'a byte order mark before a key with no colon': '\ufeffa: 1\nk\n  : v',
+  'a byte order mark after an explicit key': '? "k"\ufeff\n: v',
+  'a byte order mark after a quoted key': '"k"\ufeff: v',
+  "a key's colon on the next line": 'a: 1\nk\n : v',
+  "a key's colon after a comment": 'a: 1\nk # c\n  : v',
   'a C0 control, even quoted, before all else': '"a\x7f": [\nb: "\x01"',
   'a delete': 'a: x\x7fy',
   'a C1 control in a plain scalar': 'a: \x93b\x94',
@@ -200,6 +225,48 @@ for (const [name, body] of Object.entries(DECODING)) {
   test(`${name}: Pandoc's failure`, () => {
     const text = `Text.\n\n---\n${body}\n...\n`;
     assert.deepEqual(failure(text), pandocFailure(text));
+  });
+}
+
+// What the `yaml` package takes after a mapping's key, and yamlet doesn't:
+// where Pandoc's error is, in the port's own words.
+const CONTENT = 'unexpected content after a key';
+const AFTER_KEY = {
+  'text against its quote': ['a: 1\n? "k"x\n: v', CONTENT],
+  'text after a space': ["? 'k' x\n: v", CONTENT],
+  'text alone': ['? "k"x', CONTENT],
+  'an implicit key': ['? "k"x: v', CONTENT],
+  'another scalar, anchored': ['? "k" &a "j"\n: v', CONTENT],
+  'a sequence': ['? "k" [a]\n: v', CONTENT],
+  'a line further in, after a comment': ['? "k" # c\n\n  x\n: v', CONTENT],
+  'a mapping, anchored': ['? "k" &a j: 1\n: v', CONTENT],
+  'a mapping further in, with a tag': ['? "k"\n  !t j: 1\n: v', CONTENT],
+  'its colon against the value': ['? "k":v', "expected a space after ':'"],
+  'its colon further in, against the value': ['? "k"\n  :v', CONTENT],
+  'its colon after a space, against the value': [
+    '? "k" :v',
+    "expected a space after ':'",
+  ],
+  'text after an alias': ['a: &a k\n? *a x\n: v', CONTENT],
+  'text after a flow sequence': ['? [a]\n  x\n: v', CONTENT],
+  'text less indented than a block scalar': ['? |\n  k\n x\n: v', CONTENT],
+  'text, in a nested mapping before another': [
+    'a:\n  ? "k"x\n  : v\n? "j"y\n: w',
+    CONTENT,
+  ],
+  'text in a nested mapping': ['- a:\n    ? "k"x\n    : v', CONTENT],
+  'its colon further in': ['? "k"\n : v', "unexpected ':'"],
+  'a colon of no key further in': ['? k\n: a\n  :\n  - v', "unexpected ':'"],
+  'a second colon after a flow sequence': ['a: [b, c]: d', "unexpected ':'"],
+  'a second colon after a flow mapping': ['a: {b: c}: d', "unexpected ':'"],
+  "a block scalar's colon further in": ['? |\n  k\n : v', "unexpected ':'"],
+};
+
+for (const [name, [body, message]] of Object.entries(AFTER_KEY)) {
+  test(`after a key, ${name}: where Pandoc's failure is`, () => {
+    const text = `Text.\n\n---\n${body}\n...\n`;
+    const { line, column } = pandocFailure(text);
+    assert.deepEqual(failure(text), { line, column, message });
   });
 }
 

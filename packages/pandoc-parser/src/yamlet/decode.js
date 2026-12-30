@@ -4,8 +4,8 @@
 // conversion apply on top.
 //
 // Ported from yamlet's `Yamlet` and `Yamlet.Error`, and of its
-// `Yamlet.Internal.Parser` the checks of a stream's characters and of a flow
-// collection's closing bracket.
+// `Yamlet.Internal.Parser` the checks of a stream's characters, of what
+// follows a block mapping's key and of a flow collection's closing bracket.
 
 import { isAlias, isMap, isScalar, isSeq, parseAllDocuments } from 'yaml';
 import { isSpace } from '../data-char.js';
@@ -20,6 +20,9 @@ import {
 
 /** @typedef {import('./aeson.js').Value} Value */
 /** @typedef {import('./compose.js').Node} Node */
+/** @typedef {import('yaml').CST.Token} Token */
+/** @typedef {import('yaml').CST.CollectionItem} CollectionItem */
+/** @typedef {import('yaml').CST.FlowCollection} FlowCollection */
 
 /**
  * A document Pandoc cannot decode: its error, and the span in the text of
@@ -66,8 +69,7 @@ export function decodeAll(text) {
   const roots = docs.map((doc) => {
     if (doc.errors.length > 0) {
       const [{ message, pos }] = doc.errors;
-      if (QUOTED_ONLY.test(text[pos[0]])) throw invalidCharacter(text, pos[0]);
-      throw new YamlError(message, pos);
+      throw syntaxError(message, text, pos);
     }
     return syntax(doc.contents, text, -1, doc.range[0]);
   });
@@ -123,24 +125,74 @@ function restricted(text, roots) {
     if (scalar?.quoted) continue;
     if (m[0] !== BOM) throw invalidCharacter(text, at);
     if (scalar || !startsLine(text, at)) {
-      throw new YamlError('unexpected byte order mark', [at, at + 1]);
+      throw unexpectedMark(at);
     }
   }
 }
 
-/** @returns {Node[]} */
+/**
+ * The scalars in `n`, itself included, in the text's order.
+ *
+ * @see Yamlet.Internal.Parser.parseStream
+ * @param {Node} n
+ * @returns {Node[]}
+ */
 const scalarsOf = (n) =>
   n.kind === 'scalar'
     ? [n]
     : [...(n.items ?? []), ...(n.pairs ?? []).flat()].flatMap(scalarsOf);
 
-// Whether only byte order marks are before `at` on its line.
+/**
+ * Whether only byte order marks are before `at` on its line.
+ *
+ * @see Yamlet.Internal.Parser.Scan.isStartOfLine
+ * @param {string} text
+ * @param {number} at
+ * @returns {boolean}
+ */
 function startsLine(text, at) {
   let from = at;
   while (text[from - 1] === BOM) from -= 1;
   return from === 0 || '\r\n'.includes(text[from - 1]);
 }
 
+/**
+ * The error `message` at `span`, or the one that names the character there
+ * when only a quoted scalar holds it.
+ *
+ * @see Yamlet.Internal.Parser.parseStream
+ * @param {string} message
+ * @param {string} text
+ * @param {[number, number]} span
+ * @returns {YamlError}
+ */
+function syntaxError(message, text, span) {
+  const [at] = span;
+  if (QUOTED_ONLY.test(text[at])) return invalidCharacter(text, at);
+  if (text[at] === BOM) return unexpectedMark(at);
+  return new YamlError(message, span);
+}
+
+/**
+ * The error for a byte order mark at `at`.
+ *
+ * @see Yamlet.Internal.Parser.parseStream
+ * @param {number} at
+ * @returns {YamlError}
+ */
+const unexpectedMark = (at) =>
+  new YamlError('unexpected byte order mark', [at, at + 1]);
+
+/**
+ * The error for a character at `at` that YAML does not allow there, named by
+ * its code point: it may not show.
+ *
+ * @see Yamlet.Internal.Parser.parseStream
+ * @see Yamlet.Internal.Parser.Hints.codePointName
+ * @param {string} text
+ * @param {number} at
+ * @returns {YamlError}
+ */
 function invalidCharacter(text, at) {
   const hex = text.charCodeAt(at).toString(16).toUpperCase().padStart(4, '0');
   return new YamlError(`invalid character U+${hex}`, [at, at + 1]);
@@ -148,10 +200,10 @@ function invalidCharacter(text, at) {
 
 /**
  * A node of the `yaml` package's as yamlet's: a missing one an empty plain
- * scalar `at`. A flow collection closing at or left of the column of the
- * block collection it is in fails, as yamlet's parser fails it.
+ * scalar `at`. Fails, in the text's order, what yamlet's parser refuses and
+ * the package reads: see `afterKey` and `closing`.
  *
- * @see Yamlet.Internal.Parser.closing
+ * @see Yamlet.Internal.Parser.mkNode
  * @param {unknown} node
  * @param {string} text
  * @param {number} indent The column of the block collection it is in.
@@ -174,6 +226,8 @@ function syntax(node, text, indent, at) {
   if (isScalar(node)) {
     // The text before a tag the package knows, `!!binary`, resolves it.
     const plain = node.type === 'PLAIN';
+    // Before `afterKey`: a mark hides a `?`, and its colon looks misplaced.
+    if (plain && text[offset] === BOM) throw unexpectedMark(offset);
     const quoted = node.type.startsWith('QUOTE_');
     return { ...base, kind: 'scalar', plain, quoted, text: node.source };
   }
@@ -190,19 +244,177 @@ function syntax(node, text, indent, at) {
     };
   }
   if (!isMap(node)) throw new Error('the yaml package gave an unknown node');
-  const pairs = node.items.map(({ key, value }) => {
+  const pairs = node.items.map(({ key, value, srcToken }, index) => {
+    const from = block ? keyMapping(srcToken, text, inner) : null;
+    if (from !== null) {
+      const inKey = [child(key, from), child(value, from)];
+      const at = inKey[1].end;
+      const mapping = { offset: from, end: at, anchor: null, tag: null };
+      return [{ ...mapping, kind: 'map', pairs: [inKey] }, child(null, at)];
+    }
     const k = child(key, offset);
+    if (block) afterKey(srcToken, index === 0, k.end, text, inner);
     return [k, child(value, k.end)];
   });
   return { ...base, kind: 'map', pairs };
 }
 
-// A closing bracket first on its line, at or left of `indent`, fails.
+// The tokens between a key and what follows it.
+const BLANK = new Set(['space', 'newline', 'comment']);
+
+/**
+ * The first of `tokens` that is not blank.
+ *
+ * @see Yamlet.Internal.Parser.sSeparate
+ * @param {Token[]} tokens
+ * @returns {Token | undefined}
+ */
+const firstContent = (tokens) => tokens.find((token) => !BLANK.has(token.type));
+
+/**
+ * What follows a pair's key: its colon, where the text is right.
+ *
+ * @see Yamlet.Internal.Parser.nsLBlockMapEntry
+ * @param {CollectionItem} item
+ * @returns {Token | undefined}
+ */
+const nextAfterKey = ({ sep = [], value }) =>
+  firstContent(value ? [...sep, value] : sep);
+
+/**
+ * Whether a pair's key is explicit: `? a`.
+ *
+ * @see Yamlet.Internal.Parser.cLBlockMapExplicitEntry
+ * @param {CollectionItem} item
+ * @returns {boolean}
+ */
+const isExplicit = ({ start }) =>
+  start.some((token) => token.type === 'explicit-key-ind');
+
+/**
+ * Where a pair's explicit key starts when it is a mapping, `? : a`, its colon
+ * off the pair's column; else null. The `yaml` package takes that colon for
+ * the pair's own.
+ *
+ * @see Yamlet.Internal.Parser.cLBlockMapExplicitEntry
+ * @param {CollectionItem} item
+ * @param {string} text
+ * @param {number} indent The pair's column.
+ * @returns {number | null}
+ */
+function keyMapping(item, text, indent) {
+  const colon = nextAfterKey(item);
+  if (item.key || !isExplicit(item) || colon?.type !== 'map-value-ind') {
+    return null;
+  }
+  if (columnOf(text, colon.offset) === indent) return null;
+  const mark = item.start.findIndex((t) => t.type === 'explicit-key-ind');
+  return (firstContent(item.start.slice(mark + 1)) ?? colon).offset;
+}
+
+/**
+ * Fail a block mapping's pair whose key is not followed by its colon: on the
+ * key's line, or for an explicit key at the mapping's column. A pair with no
+ * key starts at that column, which the first pair sets. The `yaml` package
+ * takes the colon anywhere, and anything else for the value.
+ *
+ * @see Yamlet.Internal.Parser.cLBlockMapExplicitEntry
+ * @see Yamlet.Internal.Parser.nsLBlockMapImplicitEntry
+ * @param {CollectionItem} item The pair's tokens.
+ * @param {boolean} isFirst Whether the pair is its mapping's first.
+ * @param {number} end Where the key ends.
+ * @param {string} text
+ * @param {number} indent The mapping's column.
+ */
+function afterKey(item, isFirst, end, text, indent) {
+  const next = nextAfterKey(item);
+  if (next === undefined) return;
+  if (next.type !== 'map-value-ind') {
+    throw strayContent(item.key, next, end, text);
+  }
+  const fail = (message, at) => syntaxError(message, text, [at, at]);
+  if (isExplicit(item)) {
+    if (columnOf(text, next.offset) !== indent) {
+      throw fail("unexpected ':'", next.offset);
+    }
+  } else if (!item.key) {
+    const from = firstContent(item.start) ?? next;
+    if (!isFirst && columnOf(text, from.offset) !== indent) {
+      const isColon = from === next;
+      throw fail(
+        isColon ? "unexpected ':'" : 'unexpected indentation',
+        from.offset,
+      );
+    }
+  } else if (lineOf(text, next.offset) > end) {
+    // Past the spaces after the key, but not before a comment.
+    const [spaces] = /^[ \t]*/.exec(text.slice(end, next.offset));
+    const at = end + spaces.length;
+    throw fail("expected ':' after the key", text[at] === '#' ? end : at);
+  }
+}
+
+/**
+ * The error for content where a key's colon belongs.
+ *
+ * @see Yamlet.Internal.Parser.Hints.unexpected
+ * @param {Token | null | undefined} key
+ * @param {Token} content
+ * @param {number} end Where the key ends.
+ * @param {string} text
+ * @returns {YamlError}
+ */
+function strayContent(key, content, end, text) {
+  const fail = (message, at) => syntaxError(message, text, [at, at]);
+  if (key?.type === 'alias' && key.source.endsWith(':')) {
+    const message =
+      "the name of the alias includes the ':', write a space before ':' if the alias is a key";
+    return fail(message, end - 1);
+  }
+  // The `yaml` package reads a colon with no space after it as text.
+  const isBeside = lineOf(text, content.offset) <= end;
+  if (isBeside && text[content.offset] === ':') {
+    return fail("expected a space after ':'", content.offset + 1);
+  }
+  // A mapping's token starts at its first key, past the key's anchor or tag.
+  const first = content.type === 'block-map' ? content.items[0].start : [];
+  const { offset } = firstContent(first) ?? content;
+  return fail('unexpected content after a key', offset);
+}
+
+/**
+ * The offset the line of `offset` starts at.
+ *
+ * @see Yamlet.Internal.Parser.Scan.lineStartAt
+ * @param {string} text
+ * @param {number} offset
+ * @returns {number}
+ */
+const lineOf = (text, offset) => text.lastIndexOf('\n', offset - 1) + 1;
+
+/**
+ * The column of `offset`, from 0.
+ *
+ * @see Yamlet.Error.locate
+ * @param {string} text
+ * @param {number} offset
+ * @returns {number}
+ */
+const columnOf = (text, offset) => offset - lineOf(text, offset);
+
+/**
+ * Fail a flow collection whose closing bracket is at or left of `indent`: on
+ * a line of its own, too far left.
+ *
+ * @see Yamlet.Internal.Parser.closing
+ * @param {FlowCollection} token
+ * @param {string} text
+ * @param {number} indent The column of the block collection it is in.
+ */
 function closing(token, text, indent) {
   const [close] = token.end;
   if (close === undefined) return;
-  const column = close.offset - text.lastIndexOf('\n', close.offset - 1) - 1;
-  if (column > indent) return;
+  if (columnOf(text, close.offset) > indent) return;
   const kind = close.source === '}' ? 'mapping' : 'sequence';
   const message = `'${close.source}' is indented too little to end the flow ${kind}`;
   throw new YamlError(message, [close.offset, close.offset]);
@@ -245,6 +457,13 @@ function nodePath(offset, root) {
   return walk(root, []) ?? [];
 }
 
+/**
+ * The step from a mapping to the value of its key `k`.
+ *
+ * @see Yamlet.Error.nodePaths
+ * @param {Node} k
+ * @returns {PathElement}
+ */
 const keyElement = (k) => {
   if (k.kind === 'scalar') return { key: k.text };
   return k.kind === 'alias' ? { alias: k.name } : { collection: true };
@@ -257,6 +476,7 @@ const keyElement = (k) => {
  *
  * @see Yamlet.Error.renderPath
  * @param {PathElement[]} path
+ * @returns {string}
  */
 function renderPath(path) {
   return path
@@ -270,6 +490,13 @@ function renderPath(path) {
     .join('');
 }
 
+/**
+ * Whether a path shows the key `k` without quotes.
+ *
+ * @see Yamlet.Error.renderPath
+ * @param {string} k
+ * @returns {boolean}
+ */
 const plainKey = (k) =>
   k !== '' &&
   !/^[?*]/.test(k) &&
