@@ -4,6 +4,8 @@
 // Files are read as Pandoc's CLI reads several, joined into one document in
 // the order given; each diagnostic is mapped back to the file it is in.
 
+// @ts-nocheck
+
 import {
   PandocParseError,
   readMarkdown,

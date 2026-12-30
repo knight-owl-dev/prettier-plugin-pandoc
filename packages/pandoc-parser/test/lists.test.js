@@ -1,6 +1,8 @@
 // Bullet, ordered, example and task lists, read as Pandoc reads them, their
 // spans within their parents' at any depth.
 
+// @ts-nocheck
+
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readMarkdown, withoutSpans } from '../src/index.js';

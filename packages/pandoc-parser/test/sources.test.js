@@ -1,6 +1,8 @@
 // Files read as Pandoc's CLI reads several: joined into one document, each
 // offset found again in its file.
 
+// @ts-nocheck
+
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {

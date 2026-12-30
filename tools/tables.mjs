@@ -5,6 +5,8 @@
 //
 //   node tools/tables.mjs
 
+// @ts-nocheck
+
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';
@@ -222,7 +224,8 @@ async function textWidth() {
 // Combining, Control, Ambiguous), and emojis' \`baseEmojis\`. Generated from
 // those packages' tables.
 
-${DISABLE}export const UNICODE_SPEC = [\n${lines(ranges)}];
+${DISABLE}/** @type {[number, 'N' | 'W' | 'C' | 'X' | 'A'][]} */
+export const UNICODE_SPEC = [\n${lines(ranges)}];
 
 export const BASE_EMOJIS = [\n${lines(base)}];\n`;
 }
@@ -273,7 +276,8 @@ async function syntaxes() {
 // for, in the order of its syntax map. Generated from skylighting-core's
 // syntax definitions, taking only these.
 
-${DISABLE}export const SYNTAXES = [\n${lines(rows)}];\n`;
+${DISABLE}/** @type {[string, string[]][]} */
+export const SYNTAXES = [\n${lines(rows)}];\n`;
 }
 
 /**

@@ -3,6 +3,8 @@
 //
 // Ported from Pandoc's `Text.Pandoc.Readers.LaTeX.Math`.
 
+// @ts-nocheck
+
 import * as B from '../ast/builder.js';
 import { Node } from '../ast/nodes.js';
 import { mapSpans } from '../ast/spans.js';

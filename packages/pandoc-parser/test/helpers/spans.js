@@ -9,6 +9,8 @@
 // contents span its definition, wherever that is; so does a block quote's
 // citation (csquotes'), read before the quote and placed after it.
 
+// @ts-nocheck
+
 import assert from 'node:assert/strict';
 import { Node, Row } from '../../src/index.js';
 

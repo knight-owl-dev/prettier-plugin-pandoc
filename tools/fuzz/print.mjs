@@ -4,6 +4,8 @@
 //
 //   node tools/fuzz/print.mjs [N] [SEED] [SHOW]
 
+// @ts-nocheck
+
 import * as prettier from 'prettier';
 import { comparable, readAll, readCli } from '../lib/pandoc.mjs';
 import { args, failures, load, random } from '../lib/run.mjs';

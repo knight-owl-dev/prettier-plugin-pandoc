@@ -8,6 +8,8 @@
 // KIND: markdown, containers, raw-tex, yaml, yaml-keys, yaml-chars (Markdown, at
 // random tab stops), latex or latex-tables (EXT: extensions, as `+raw_tex-latex_macros`).
 
+// @ts-nocheck
+
 import { comparable, logCli, readAll, readCli } from '../lib/pandoc.mjs';
 import { args, failures, load, random } from '../lib/run.mjs';
 import * as documents from './documents.mjs';

@@ -5,6 +5,8 @@
 //
 //   node tools/comments-only.mjs [REF]
 
+// @ts-nocheck
+
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { args } from './lib/run.mjs';

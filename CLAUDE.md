@@ -45,7 +45,7 @@ Recipes live in [docs/playbook.md](docs/playbook.md); reach for one when:
 
 Required of all JS: `packages/`, `test/` and `tools/`, internal code included. A
 change that leaves a function short of it is not finished. `make lint` finds
-what is missing, not what is wrong.
+what is missing and a wrong type, not a wrong description.
 
 - **Every function, method and class has a JSDoc block:** what it does or gives,
   then each `@param` and `@returns`. One-line helpers and parsers built from
@@ -53,10 +53,13 @@ what is missing, not what is wrong.
   in a table by the table's.
 - **Every type is annotated, for safety:** each `@param` and `@returns`, a
   parser's or a table's `@type`, and a `@typedef` for a shape. Name the shape: a
-  bare `object` or `any` tells the caller nothing.
+  bare `object` or `any` tells the caller nothing. TypeScript checks the types,
+  except in a file marked `@ts-nocheck`.
 - **Every function in `pandoc-parser` names the Haskell it ports:** `@see`, the
   module and the name, checked in its source. A piece split out of a Haskell
-  function names that function. The port's own code says `@see none: <why>`. At
+  function names that function; one with a `'`, an operator or a word JavaScript
+  reserves goes in brackets, or TypeScript misreads it:
+  `@see [Text.Parsec.Prim.try]`. The port's own code says `@see none: <why>`. At
   a Pandoc bump, a function no `@see` names counts as not ported, and its fix is
   passed over: [docs/bumping-pandoc.md](docs/bumping-pandoc.md).
 - **Every module opens with a comment:** what it holds and, for a port, the

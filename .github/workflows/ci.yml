@@ -20,7 +20,7 @@ permissions:
 # one only with the ruleset.
 #
 # No cache: a cold test image is a pull and a download, and the lockfile holds
-# prettier alone. Restoring either would cost what building it does.
+# prettier and TypeScript. Restoring either would cost what building it does.
 jobs:
   lint:
     name: Lint

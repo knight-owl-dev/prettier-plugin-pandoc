@@ -2,6 +2,8 @@
 // from, and none it does not. Deleting a block it reports changes Pandoc's
 // metadata.
 
+// @ts-nocheck
+
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readMarkdown } from '../src/index.js';

@@ -1,6 +1,8 @@
 // Fenced code: a fence long enough for its content, and a sample in a
 // language prettier formats reformatted (`embed` in print.js).
 
+// @ts-nocheck
+
 import { extent } from './blocks.js';
 
 /** @typedef {import('./wrap.js').View} View */

@@ -4,6 +4,8 @@
 //
 // @see prettier's src/language-markdown/printer-markdown.js ("emphasis")
 
+// @ts-nocheck
+
 /** @typedef {import('./wrap.js').View} View */
 /** @typedef {import('./wrap.js').Node} Node */
 

@@ -4,6 +4,8 @@
 //
 // Ported from Pandoc's `Text.Pandoc.Readers.LaTeX.Lang`.
 
+// @ts-nocheck
+
 import * as B from '../ast/builder.js';
 import { lang, renderLang } from '../collate/lang.js';
 import { FAIL, option } from '../core.js';

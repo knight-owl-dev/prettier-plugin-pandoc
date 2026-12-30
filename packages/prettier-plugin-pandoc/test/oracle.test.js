@@ -5,6 +5,8 @@
 // one thing formatting may change. Pandoc is the reader under test, so the
 // suite needs it on PATH; the test image carries a pinned one.
 
+// @ts-nocheck
+
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';

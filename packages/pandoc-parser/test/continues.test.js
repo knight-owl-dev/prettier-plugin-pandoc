@@ -2,6 +2,8 @@
 // line followed by the next: on where its first block holds a soft break.
 // In a list item's content and in a fenced div, more ends one.
 
+// @ts-nocheck
+
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { continuesParagraph } from '../src/index.js';

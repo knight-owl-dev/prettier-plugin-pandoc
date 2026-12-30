@@ -6,6 +6,8 @@
 // Pandoc's tokenizer drifts behind the text (`tokenize`): there Pandoc's
 // position may fall behind the port's, never ahead.
 
+// @ts-nocheck
+
 /**
  * A message to compare, its position one field, `at`, where it has one.
  *

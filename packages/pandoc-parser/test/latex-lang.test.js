@@ -1,5 +1,7 @@
 // Languages and translated terms in LaTeX, read as Pandoc reads them.
 
+// @ts-nocheck
+
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readLaTeX, withoutSpans } from '../src/index.js';

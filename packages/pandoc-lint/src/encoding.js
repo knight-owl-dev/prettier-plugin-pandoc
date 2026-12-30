@@ -1,6 +1,8 @@
 // A file's bytes as text, as Pandoc's CLI reads them, but for a carriage
 // return inside a character: Pandoc drops it first.
 
+// @ts-nocheck
+
 import { isUtf8 } from 'node:buffer';
 
 /**

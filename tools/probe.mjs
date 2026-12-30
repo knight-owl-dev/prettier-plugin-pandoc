@@ -8,6 +8,8 @@
 // FILE defaults to standard input; FORMAT to markdown (or latex, with
 // extensions as `latex+raw_tex`); SPANS is 1 to show spans.
 
+// @ts-nocheck
+
 import { readFileSync } from 'node:fs';
 import { comparable, nativeCli, readCli } from './lib/pandoc.mjs';
 import { args, load } from './lib/run.mjs';

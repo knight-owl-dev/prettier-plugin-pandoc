@@ -7,6 +7,8 @@
 //
 //   node tools/lint-docs.mjs [PATH...]
 
+// @ts-nocheck
+
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { ROOT } from './lib/run.mjs';

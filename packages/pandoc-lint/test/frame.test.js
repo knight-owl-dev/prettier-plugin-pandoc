@@ -1,6 +1,8 @@
 // The layout keystone's manual specifies: the severity and problem, then
 // each callout in order under a two-space gutter, prose wrapped at 80.
 
+// @ts-nocheck
+
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { frame, printable, wrap } from '../src/frame.js';

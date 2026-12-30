@@ -1,5 +1,7 @@
 // siunitx in LaTeX, read as Pandoc reads it, with raw TeX off and on.
 
+// @ts-nocheck
+
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readLaTeX, withoutSpans } from '../src/index.js';

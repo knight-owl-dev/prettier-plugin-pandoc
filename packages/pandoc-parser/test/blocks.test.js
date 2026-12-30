@@ -1,5 +1,7 @@
 // Headings, thematic breaks and code blocks, read as Pandoc reads them.
 
+// @ts-nocheck
+
 // cspell:disable
 
 import assert from 'node:assert/strict';

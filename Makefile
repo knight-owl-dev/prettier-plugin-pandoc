@@ -15,7 +15,7 @@ DOCKER_TTY ?= $(if $(IS_TTY),-t)
 	lint-js-fix lint-md lint-md-fix lint-md-fmt lint-md-fmt-fix lint-sh lint-spell help \
 	fuzz-print fuzz-parser shrink probe snapshots-diff snapshots-write bench \
 	bench-compare pandoc-drift pandoc-cases tables citations comments-only pandoc-lint \
-	bun-check release lint-docs
+	bun-check release lint-docs lint-types
 
 # Node, npm and Pandoc come from the compose services (docker-compose.yaml),
 # never the host. They run as the invoking user, so node_modules on the mount
@@ -136,7 +136,7 @@ bench-compare: test-image node_modules/.package-lock.json
 
 # The lint targets invoke their tools bare; the aggregate targets re-enter the
 # ci-tools image, so the toolchain is the pinned one wherever make runs.
-LINT_TARGETS := lint-actions lint-docker lint-js lint-docs lint-md lint-md-fmt lint-sh lint-spell
+LINT_TARGETS := lint-actions lint-docker lint-js lint-docs lint-types lint-md lint-md-fmt lint-sh lint-spell
 
 # `timeout` ends a run whose client died forwarding nothing, and as PID 1
 # passes Ctrl-C and `docker stop` on to make's recipe.
@@ -144,7 +144,8 @@ LINT_TIMEOUT ?= 120
 LINT_RUNNER ?= docker run --rm $(DOCKER_TTY) -e GITHUB_TOKEN \
 	-v "$(CURDIR):/work" -w /work $(CI_TOOLS_IMAGE) timeout $(LINT_TIMEOUT) make
 
-lint:
+# TypeScript, and the types it reads, come from node_modules.
+lint: test-image node_modules/.package-lock.json
 	@$(LINT_RUNNER) $(LINT_TARGETS)
 
 lint-fix:
@@ -174,6 +175,10 @@ lint-js-fix:
 # The rule is CLAUDE.md § Documentation.
 lint-docs:
 	@echo "Checking JavaScript documentation..." && node tools/lint-docs.mjs && echo "OK"
+
+# What it checks: tsconfig.json.
+lint-types:
+	@echo "Checking types..." && node node_modules/typescript/bin/tsc && echo "OK"
 
 lint-md:
 	@echo "Linting Markdown..." && markdownlint-cli2 '**/*.md' && echo "OK"
@@ -205,6 +210,7 @@ help:
 	@echo "  make lint-js           Lint and format-check JavaScript and JSON (biome)"
 	@echo "  make lint-js-fix       Fix JavaScript and JSON formatting and lint issues"
 	@echo "  make lint-docs         Check every function is documented, its types and source named"
+	@echo "  make lint-types        Check the types JSDoc gives (TypeScript)"
 	@echo "  make lint-md           Lint Markdown files"
 	@echo "  make lint-md-fix       Fix Markdown files"
 	@echo "  make lint-md-fmt       Check Markdown formatting (prettier)"
