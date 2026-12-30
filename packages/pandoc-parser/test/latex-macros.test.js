@@ -70,6 +70,12 @@ const CASES = {
     '\\fpeval{0.1 + 0.2}, \\inteval{1+2}, \\inteval{foo(1)}, x\n\ny',
   'items after spaces':
     '\\begin{description}\\item [a] b \\item\n[c] d\\end{description}\\begin{enumerate}\\setcounter {enumi} {3}\\item [x] y\\end{enumerate}',
+  'a split into a number of arguments in parentheses, or past 64 bits':
+    '\\NewDocumentCommand{\\pair}{>{\\SplitArgument{(1)}{,}}m}{\\two#1}\\newcommand{\\two}[2]{<#1|#2>}\n\\pair{a,b}\n\n\\NewDocumentCommand{\\three}{>{\\SplitArgument{18446744073709551618}{,}}m}{\\show#1}\\newcommand{\\show}[3]{<#1|#2|#3>}\n\\three{a,b,c}',
+  'a split into as many arguments as an integer holds, which wraps to none':
+    '\\NewDocumentCommand{\\foo}{>{\\SplitArgument{9223372036854775807}{,}}m}{<#1>}\n\\foo{a,b} x',
+  'a split into arguments without end, not used, not reached, or processed again':
+    '\\NewDocumentCommand{\\foo}{>{\\SplitArgument{(999999999999)}{,}}m}{x}\n\\foo{a,b} y\n\n\\NewDocumentCommand{\\bar}{>{\\TrimSpaces}>{\\SplitArgument{999999999999}{,}}m O{z#1}}{x#2}\n\\bar{a,b}[q] y\n\n\\NewDocumentCommand{\\baz}{>{\\SplitArgument{999999999999}{,}}m}{x#2#1}\n\\baz{a,b} y',
 };
 
 for (const [name, text] of Object.entries(CASES)) {

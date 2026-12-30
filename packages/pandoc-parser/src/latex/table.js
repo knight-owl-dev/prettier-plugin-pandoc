@@ -33,7 +33,12 @@ import {
   skipMany,
 } from '../core.js';
 import { message, report } from '../logging.js';
-import { compactifyTable, trim } from '../shared.js';
+import {
+  compactifyTable,
+  safeReadDouble,
+  safeReadInt,
+  trim,
+} from '../shared.js';
 import {
   anyTok,
   bgroup,
@@ -49,6 +54,7 @@ import {
   parenWrapped,
   parseFromToks,
   prepend,
+  prependTimes,
   rawopt,
   removeLabel,
   renderDottedNum,
@@ -97,11 +103,12 @@ import {
  */
 
 /**
- * What a cell above covers of a row: the columns it spans and the rows it has
- * left; null for a free column.
+ * Columns a cell above spans, and the rows it has left, its own the first: the
+ * columns are free once that is the only one. Pandoc holds each free column, a
+ * `Nothing`; here a run of them is its width, as a span can be any number.
  *
  * @see Text.Pandoc.Readers.LaTeX.Table.fixTableRow
- * @typedef {[number, number] | null} Overhang
+ * @typedef {[number, number]} Overhang
  */
 
 /**
@@ -472,28 +479,6 @@ const alignPrefix = affix('>');
 const alignSuffix = affix('<');
 
 /**
- * Haskell's `read` of a `Double`; null where it fails.
- *
- * @see Text.Pandoc.Shared.safeRead
- * @param {string} s
- * @returns {number | null}
- */
-const readDouble = (s) =>
-  /^-?[0-9]+(\.[0-9]+)?([eE][-+]?[0-9]+)?$/.test(s) ? Number(s) : null;
-
-/**
- * Haskell's `read` of an `Int`, which wraps at 64 bits; null where it fails.
- *
- * @see Text.Pandoc.Shared.safeRead
- * @param {string} s
- * @returns {number | null}
- */
-const readInt = (s) =>
-  /^\s*-?[0-9]+\s*$/.test(s)
-    ? Number(BigInt.asIntN(64, BigInt(s.trim())))
-    : null;
-
-/**
  * A column's width in braces, a fraction of `\linewidth`; null for any other.
  *
  * @see Text.Pandoc.Readers.LaTeX.Table.parseAligns
@@ -503,7 +488,7 @@ const colWidthOf = attempt((ctx) => {
   const ts = braced(ctx);
   if (ts === FAIL) return FAIL;
   const i = ts.findIndex((t) => t.type === 'CtrlSeq' && t.name === 'linewidth');
-  return i === -1 ? null : readDouble(trim(untokenize(ts.slice(0, i))));
+  return i === -1 ? null : safeReadDouble(trim(untokenize(ts.slice(0, i))));
 });
 
 /**
@@ -557,12 +542,10 @@ function starAlign(ctx) {
   if (ds === FAIL || spaces(ctx) === FAIL) return FAIL;
   const spec = bracedOrToken(ctx);
   if (spec === FAIL) return FAIL;
-  const n = readInt(trim(untokenize(ds)));
+  const n = safeReadInt(trim(untokenize(ds)));
   // Could not parse it as number.
   if (n === null) return FAIL;
-  const repeated = [];
-  for (let k = 0; k < n; k++) repeated.push(...spec);
-  setInput(ctx, prepend(repeated, ctx.state.input), false);
+  setInput(ctx, prependTimes(n, spec, ctx.state.input), false);
   return undefined;
 }
 
@@ -864,7 +847,7 @@ const skipBracketed = optional(bracketedToks);
  */
 const spanOf = (ctx) => {
   const t = braced(ctx);
-  return t === FAIL ? FAIL : (readInt(untokenize(t)) ?? 1);
+  return t === FAIL ? FAIL : (safeReadInt(untokenize(t)) ?? 1);
 };
 
 /**
@@ -947,30 +930,37 @@ function fixTableRows(rows) {
 }
 
 /**
- * What a cell `c` columns wide with `r` rows left covers of the next row:
- * itself, or where it is done, free columns.
+ * Cells dropped until their widths reach `n`.
  *
  * @see Text.Pandoc.Readers.LaTeX.Table.fixTableRow
- * @param {number} c
- * @param {number} r
- * @returns {Overhang[]}
+ * @param {number} n
+ * @param {Cell[]} cells
+ * @returns {Cell[]}
  */
-const toHang = (c, r) => (r > 1 ? [[c, r]] : Array(Math.max(0, c)).fill(null));
+function dropCells(n, cells) {
+  let k = 0;
+  for (let left = n; left >= 1 && k < cells.length; k++) left -= cells[k][3];
+  return cells.slice(k);
+}
 
 /**
- * List items dropped until their widths reach `n`.
+ * An overhang dropped until its widths reach `n`: a cell's whole, free columns
+ * one by one.
  *
  * @see Text.Pandoc.Readers.LaTeX.Table.fixTableRow
- * @template T
- * @param {(x: T) => number} wproj An item's width.
  * @param {number} n
- * @param {T[]} l
- * @returns {T[]}
+ * @param {Overhang[]} hang
+ * @returns {Overhang[]}
  */
-function dropToWidth(wproj, n, l) {
-  let k = 0;
-  for (let left = n; left >= 1 && k < l.length; k++) left -= wproj(l[k]);
-  return l.slice(k);
+function dropHang(n, hang) {
+  let left = n;
+  for (let k = 0; k < hang.length; k++) {
+    if (left < 1) return hang.slice(k);
+    const [c, r] = hang[k];
+    if (r <= 1 && c > left) return [[c - left, r], ...hang.slice(k + 1)];
+    left -= c;
+  }
+  return [];
 }
 
 /**
@@ -987,16 +977,15 @@ function fixTableRow(oldHang, cells) {
   // width of the occupied grid spaces (or we run out).
   let n = 0;
   let i = 0;
+  /** @type {Overhang[]} */
   const prefHang = [];
-  for (; i < oldHang.length; i++) {
-    const hang = oldHang[i];
-    if (hang === null) break;
-    const [c, r] = hang;
+  for (; i < oldHang.length && oldHang[i][1] > 1; i++) {
+    const [c, r] = oldHang[i];
     n += c;
-    prefHang.push(...toHang(c, r - 1));
+    prefHang.push([c, r - 1]);
   }
   if (n > 0) {
-    const rest = dropToWidth((c) => c[3], n, cells);
+    const rest = dropCells(n, cells);
     const [restHang, fixed] = fixTableRow(oldHang.slice(i), rest);
     return [[...prefHang, ...restHang], fixed];
   }
@@ -1006,10 +995,10 @@ function fixTableRow(oldHang, cells) {
     const [c, ...rest] = cells;
     const h = Math.max(1, c[2]);
     const w = Math.max(1, c[3]);
-    const hang = dropToWidth((x) => (x === null ? 1 : x[0]), w, oldHang);
+    const hang = dropHang(w, oldHang);
     const [newHang, fixed] = fixTableRow(hang, rest);
     return [
-      [...toHang(w, h), ...newHang],
+      [[w, h], ...newHang],
       [c, ...fixed],
     ];
   }

@@ -29,7 +29,7 @@ import {
   sepBy,
   skipMany,
 } from '../core.js';
-import { isAlphaNum, isAlpha as isLetter } from '../data-char.js';
+import { isAlphaNum, isAlpha as isLetter, isSpace } from '../data-char.js';
 import { languagesByExtension } from '../highlighting.js';
 import { numUnit, showFl } from '../image-size.js';
 import { readerInput } from '../input.js';
@@ -42,6 +42,7 @@ import {
   extractSpaces,
   formatCode,
   NBSP,
+  safeReadDouble,
   safeReadInt,
   splitTextBy,
   stringify,
@@ -1257,9 +1258,9 @@ function addtocounter(ctx, start) {
 const optionalFootnoteNum = option(null, (ctx) => {
   const t = bracketedToks(ctx);
   if (t === FAIL) return FAIL;
-  // Haskell's `reads` of an `Int`, all of it.
-  const s = untokenize(t).replace(/^\s+/, '');
-  return /^-?[0-9]+$/.test(s) ? Number(BigInt.asIntN(64, BigInt(s))) : null;
+  const s = untokenize(t);
+  // Haskell's `reads`, which leaves a space after the number unread.
+  return isSpace(s.at(-1) ?? '') ? null : safeReadInt(s);
 });
 
 /**
@@ -3483,9 +3484,8 @@ function rule(ctx, start) {
   if (w === FAIL) return FAIL;
   const width = (/^[0-9.]*/.exec(stringify(w)) ?? [''])[0];
   if (tok(ctx) === FAIL) return FAIL;
-  // 0-width rules are used to fix spacing issues: Haskell's `read` of a
-  // `Double`.
-  const zero = /^[0-9]+(\.[0-9]+)?$/.test(width) && Number(width) === 0;
+  // 0-width rules are used to fix spacing issues.
+  const zero = safeReadDouble(width) === 0;
   return zero ? [] : B.horizontalRule(start, ctx.state.at);
 }
 
@@ -4566,10 +4566,9 @@ const setcounter = option(
     if (![...ctr.slice(4)].every((c) => c === 'i' || c === 'v')) return FAIL;
     const num = braced(ctx);
     if (num === FAIL) return FAIL;
-    // Haskell's `read` of an `Int`.
     const n = untokenize(num);
-    const t = n.trim();
-    if (/^-?[0-9]+$/.test(t)) return Number(BigInt.asIntN(64, BigInt(t))) + 1;
+    const start = safeReadInt(n, 1n);
+    if (start !== null) return start;
     skipped(ctx, `\\setcounter{${ctr}}{${n}}`, from, from);
     return 1;
   }),

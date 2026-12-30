@@ -60,6 +60,18 @@ const CASES = {
     '\\begin{adjustbox}{width=1cm}\n\\begin{tabular}{l}a\\end{tabular}\n\\end{adjustbox}',
   'a tikzpicture in a tikzpicture':
     '\\begin{tikzpicture}\\node{\\begin{tikzpicture}x\\end{tikzpicture}};\\end{tikzpicture} after',
+  'list numbers in parentheses, hexadecimal, or none':
+    '\\begin{enumerate}\\setcounter{enumi}{(3)}\\item a\\end{enumerate}\n\n\\begin{enumerate}\\setcounter{enumi}{ ( -2 ) }\\item a\\end{enumerate}\n\n\\begin{enumerate}\\setcounter{enumi}{0x3}\\item a\\end{enumerate}\n\n\\begin{enumerate}\\setcounter{enumi}{- 2}\\item a\\end{enumerate}\n\n\\begin{enumerate}\\setcounter{enumi}{3 x}\\item a\\end{enumerate}\n\n\\begin{enumerate}\\setcounter{enumi}{()}\\item a\\end{enumerate}',
+  'column repeats, spans and widths as numbers in parentheses':
+    '\\begin{tabular}{*{(2)}{c}p{(0.5)\\linewidth}p{5e-1\\linewidth}p{(x)\\linewidth}}\n\\multicolumn{(2)}{l}{a} & \\multirow{0x2}{*}{b} & c & d\n\\end{tabular}',
+  'a span past any table, over a cell of two rows':
+    '\\begin{tabular}{lll}\n\\multicolumn{(4294967)}{l}{a} & \\multirow{2}{*}{x} \\\\\n\\multicolumn{0x100}{l}{b} \\\\\nc & \\multirow{2}{*}{d} & e \\\\\nf & & g\n\\end{tabular}',
+  'the largest list number, which wraps':
+    '\\begin{enumerate}\\setcounter{enumi}{9223372036854775807}\\item a\\end{enumerate}',
+  'spans wider than the table, over cells of many rows':
+    '\\begin{tabular}{lll}\n\\multicolumn{4}{l}{a} & \\multirow{2}{*}{b} \\\\\nc & \\multicolumn{1}{l}{\\multirow{4}{*}{d}} & e \\\\\nf & g \\\\\n\\multicolumn{4}{l}{h} & i & j\n\\end{tabular}\n\n\\begin{tabular}{lll}\n\\multicolumn{5}{l}{a} & \\multirow{5}{*}{x} \\\\\nb & \\multicolumn{2}{l}{\\multirow{2}{*}{c}} \\\\\n\\multicolumn{2}{l}{d} & e \\\\\nf & g & h\n\\end{tabular}',
+  'a column repeated without end, of no known kind':
+    '\\begin{tabular}{*{(999999999)}{S}} a \\end{tabular}',
 };
 
 for (const [name, text] of Object.entries(CASES)) {

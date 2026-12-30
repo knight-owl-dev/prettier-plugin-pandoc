@@ -28,7 +28,7 @@ import { PandocParseError } from '../error.js';
 import { logOf, message, report } from '../logging.js';
 import { readInt } from '../parsing/lists.js';
 import { fileAt, filesOf, getPosition } from '../parsing/state.js';
-import { addMetaField, strip, uniqueIdent } from '../shared.js';
+import { addMetaField, safeReadInt, strip, uniqueIdent } from '../shared.js';
 import { evalFpeval, evalInteval } from './eval.js';
 
 /** @typedef {import('../tex.js').Tok} Tok */
@@ -398,6 +398,22 @@ export function streamOf(tokens) {
  */
 export const prepend = (toks, rest) =>
   toks.reduceRight((list, tok) => ({ tok, next: list }), rest);
+
+/**
+ * `toks` `n` times before `rest`, each time made as it is reached.
+ *
+ * @see none: Haskell's `replicate` is lazy already
+ * @param {number} n
+ * @param {Tok[]} toks
+ * @param {TokList} rest
+ * @returns {TokList}
+ */
+export function prependTimes(n, toks, rest) {
+  const last = toks.at(-1);
+  if (n < 1 || last === undefined) return rest;
+  const next = () => prependTimes(n - 1, toks, rest);
+  return prepend(toks.slice(0, -1), { tok: last, next });
+}
 
 /**
  * The stream's tokens, every one of them.
@@ -1035,9 +1051,8 @@ function handleMacros(ctx, n, at, name, rest) {
   const after = sub.state.input;
   let result = after;
   const body = trailingNewlineAsSpace(macro.body, after);
-  const resolved = resolveArgs(args);
   for (let k = body.length - 1; k >= 0; k--) {
-    result = addTok(false, resolved, at, body[k], result);
+    result = addTok(args, at, body[k], result);
   }
   return macro.expansionPoint === 'ExpandWhenUsed'
     ? doMacrosOn(ctx, n + 1, result)
@@ -1045,21 +1060,43 @@ function handleMacros(ctx, n, at, name, rest) {
 }
 
 /**
- * Each argument with the arguments it names, as a default may (`O{#2}`),
+ * A macro's argument. A processor makes its tokens as they are read:
+ * `\SplitArgument` can ask for any number.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.getargs
+ * @typedef {Iterable<Tok>} Arg
+ */
+
+/**
+ * An argument `f` makes the tokens of, once they are read.
+ *
+ * @see none: Haskell makes a value when it is used
+ * @param {() => Iterable<Tok>} f
+ * @returns {Arg}
+ */
+const lazily = (f) => ({ [Symbol.iterator]: () => f()[Symbol.iterator]() });
+
+/**
+ * An argument's tokens, the arguments it names, as a default may (`O{#2}`),
  * substituted; one naming itself, through others or not, left as written.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.handleMacros
- * @param {Map<number, Tok[]>} args
- * @returns {Map<number, Tok[]>}
+ * @param {Map<number, Arg>} args
+ * @param {Arg} x
+ * @param {number[]} visited The arguments `x` is in, its own the first.
+ * @returns {Generator<Tok, void>}
  */
-function resolveArgs(args) {
-  const resolve = (visited, xs) =>
-    xs.flatMap((t) =>
-      t.type === 'Arg' && !visited.includes(t.arg) && args.has(t.arg)
-        ? resolve([t.arg, ...visited], args.get(t.arg))
-        : [t],
-    );
-  return new Map([...args].map(([i, xs]) => [i, resolve([i], xs)]));
+function* resolveArg(args, x, visited) {
+  for (const t of x) {
+    if (isArgTok(t) && !visited.includes(t.arg)) {
+      const named = args.get(t.arg);
+      if (named !== undefined) {
+        yield* resolveArg(args, named, [t.arg, ...visited]);
+        continue;
+      }
+    }
+    yield t;
+  }
 }
 
 /**
@@ -1316,9 +1353,9 @@ const afterSp = (skipSp, p) =>
  * @see Text.Pandoc.Readers.LaTeX.Parsing.getargs
  * @param {number} num The number the next one binds where its spec carries
  *   none.
- * @param {Map<number, Tok[]>} argmap
+ * @param {Map<number, Arg>} argmap
  * @param {ArgSpec[]} specs
- * @returns {Parser<Map<number, Tok[]>>}
+ * @returns {Parser<Map<number, Arg>>}
  */
 function getargs(num, argmap, specs) {
   return (ctx) => {
@@ -1432,40 +1469,65 @@ function grabEmbellishments(embs) {
 
 /**
  * A macro body's token before `acc`, at the macro's position: an argument
- * replaced by its tokens, a deferred one made an argument, and a control
- * word before a word spaced from it (Pandoc's #4007). An argument the macro
- * does not have gives null: what follows is dropped too.
+ * replaced by its tokens, a deferred one made an argument. An argument the
+ * macro does not have gives null: what follows is dropped too.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.addTok
- * @param {boolean} inArg Whether `t` is an argument's own: its `#1` stays.
- * @param {Map<number, Tok[]>} args
+ * @param {Map<number, Arg>} args
  * @param {Tok} at
  * @param {Tok} t
  * @param {TokList} acc
  * @returns {TokList}
  */
-function addTok(inArg, args, at, t, acc) {
-  if (!inArg && t.type === 'DeferredArg') {
+function addTok(args, at, t, acc) {
+  if (t.type === 'DeferredArg') {
     return { tok: setpos(at, { ...t, type: 'Arg' }), next: acc };
   }
-  if (!inArg && t.type === 'Arg') {
-    const xs = args.get(t.arg);
+  if (t.type === 'Arg') {
+    const x = args.get(t.arg);
     // Haskell's `mzero` in the list: nothing, what follows dropped too.
-    if (xs === undefined) return null;
-    let out = acc;
-    for (let k = xs.length - 1; k >= 0; k--)
-      out = addTok(true, args, at, xs[k], out);
-    return out;
+    if (x === undefined) return null;
+    return addArg(at, streamOf(resolveArg(args, x, [t.arg])), acc);
   }
-  if (
+  return { tok: placed(at, t, acc), next: acc };
+}
+
+/**
+ * An argument's tokens before `acc`, each made as it is read: a `#1` in them
+ * stays.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.addTok
+ * @param {Tok} at
+ * @param {TokList} xs
+ * @param {TokList} acc
+ * @returns {TokList}
+ */
+function addArg(at, xs, acc) {
+  if (xs === null) return acc;
+  const rest = tail(xs);
+  return {
+    tok: placed(at, xs.tok, rest ?? acc),
+    next: () => addArg(at, rest, acc),
+  };
+}
+
+/**
+ * A token at the macro's position, a control word before a word spaced from
+ * it (Pandoc's #4007).
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.addTok
+ * @param {Tok} at
+ * @param {Tok} t
+ * @param {TokList} after
+ * @returns {Tok}
+ */
+function placed(at, t, after) {
+  const spaced =
     t.type === 'CtrlSeq' &&
-    acc?.tok.type === 'Word' &&
+    after?.tok.type === 'Word' &&
     t.text !== '' &&
-    isLetter([...t.text].at(-1) ?? '')
-  ) {
-    return { tok: setpos(at, { ...t, text: `${t.text} ` }), next: acc };
-  }
-  return { tok: setpos(at, t), next: acc };
+    isLetter([...t.text].at(-1) ?? '');
+  return setpos(at, spaced ? { ...t, text: `${t.text} ` } : t);
 }
 
 /**
@@ -2804,8 +2866,8 @@ const lines = (t) => {
  * @see Text.Pandoc.Readers.LaTeX.Parsing.applyArgProcessors
  * @param {LPContext} ctx
  * @param {Tok[][]} procs As written, left to right.
- * @param {Tok[]} x
- * @returns {Tok[]}
+ * @param {Arg} x
+ * @returns {Arg}
  */
 function applyArgProcessors(ctx, procs, x) {
   let y = x;
@@ -2823,8 +2885,8 @@ function applyArgProcessors(ctx, procs, x) {
  * @see Text.Pandoc.Readers.LaTeX.Parsing.applyArgProcessor
  * @param {LPContext} ctx
  * @param {Tok[]} proc
- * @param {Tok[]} x
- * @returns {Tok[]}
+ * @param {Arg} x
+ * @returns {Arg}
  */
 function applyArgProcessor(ctx, proc, x) {
   const k = proc.findIndex((t) => !isSpaceLike(t));
@@ -2835,33 +2897,38 @@ function applyArgProcessor(ctx, proc, x) {
   if (p.type === 'CtrlSeq') {
     switch (p.name) {
       case 'TrimSpaces':
-        return trimSpaceToks(x);
-      case 'ReverseBoolean': {
-        const bs = x.filter((t) => !isSpaceLike(t));
-        const b = bs.length === 1 && bs[0].type === 'CtrlSeq' ? bs[0].name : '';
-        if (b === 'BooleanTrue') return [ctrlSeqAt(p, 'BooleanFalse')];
-        if (b === 'BooleanFalse') return [ctrlSeqAt(p, 'BooleanTrue')];
-        return x;
-      }
+        return lazily(() => trimSpaceToks([...x]));
+      case 'ReverseBoolean':
+        return lazily(() => {
+          const xs = [...x];
+          const bs = xs.filter((t) => !isSpaceLike(t));
+          const b =
+            bs.length === 1 && bs[0].type === 'CtrlSeq' ? bs[0].name : '';
+          if (b === 'BooleanTrue') return [ctrlSeqAt(p, 'BooleanFalse')];
+          if (b === 'BooleanFalse') return [ctrlSeqAt(p, 'BooleanTrue')];
+          return xs;
+        });
       case 'SplitArgument': {
         const num = tokGroup(ts);
-        const numparts = num && readIntArg(untokenize(num[0]));
+        const count = num && safeReadInt(untokenize(num[0]), 1n);
         const d = num && delimOf(tokGroup(num[1]));
-        if (numparts !== null && d !== undefined) {
-          const pieces = splitToksOn(d, x).map(trimSpaceToks);
-          const out = [];
-          for (let i = 0; i <= numparts; i++) {
-            out.push(...braceGroupAt(p, pieces[i] ?? missing()));
-          }
-          return out;
+        if (count !== null && d !== undefined) {
+          return lazily(function* () {
+            const pieces = splitToksOn(d, [...x]).map(trimSpaceToks);
+            for (let i = 0; i < count; i++) {
+              yield* braceGroupAt(p, pieces[i] ?? missing());
+            }
+          });
         }
         break;
       }
       case 'SplitList': {
         const d = delimOf(tokGroup(ts));
         if (d !== undefined) {
-          return splitToksOn(d, x).flatMap((piece) =>
-            braceGroupAt(p, trimSpaceToks(piece)),
+          return lazily(() =>
+            splitToksOn(d, [...x]).flatMap((piece) =>
+              braceGroupAt(p, trimSpaceToks(piece)),
+            ),
           );
         }
         break;
@@ -2873,15 +2940,6 @@ function applyArgProcessor(ctx, proc, x) {
   report(ctx, message('SkippedContent', p.start, p.end, fields));
   return x;
 }
-
-/**
- * A number as Haskell's `read` of an `Int` takes it; null where it is none.
- *
- * @see Text.Pandoc.Shared.safeRead
- * @param {string} s
- * @returns {number | null}
- */
-const readIntArg = (s) => (/^\s*-?\d+\s*$/.test(s) ? Number(s) : null);
 
 /**
  * Tokens without the spaces and newlines at either end.
