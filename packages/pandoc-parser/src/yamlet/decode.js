@@ -50,6 +50,11 @@ export class YamlError extends Error {
  * first, the `yaml` package's message; then each document's first failure
  * in turn, its path before it: `author[0]: duplicate key "name"`.
  *
+ * Differs from Pandoc on purpose (prettier-plugin-pandoc#353): a byte order
+ * mark that starts a blank line, a comment, `---` or `...` is an error, but
+ * in a text of comments and blank lines alone. Read as a space, it could make
+ * a comment part of a block scalar.
+ *
  * @see Yamlet.decodeAll
  * @see Yamlet.decodeDocuments
  * @param {string} text

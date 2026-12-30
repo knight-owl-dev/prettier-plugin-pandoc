@@ -187,6 +187,11 @@ const enabled = (ctx, ext) => ctx.state.s.options.extensions.has(ext);
 /**
  * Read `source` as Pandoc's LaTeX reader does.
  *
+ * Differs from Pandoc on purpose: the newline its command line adds to every
+ * file is left out, as its `readLaTeX` leaves it out of a text
+ * (prettier-plugin-pandoc#355), and there is no `log`
+ * (prettier-plugin-pandoc#230).
+ *
  * @see Text.Pandoc.Readers.LaTeX.readLaTeX
  * @param {string} source
  * @param {{tabStop?: number, extensions?: string[], lang?: string, defaultImageExtension?: string, host?: Partial<import('../common-state.js').Host>}} [options]

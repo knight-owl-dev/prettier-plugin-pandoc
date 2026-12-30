@@ -62,6 +62,8 @@ what is missing and a wrong type, not a wrong description.
   `@see [Text.Parsec.Prim.try]`. The port's own code says `@see none: <why>`. At
   a Pandoc bump, a function no `@see` names counts as not ported, and its fix is
   passed over: [docs/bumping-pandoc.md](docs/bumping-pandoc.md).
+- **A difference from Pandoc left on purpose is in the function's comment,**
+  with the reason and the issue, and in #230 § Known limits.
 - **Every module opens with a comment:** what it holds and, for a port, the
   modules it ports.
 - **A comment changes with its code.** It says what the code cannot; one that is
