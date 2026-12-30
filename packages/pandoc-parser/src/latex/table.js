@@ -69,12 +69,48 @@ import {
   withRaw,
 } from './parsing.js';
 
+/** @typedef {import('./parsing.js').LPContext} Context */
+/** @template T @typedef {import('./parsing.js').Parser<T>} Parser */
 /** @typedef {import('../tex.js').Tok} Tok */
 /** @typedef {import('../ast/builder.js').Inlines} Inlines */
 /** @typedef {import('../ast/builder.js').Blocks} Blocks */
-/** @template T @typedef {import('../core.js').Parser<T>} Parser */
+/** @typedef {import('../ast/tables.js').Cell} Cell */
+/** @typedef {{t: string}} Alignment */
+/** @typedef {{t: string, c?: number}} ColWidth */
 
-// A table environment's blocks, its one table spanning to the `\end`.
+/**
+ * What reads an environment after its `\begin{name}`, which is at `start`.
+ *
+ * @typedef {(ctx: Context, start: number) => Blocks | typeof FAIL} Environment
+ */
+
+/**
+ * A head or foot section of a longtable: the command that ends it, its rows,
+ * and the caption and label set when it ends.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Table.TableSection
+ * @typedef {object} TableSection
+ * @property {string} kind
+ * @property {Row[]} rows
+ * @property {ReturnType<typeof B.caption> | null} caption
+ * @property {string | null} lastLabel
+ */
+
+/**
+ * What a cell above covers of a row: the columns it spans and the rows it has
+ * left; null for a free column.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Table.fixTableRow
+ * @typedef {[number, number] | null} Overhang
+ */
+
+/**
+ * A table environment's blocks, its one table spanning to the `\end`.
+ *
+ * @see none: spans are the port's own
+ * @param {Environment} p
+ * @returns {Environment}
+ */
 const toEnd = (p) => (ctx, start) => {
   const bs = p(ctx, start);
   if (bs === FAIL) return FAIL;
@@ -89,7 +125,7 @@ const toEnd = (p) => (ctx, start) => {
  * @see Text.Pandoc.Readers.LaTeX.Table.tableEnvironments
  * @param {Parser<Blocks>} block
  * @param {Parser<Inlines>} inline
- * @returns {Map<string, (ctx: object, start: number) => Blocks | typeof FAIL>}
+ * @returns {Map<string, Environment>}
  */
 export function tableEnvironments(block, inline) {
   const blocks = (ctx) => {
@@ -127,6 +163,12 @@ export function tableEnvironments(block, inline) {
   ]);
 }
 
+/**
+ * The rules, and whether each may have an argument in parentheses.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Table.hline
+ * @type {[string, boolean][]}
+ */
 const RULES = [
   ['hline', false],
   ['cline', false],
@@ -136,6 +178,13 @@ const RULES = [
   ['bottomrule', true],
   ['midrule', true],
 ];
+
+/**
+ * A rule's command: whether it may have an argument in parentheses.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Table.hline
+ * @type {Parser<boolean>}
+ */
 const ruleCommand = alt(
   (ctx) => {
     if (controlSeq('noalign')(ctx) === FAIL) return FAIL;
@@ -147,6 +196,13 @@ const ruleCommand = alt(
         controlSeq(name)(ctx) === FAIL ? FAIL : paren,
   ),
 );
+
+/**
+ * A rule's argument in parentheses, `(lr)`, skipped.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Table.hline
+ * @type {Parser<undefined>}
+ */
 const parenArg = optional(
   parenWrapped(
     (ctx) => (singleChar(ctx) === FAIL ? FAIL : undefined),
@@ -167,6 +223,12 @@ const hline = attempt((ctx) => {
   return hasParenArg ? parenArg(ctx) : undefined;
 });
 
+/**
+ * The commands that end a longtable's head and foot sections.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Table.sectionEnd
+ * @type {string[]}
+ */
 const SECTION_ENDS = ['endfirsthead', 'endhead', 'endfoot', 'endlastfoot'];
 
 /**
@@ -174,12 +236,20 @@ const SECTION_ENDS = ['endfirsthead', 'endhead', 'endfoot', 'endlastfoot'];
  * head's, the head's of later pages, the foot's, or the last foot's.
  *
  * @see Text.Pandoc.Readers.LaTeX.Table.sectionEnd
+ * @type {Parser<string>}
  */
 const sectionEnd = alt(
   ...SECTION_ENDS.map(
     (name) => (ctx) => (controlSeq(name)(ctx) === FAIL ? FAIL : name),
   ),
 );
+
+/**
+ * No section's end next.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Table.tableSection
+ * @type {Parser<undefined>}
+ */
 const notSectionEnd = notFollowedBy(sectionEnd);
 
 /**
@@ -188,6 +258,7 @@ const notSectionEnd = notFollowedBy(sectionEnd);
  * @see Text.Pandoc.Readers.LaTeX.Table.hasSections
  * @param {string} envname
  * @param {import('./parsing.js').TokList} list
+ * @returns {boolean}
  */
 function hasSections(envname, list) {
   for (let cell = list; cell !== null; cell = tail(cell)) {
@@ -215,6 +286,7 @@ function hasSections(envname, list) {
  * @param {Parser<Blocks>} block
  * @param {Parser<Inlines>} inline
  * @param {Parser<Row>} row
+ * @returns {Parser<TableSection>}
  */
 function tableSection(block, inline, row) {
   const setSectionCaption = setCaption(block, inline);
@@ -248,11 +320,24 @@ function tableSection(block, inline, row) {
   });
 }
 
+/**
+ * `\\` or `\tabularnewline`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Table.lbreak
+ * @type {Parser<Tok>}
+ */
 const lineEnd = alt(controlSeq('\\'), controlSeq('tabularnewline'));
+
+/**
+ * A row end's `[length]`, skipped.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Table.lbreak
+ * @type {Parser<undefined>}
+ */
 const optRawopt = optional(rawopt);
 
 /**
- * The end of a row: `\\` or `\tabularnewline`.
+ * The end of a row, `\\` or `\tabularnewline`, and the spaces after it.
  *
  * @see Text.Pandoc.Readers.LaTeX.Table.lbreak
  * @type {Parser<Tok>}
@@ -265,7 +350,12 @@ function lbreak(ctx) {
   return t;
 }
 
-/** @see Text.Pandoc.Readers.LaTeX.Table.amp */
+/**
+ * The separator of a row's cells.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Table.amp
+ * @type {Parser<Tok>}
+ */
 const amp = symbol('&');
 
 /**
@@ -273,7 +363,8 @@ const amp = symbol('&');
  * the column spec.
  *
  * @see Text.Pandoc.Readers.LaTeX.Table.splitWordTok
- * @param {object} ctx
+ * @param {Context} ctx
+ * @returns {undefined}
  */
 function splitWordTok(ctx) {
   const cell = ctx.state.input;
@@ -294,6 +385,12 @@ function splitWordTok(ctx) {
   return undefined;
 }
 
+/**
+ * The column types, and how each aligns its cells.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Table.parseAligns
+ * @type {[string, Alignment][]}
+ */
 const ALIGNS = [
   ['c', AlignCenter],
   ['l', AlignLeft],
@@ -304,6 +401,13 @@ const ALIGNS = [
   ['m', AlignLeft],
   ['b', AlignLeft],
 ];
+
+/**
+ * A column type's symbol, as an alignment.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Table.parseAligns
+ * @type {Parser<Alignment>}
+ */
 const alignByChar = alt(
   ...ALIGNS.map(
     ([c, a]) =>
@@ -311,8 +415,23 @@ const alignByChar = alt(
         symbol(c)(ctx) === FAIL ? FAIL : a,
   ),
 );
+
+/**
+ * A column type, as an alignment: the next one where a word, `lcr`, holds
+ * several.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Table.parseAligns
+ * @type {Parser<Alignment>}
+ */
 const alignChar = (ctx) =>
   splitWordTok(ctx) === FAIL ? FAIL : alignByChar(ctx);
+
+/**
+ * Rules and `@{…}` between columns, skipped.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Table.parseAligns
+ * @type {Parser<undefined>}
+ */
 const maybeBar = skipMany(
   attempt((ctx) => {
     if (sp(ctx) === FAIL) return FAIL;
@@ -322,27 +441,74 @@ const maybeBar = skipMany(
     )(ctx);
   }),
 );
+
+/**
+ * The tokens in braces after `c`; none without it.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Table.parseAligns
+ * @param {string} c
+ * @returns {Parser<Tok[]>}
+ */
 const affix = (c) =>
   option([], (ctx) => (symbol(c)(ctx) === FAIL ? FAIL : braced(ctx)));
+
+/**
+ * `>{…}`: the tokens before each of a column's cells.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Table.parseAligns
+ * @type {Parser<Tok[]>}
+ */
 const alignPrefix = affix('>');
+
+/**
+ * `<{…}`: the tokens after each of a column's cells.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Table.parseAligns
+ * @type {Parser<Tok[]>}
+ */
 const alignSuffix = affix('<');
 
-// Haskell's `read` of a `Double`.
+/**
+ * Haskell's `read` of a `Double`; null where it fails.
+ *
+ * @see Text.Pandoc.Shared.safeRead
+ * @param {string} s
+ * @returns {number | null}
+ */
 const readDouble = (s) =>
   /^-?[0-9]+(\.[0-9]+)?([eE][-+]?[0-9]+)?$/.test(s) ? Number(s) : null;
-// Haskell's `read` of an `Int`.
+
+/**
+ * Haskell's `read` of an `Int`, which wraps at 64 bits; null where it fails.
+ *
+ * @see Text.Pandoc.Shared.safeRead
+ * @param {string} s
+ * @returns {number | null}
+ */
 const readInt = (s) =>
   /^\s*-?[0-9]+\s*$/.test(s)
     ? Number(BigInt.asIntN(64, BigInt(s.trim())))
     : null;
 
+/**
+ * A column's width in braces, a fraction of `\linewidth`; null for any other.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Table.parseAligns
+ * @type {Parser<number | null>}
+ */
 const colWidthOf = attempt((ctx) => {
   const ts = braced(ctx);
   if (ts === FAIL) return FAIL;
   const i = ts.findIndex((t) => t.type === 'CtrlSeq' && t.name === 'linewidth');
   return i === -1 ? null : readDouble(trim(untokenize(ts.slice(0, i))));
 });
-// A width no `colWidth`, logged as skipped.
+
+/**
+ * A width `colWidthOf` fails on, logged as skipped; null with or without one.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Table.parseAligns
+ * @type {Parser<null>}
+ */
 const skippedWidth = option(null, (ctx) => {
   const start = ctx.state.at;
   const s = braced(ctx);
@@ -358,6 +524,13 @@ const skippedWidth = option(null, (ctx) => {
   return null;
 });
 
+/**
+ * A column's alignment, its width where given, and the tokens before and after
+ * its cells.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Table.parseAligns
+ * @type {Parser<[Alignment, number | null, [Tok[], Tok[]]]>}
+ */
 function alignSpec(ctx) {
   const pref = alignPrefix(ctx);
   if (pref === FAIL || spaces(ctx) === FAIL) return FAIL;
@@ -369,7 +542,12 @@ function alignSpec(ctx) {
   return suff === FAIL ? FAIL : [al, width, [pref, suff]];
 }
 
-// '*{2}{r}' == 'rr', we just expand like a macro
+/**
+ * `*{2}{r}` as `rr`, put back in the input: expanded like a macro.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Table.parseAligns
+ * @type {Parser<undefined>}
+ */
 function starAlign(ctx) {
   if (symbol('*')(ctx) === FAIL || spaces(ctx) === FAIL) return FAIL;
   const ds = bracedOrToken(ctx);
@@ -385,11 +563,24 @@ function starAlign(ctx) {
   return undefined;
 }
 
+/**
+ * A column's spec, a `*{n}{…}` before it expanded.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Table.parseAligns
+ * @type {Parser<[Alignment, number | null, [Tok[], Tok[]]]>}
+ */
 const alignEntry = attempt((ctx) => {
   if (spaces(ctx) === FAIL || optional(starAlign)(ctx) === FAIL) return FAIL;
   const a = alignSpec(ctx);
   return a === FAIL || maybeBar(ctx) === FAIL ? FAIL : a;
 });
+
+/**
+ * Every column's spec.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Table.parseAligns
+ * @type {Parser<[Alignment, number | null, [Tok[], Tok[]]][]>}
+ */
 const alignEntries = many(alignEntry);
 
 /**
@@ -397,6 +588,7 @@ const alignEntries = many(alignEntry);
  * and after its cells.
  *
  * @see Text.Pandoc.Readers.LaTeX.Table.parseAligns
+ * @type {Parser<[Alignment, ColWidth, [Tok[], Tok[]]][]>}
  */
 const parseAligns = attempt((ctx) => {
   if (bgroup(ctx) === FAIL || spaces(ctx) === FAIL) return FAIL;
@@ -411,12 +603,24 @@ const parseAligns = attempt((ctx) => {
   ]);
 });
 
-// The tokens that may hold a `&` that is no column separator.
+/**
+ * Whether a token starts what may hold a `&` that is no column separator.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Table.parseTableRow
+ * @param {Tok} t
+ * @returns {boolean}
+ */
 const canContainAmp = (t) =>
   t.type === 'CtrlSeq' &&
   ['begin', 'verb', 'Verb', 'url', 'href', 'nolinkurl'].includes(t.name);
 
-// A token at `at`'s position, spanning nothing there.
+/**
+ * Tokens moved to where the input is, spanning nothing there.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.setpos
+ * @param {Context} ctx
+ * @returns {(t: Tok) => Tok}
+ */
 const setposAt = (ctx) => (t) => ({
   ...t,
   source: ctx.state.source,
@@ -499,6 +703,12 @@ function parseTableRow(block, inline, envname, prefsufs) {
   };
 }
 
+/**
+ * A cell of nothing.
+ *
+ * @see Text.Pandoc.Builder.emptyCell
+ * @returns {Cell}
+ */
 const emptyCell = () => B.cell(AlignDefault, 1, 1, []);
 
 /**
@@ -507,6 +717,7 @@ const emptyCell = () => B.cell(AlignDefault, 1, 1, []);
  *
  * @see Text.Pandoc.Readers.LaTeX.Table.parseTableCell
  * @param {Parser<Blocks>} block
+ * @returns {Parser<Cell>}
  */
 function parseTableCell(block) {
   const blocks = (ctx) => {
@@ -536,7 +747,20 @@ function parseTableCell(block) {
   };
 }
 
+/**
+ * What takes an argument in braces around a column's type.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Table.cellAlignment
+ * @type {Parser<Tok>}
+ */
 const decorated = alt(symbol('@'), symbol('!'), symbol('>'), symbol('<'));
+
+/**
+ * Rules, and `@{…}` and its kin, around a column's type, skipped.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Table.cellAlignment
+ * @type {Parser<undefined>}
+ */
 const decorations = skipMany(
   attempt((ctx) => {
     if (spaces(ctx) === FAIL) return FAIL;
@@ -545,13 +769,20 @@ const decorations = skipMany(
     )(ctx);
   }),
 );
+
+/**
+ * A column type's argument, as in `p{3cm}`, ignored.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Table.cellAlignment
+ * @type {Parser<undefined>}
+ */
 const alignmentArg = optional(braced); // ignore args
 
 /**
  * A cell's alignment, as `\multicolumn` gives it.
  *
  * @see Text.Pandoc.Readers.LaTeX.Table.cellAlignment
- * @type {Parser<{t: string}>}
+ * @type {Parser<Alignment>}
  */
 function cellAlignment(ctx) {
   if (decorations(ctx) === FAIL) return FAIL;
@@ -574,17 +805,59 @@ function cellAlignment(ctx) {
  *
  * @see Text.Pandoc.Readers.LaTeX.Table.argOpen
  * @param {string} c
+ * @returns {Parser<Tok>}
  */
 const argOpen = (c) =>
   attempt((ctx) => (sp(ctx) === FAIL ? FAIL : symbol(c)(ctx)));
+
+/**
+ * What makes a parser of an argument, from `open` to `close`, of a parser of
+ * what it holds.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Table.multirowCell
+ * @see Text.Pandoc.Readers.LaTeX.Table.multicolumnCell
+ * @param {string} open
+ * @param {string} close
+ * @returns {<T>(p: Parser<T>) => Parser<T>}
+ */
 const argIn = (open, close) => (p) => (ctx) => {
   if (argOpen(open)(ctx) === FAIL) return FAIL;
   const x = p(ctx);
   return x === FAIL || symbol(close)(ctx) === FAIL ? FAIL : x;
 };
+
+/**
+ * `p` in brackets.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Table.multirowCell
+ * @type {<T>(p: Parser<T>) => Parser<T>}
+ */
 const inBrackets = argIn('[', ']');
+
+/**
+ * `p` in braces.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Table.multirowCell
+ * @see Text.Pandoc.Readers.LaTeX.Table.multicolumnCell
+ * @type {<T>(p: Parser<T>) => Parser<T>}
+ */
 const inBraces = argIn('{', '}');
+
+/**
+ * An argument in brackets, skipped.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Table.multirowCell
+ * @type {Parser<undefined>}
+ */
 const skipBracketed = optional(bracketedToks);
+
+/**
+ * How many rows or columns a cell's argument gives: 1 where it is no number.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Table.multirowCell
+ * @see Text.Pandoc.Readers.LaTeX.Table.multicolumnCell
+ * @type {Parser<number>}
+ */
 const spanOf = (ctx) => {
   const t = braced(ctx);
   return t === FAIL ? FAIL : (readInt(untokenize(t)) ?? 1);
@@ -596,6 +869,7 @@ const spanOf = (ctx) => {
  *
  * @see Text.Pandoc.Readers.LaTeX.Table.multirowCell
  * @param {Parser<Blocks>} block
+ * @returns {Parser<Cell>}
  */
 function multirowCell(block) {
   const contents = inBraces((ctx) => {
@@ -624,6 +898,7 @@ function multirowCell(block) {
  *
  * @see Text.Pandoc.Readers.LaTeX.Table.multicolumnCell
  * @param {Parser<Blocks>} block
+ * @returns {Parser<Cell>}
  */
 function multicolumnCell(block) {
   const multirow = multirowCell(block);
@@ -653,6 +928,8 @@ function multicolumnCell(block) {
  * a malformed table is fixed: the table builder does.
  *
  * @see Text.Pandoc.Readers.LaTeX.Table.fixTableRows
+ * @see Text.Pandoc.Readers.LaTeX.Table.fixTableHead
+ * @see Text.Pandoc.Readers.LaTeX.Table.fixTableBody
  * @param {Row[]} rows
  * @returns {Row[]}
  */
@@ -665,11 +942,27 @@ function fixTableRows(rows) {
   });
 }
 
-// A grid row's overhang from the rows above: per column, a cell's
-// `[colSpan, rowSpan]` left, or null for a free space; free past its end.
+/**
+ * What a cell `c` columns wide with `r` rows left covers of the next row:
+ * itself, or where it is done, free columns.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Table.fixTableRow
+ * @param {number} c
+ * @param {number} r
+ * @returns {Overhang[]}
+ */
 const toHang = (c, r) => (r > 1 ? [[c, r]] : Array(Math.max(0, c)).fill(null));
 
-// List items dropped until their widths reach `n`.
+/**
+ * List items dropped until their widths reach `n`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Table.fixTableRow
+ * @template T
+ * @param {(x: T) => number} wproj An item's width.
+ * @param {number} n
+ * @param {T[]} l
+ * @returns {T[]}
+ */
 function dropToWidth(wproj, n, l) {
   let k = 0;
   for (let left = n; left >= 1 && k < l.length; k++) left -= wproj(l[k]);
@@ -677,13 +970,13 @@ function dropToWidth(wproj, n, l) {
 }
 
 /**
- * A row's cells with those under an overhang dropped, and the overhang
- * it leaves.
+ * A row's cells with those under an overhang dropped, and the overhang it
+ * leaves. A row is free past the end of its overhang.
  *
  * @see Text.Pandoc.Readers.LaTeX.Table.fixTableRow
- * @param {([number, number] | null)[]} oldHang
- * @param {import('../ast/tables.js').Cell[]} cells
- * @returns {[([number, number] | null)[], import('../ast/tables.js').Cell[]]}
+ * @param {Overhang[]} oldHang
+ * @param {Cell[]} cells
+ * @returns {[Overhang[], Cell[]]}
  */
 function fixTableRow(oldHang, cells) {
   // If there's overhang, drop cells until their total width meets the
@@ -717,24 +1010,63 @@ function fixTableRow(oldHang, cells) {
   return [oldHang, []];
 }
 
+/**
+ * A `\caption` before or after the rows, recorded as the table's.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Table.simpTable
+ * @param {Parser<Blocks>} block
+ * @param {Parser<Inlines>} inline
+ * @returns {Parser<undefined>}
+ */
 const optionalCaption = (block, inline) =>
   optional((ctx) =>
     controlSeq('caption')(ctx) === FAIL ? FAIL : setCaption(block, inline)(ctx),
   );
+
+/**
+ * A `\label`, recorded as the table's.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Table.simpTable
+ * @see Text.Pandoc.Readers.LaTeX.Table.tableSection
+ * @type {Parser<undefined>}
+ */
 const optionalLabel = optional(label);
+
+/**
+ * The row end a caption may have after it.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Table.simpTable
+ * @see Text.Pandoc.Readers.LaTeX.Table.tableSection
+ * @type {Parser<undefined>}
+ */
 const optionalLbreak = optional(lbreak);
+
+/**
+ * Rules between rows, skipped.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Table.simpTable
+ * @type {Parser<undefined>}
+ */
 const hlines = skipMany(hline);
+
+/**
+ * The rules that make the row before them a head: one or more.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Table.simpTable
+ * @type {Parser<undefined[]>}
+ */
 const ruleRows = many1(hline);
 
 /**
- * A tabular's column spec and rows: its head a longtable's, else its first
- * row where rules follow it.
+ * A tabular: its width where it has one, column spec and rows, up to its
+ * `\end`. Its head is a longtable's, else its first row where rules follow it.
  *
  * @see Text.Pandoc.Readers.LaTeX.Table.simpTable
  * @param {Parser<Blocks>} block
  * @param {Parser<Inlines>} inline
  * @param {string} envname
  * @param {boolean} hasWidthParameter
+ * @returns {Environment}
  */
 function simpTable(block, inline, envname, hasWidthParameter) {
   const width = tokWith(inline);
@@ -817,7 +1149,7 @@ function simpTable(block, inline, envname, hasWidthParameter) {
  * and dropped from the caption.
  *
  * @see Text.Pandoc.Readers.LaTeX.Table.addTableCaption
- * @param {object} ctx
+ * @param {Context} ctx
  * @param {Blocks} bs
  * @returns {Blocks}
  */

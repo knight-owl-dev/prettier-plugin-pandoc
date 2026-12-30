@@ -36,13 +36,33 @@ import {
   untokenize,
 } from './parsing.js';
 
+/** @typedef {import('./parsing.js').LPContext} Context */
+/** @template T @typedef {import('./parsing.js').Parser<T>} Parser */
+/** @template T @typedef {import('../core.js').Parser<T>} TextParser */
 /** @typedef {import('../ast/builder.js').Inlines} Inlines */
-/** @template T @typedef {import('../core.js').Parser<T>} Parser */
-/** @typedef {(ctx: object, start: number) => Inlines | typeof FAIL} Command */
 
+/**
+ * What reads a command after its name, which is at `start`.
+ *
+ * @typedef {(ctx: Context, start: number) => Inlines | typeof FAIL} Command
+ */
+
+/**
+ * The minus sign numbers are written with.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.SIunitx.minus
+ */
 const MINUS = String.fromCodePoint(0x2212);
 const PLUS_MINUS = `${NBSP}±${NBSP}`;
 const TIMES = `${NBSP}×${NBSP}`;
+
+/**
+ * A text with no span: `siunitxCommands` gives it one.
+ *
+ * @see Text.Pandoc.Builder.str
+ * @param {string} t
+ * @returns {Inlines}
+ */
 const str = (t) => B.str(t);
 
 /**
@@ -76,10 +96,17 @@ export function siunitxCommands(tok) {
   ]);
 }
 
+/**
+ * A command's options in brackets; none where it has none.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.SIunitx.dosi
+ * @see Text.Pandoc.Readers.LaTeX.SIunitx.doSIlist
+ * @type {Parser<[string, string][]>}
+ */
 const optionalKeyvals = option([], keyvals);
 
 /**
- * A unit, braced or not.
+ * `\si[options]{unit}`: a unit, braced or not.
  *
  * @see Text.Pandoc.Readers.LaTeX.SIunitx.dosi
  * @param {Parser<Inlines>} tok
@@ -91,12 +118,28 @@ const dosi = (tok) => (ctx) => {
   return unitOf(options, tok)(ctx);
 };
 
-// A unit by `siUnit`, braced or not.
+/**
+ * A unit by `siUnit`, braced or not.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.SIunitx.dosi
+ * @see Text.Pandoc.Readers.LaTeX.SIunitx.doSIlist
+ * @param {[string, string][]} options
+ * @param {Parser<Inlines>} tok
+ * @returns {Parser<Inlines>}
+ */
 const unitOf = (options, tok) => {
   const unit = siUnit(options, tok);
   return alt(grouped(unit, B.concat), unit);
 };
 
+/**
+ * What joins a prefix or a unit to its number: a no-break space, or nothing
+ * where `x` is nothing.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.SIunitx.emptyOr160
+ * @param {Inlines} x
+ * @returns {Inlines}
+ */
 const emptyOr160 = (x) => (x.length === 0 ? x : str(NBSP));
 
 /**
@@ -152,7 +195,14 @@ function tonum(value) {
   return num === FAIL ? B.text(value) : num;
 }
 
-// Numbers joined as "a, b, & c".
+/**
+ * Numbers joined as "a, b, & c".
+ *
+ * @see Text.Pandoc.Readers.LaTeX.SIunitx.doSInumlist
+ * @see Text.Pandoc.Readers.LaTeX.SIunitx.doSIlist
+ * @param {Inlines[]} xs At least one.
+ * @returns {Inlines}
+ */
 const listOf = (xs) => {
   if (xs.length === 1) return xs[0];
   const commas = xs
@@ -196,7 +246,7 @@ const doSIlist = (tok) => (ctx) => {
  * A number to the end, as siunitx formats it.
  *
  * @see Text.Pandoc.Readers.LaTeX.SIunitx.parseNum
- * @type {Parser<Inlines>}
+ * @type {TextParser<Inlines>}
  */
 function parseNum(ctx) {
   const parts = many(parseNumPart)(ctx);
@@ -204,14 +254,42 @@ function parseNum(ctx) {
   return B.concat(parts);
 }
 
-/** @see Text.Pandoc.Readers.LaTeX.SIunitx.hyphenToMinus */
+/**
+ * A text's hyphens as minus signs; any other inline as it is.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.SIunitx.hyphenToMinus
+ * @param {Node} x
+ * @returns {Node}
+ */
 const hyphenToMinus = (x) =>
   x.t === 'Str'
     ? new Node('Str', x.c.replaceAll('-', MINUS), x.start, x.end)
     : x;
 
+/**
+ * Whether a character is an ASCII digit.
+ *
+ * @see Data.Char.isDigit
+ * @param {string} c
+ * @returns {boolean}
+ */
 const isDigit = (c) => c >= '0' && c <= '9';
+
+/**
+ * Digits and decimal points, in any order.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.SIunitx.parseNumPart
+ * @type {TextParser<string[]>}
+ */
 const numChars = many1(satisfy((c) => isDigit(c) || c === '.'));
+
+/**
+ * A number's sign as it is written: a minus sign, or nothing for a plus or
+ * none.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.SIunitx.parseNumPart
+ * @type {TextParser<string>}
+ */
 const sign = option(
   '',
   alt(
@@ -219,14 +297,36 @@ const sign = option(
     (ctx) => (char('-')(ctx) === FAIL ? FAIL : MINUS),
   ),
 );
+
+/**
+ * The digits in parentheses after a number, its uncertainty.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.SIunitx.parseNumPart
+ * @type {TextParser<string>}
+ */
 const parseParens = (ctx) => {
   if (char('(')(ctx) === FAIL) return FAIL;
   const cs = numChars(ctx);
   return cs === FAIL || char(')')(ctx) === FAIL ? FAIL : cs.join('');
 };
+
+/**
+ * A number's uncertainty; empty where it has none.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.SIunitx.parseNumPart
+ * @type {TextParser<string>}
+ */
 const uncertaintyOf = option('', parseParens);
 
-// The uncertainty `u` of `basenum`, written to its decimal places.
+/**
+ * The uncertainty `u` of `basenum`, in units of its last decimal place, as a
+ * number: `0.02` for `2` after `1.23`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.SIunitx.parseNumPart
+ * @param {string} basenum
+ * @param {string} u
+ * @returns {string}
+ */
 function withUncertainty(basenum, u) {
   const dot = basenum.indexOf('.');
   const x = (dot === -1 ? 0 : basenum.length - dot) - 1;
@@ -237,7 +337,12 @@ function withUncertainty(basenum, u) {
   return u.slice(0, y - x) + (t === '' ? '' : `.${t}`);
 }
 
-/** @see Text.Pandoc.Readers.LaTeX.SIunitx.parseNumPart */
+/**
+ * Digits, their sign before them and their uncertainty after.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.SIunitx.parseNumPart
+ * @type {TextParser<Inlines>}
+ */
 const parseDecimalNum = attempt((ctx) => {
   const pref = sign(ctx);
   if (pref === FAIL) return FAIL;
@@ -251,7 +356,24 @@ const parseDecimalNum = attempt((ctx) => {
   return str(basenum + PLUS_MINUS + withUncertainty(basenum, uncertainty));
 });
 
+/**
+ * The character `c`, as what `ils` makes.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.SIunitx.parseNumPart
+ * @param {string} c
+ * @param {() => Inlines} ils
+ * @returns {TextParser<Inlines>}
+ */
 const charAs = (c, ils) => (ctx) => (char(c)(ctx) === FAIL ? FAIL : ils());
+
+/**
+ * The string `s`, as what `ils` makes.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.SIunitx.parseNumPart
+ * @param {string} s
+ * @param {() => Inlines} ils
+ * @returns {TextParser<Inlines>}
+ */
 const stringAs = (s, ils) =>
   attempt((ctx) => (string(s)(ctx) === FAIL ? FAIL : ils()));
 
@@ -260,7 +382,7 @@ const stringAs = (s, ils) =>
  * `+-` or `\pm`, `i`, an exponent, `x`, or spaces.
  *
  * @see Text.Pandoc.Readers.LaTeX.SIunitx.parseNumPart
- * @type {Parser<Inlines>}
+ * @type {TextParser<Inlines>}
  */
 const parseNumPart = alt(
   parseDecimalNum,
@@ -335,6 +457,12 @@ const doSIrange = (includeUnits, tok) => {
   };
 };
 
+/**
+ * What may be between a unit's parts, skipped: `.`, `~` and spaces.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.SIunitx.siUnit
+ * @type {Parser<undefined>}
+ */
 const separator = skipMany(
   alt(
     (ctx) => (symbol('.')(ctx) === FAIL ? FAIL : undefined),
@@ -431,6 +559,7 @@ function siUnit(options, tok) {
  *
  * @see Text.Pandoc.Readers.LaTeX.SIunitx.siUnit
  * @param {Inlines} ils
+ * @returns {Inlines}
  */
 function negateExponent(ils) {
   const last = ils.at(-1);
@@ -468,7 +597,12 @@ const siBase = alt(
   },
 );
 
-/** @see Text.Pandoc.Readers.LaTeX.SIunitx.siUnitModifierMap */
+/**
+ * The commands before a unit's, `\kilo` and its kin, and their symbols.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.SIunitx.siUnitModifierMap
+ * @type {Map<string, string>}
+ */
 const SI_UNIT_MODIFIERS = new Map([
   ['atto', 'a'],
   ['centi', 'c'],
@@ -493,11 +627,23 @@ const SI_UNIT_MODIFIERS = new Map([
   ['zetta', 'Z'],
 ]);
 
-// An emphasized symbol with a subscript.
+/**
+ * An emphasized symbol with a subscript.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.SIunitx.siUnitMap
+ * @param {string} x
+ * @param {string} sub
+ * @returns {() => Inlines}
+ */
 const subscripted = (x, sub) => () =>
   B.concat([B.emph(str(x)), B.subscript(str(sub))]);
 
-/** @see Text.Pandoc.Readers.LaTeX.SIunitx.siUnitMap */
+/**
+ * The units' commands, and what makes each one's symbol.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.SIunitx.siUnitMap
+ * @type {Map<string, () => Inlines>}
+ */
 const SI_UNITS = new Map([
   ...[
     ['fg', 'fg'],

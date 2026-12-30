@@ -5,9 +5,23 @@
 
 import { isAlpha as isLetter } from '../data-char.js';
 
+/**
+ * An ASCII digit.
+ *
+ * @see Data.Char.isDigit
+ * @param {string} c
+ * @returns {boolean}
+ */
 const isDigit = (c) => c >= '0' && c <= '9';
 
-// A parse of `s` from `i`: a value and where it ends, or null.
+/**
+ * Where the white space from `i` ends.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.skipWs
+ * @param {string} s
+ * @param {number} i
+ * @returns {number}
+ */
 const skipWs = (s, i) => {
   while (i < s.length && ' \t\n\r'.includes(s[i])) i++;
   return i;
@@ -23,6 +37,7 @@ const skipWs = (s, i) => {
  * @returns {string | null}
  */
 export function evalInteval(t) {
+  // Each parse, from an offset: a value and where it ends, or null.
   const expr = (i) => {
     let r = term(i);
     for (;;) {
@@ -67,7 +82,14 @@ export function evalInteval(t) {
   return r[0].toString();
 }
 
-// Haskell's `quotRem`, rounded to the nearest, ties away from zero.
+/**
+ * A quotient rounded to the nearest, ties away from zero.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.divRound
+ * @param {bigint} a
+ * @param {bigint} b Not 0.
+ * @returns {bigint}
+ */
 function divRound(a, b) {
   const [q, r] = [a / b, a % b];
   const abs = (x) => (x < 0n ? -x : x);
@@ -75,10 +97,40 @@ function divRound(a, b) {
   return 2n * abs(r) >= abs(b) ? q + sign(a) * sign(b) : q;
 }
 
+/**
+ * Degrees in radians.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.rad
+ * @param {number} x
+ * @returns {number}
+ */
 const rad = (x) => (x * Math.PI) / 180;
+
+/**
+ * Radians in degrees.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.unrad
+ * @param {number} x
+ * @returns {number}
+ */
 const unrad = (x) => (x * 180) / Math.PI;
+
+/**
+ * A number's reciprocal.
+ *
+ * @see none: stands in for GHC's `recip`
+ * @param {number} x
+ * @returns {number}
+ */
 const recip = (x) => 1 / x;
 
+/**
+ * The functions of one argument, by name: those ending in `d` take or give
+ * degrees.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.unaryFns
+ * @type {Map<string, (x: number) => number>}
+ */
 const UNARY = new Map([
   ['abs', Math.abs],
   ['sign', Math.sign],
@@ -112,7 +164,13 @@ const UNARY = new Map([
   ['acscd', (x) => unrad(Math.asin(recip(x)))],
 ]);
 
-// n! as a double, for n a whole number below 171; NaN else.
+/**
+ * n! as a double, for n a whole number below 171; NaN else.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.unaryFns
+ * @param {number} x
+ * @returns {number}
+ */
 function fact(x) {
   if (!(x >= 0 && x === roundHalfEven(x) && x < 171)) return Number.NaN;
   let p = 1n;
@@ -120,7 +178,13 @@ function fact(x) {
   return Number(p);
 }
 
-// Haskell's `round`: ties to even.
+/**
+ * The nearest whole number, ties to even.
+ *
+ * @see none: stands in for GHC's `round`
+ * @param {number} x
+ * @returns {number}
+ */
 function roundHalfEven(x) {
   const f = Math.floor(x);
   const d = x - f;
@@ -129,12 +193,36 @@ function roundHalfEven(x) {
   return f % 2 === 0 ? f : f + 1;
 }
 
-// Haskell's `max` and `min` on doubles.
-// biome-ignore lint/complexity/useMathMinMax: a NaN, unlike Math.max's
-const max = (x, y) => (x <= y ? y : x);
-// biome-ignore lint/complexity/useMathMinMax: a NaN, unlike Math.min's
-const min = (x, y) => (x <= y ? x : y);
+/**
+ * The larger of two numbers: `x` where either is NaN.
+ *
+ * @see none: stands in for GHC's `max`
+ * @param {number} x
+ * @param {number} y
+ * @returns {number}
+ */
+const max = (x, y) =>
+  // biome-ignore lint/complexity/useMathMinMax: a NaN, unlike Math.max's
+  x <= y ? y : x;
 
+/**
+ * The smaller of two numbers: `y` where either is NaN.
+ *
+ * @see none: stands in for GHC's `min`
+ * @param {number} x
+ * @param {number} y
+ * @returns {number}
+ */
+const min = (x, y) =>
+  // biome-ignore lint/complexity/useMathMinMax: a NaN, unlike Math.min's
+  x <= y ? x : y;
+
+/**
+ * The rounding functions, by name, each to a whole number.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.applyFn
+ * @type {Map<string, (x: number) => number>}
+ */
 const ROUNDERS = new Map([
   ['round', roundHalfEven],
   ['floor', Math.floor],
@@ -142,7 +230,15 @@ const ROUNDERS = new Map([
   ['trunc', Math.trunc],
 ]);
 
-// A function applied to its arguments; null where it is none of these.
+/**
+ * A function applied to its arguments; null where there is none of that name
+ * taking that many.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.applyFn
+ * @param {string} name
+ * @param {number[]} args
+ * @returns {number | null}
+ */
 function applyFn(name, args) {
   const f = UNARY.get(name);
   if (f !== undefined && args.length === 1) return f(args[0]);
@@ -158,9 +254,13 @@ function applyFn(name, args) {
 /**
  * A rounding function, to a number of decimal places where a second
  * argument gives one: rounded to 16 significant digits first, as l3fp, so
- * that `round(2.345,2)` is 2.34.
+ * that `round(2.345,2)` is 2.34. Null where that number is not whole, or
+ * with more arguments.
  *
- * @see Text.Pandoc.Readers.LaTeX.Parsing.evalFpeval
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.rounder
+ * @param {(x: number) => number} f
+ * @param {number[]} args
+ * @returns {number | null}
  */
 function rounder(f, args) {
   if (args.length === 1) return f(args[0]);
@@ -184,6 +284,7 @@ export function evalFpeval(t0) {
   const t = t0.replaceAll('**', '^');
   const charAt = (i) =>
     i < t.length ? String.fromCodePoint(t.codePointAt(i)) : '';
+  // Each parse, from an offset: a value and where it ends, or null.
   const expr = (i) => {
     let r = term(i);
     for (;;) {
@@ -292,7 +393,10 @@ export function evalFpeval(t0) {
  * `showEFloat (Just 15)`: the shortest digits rounded, half to even only
  * where exactly half.
  *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.rounder
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.formatFp
  * @param {number} x
+ * @returns {number}
  */
 function round16(x) {
   if (x === 0 || !Number.isFinite(x)) return x;
@@ -319,6 +423,7 @@ function round16(x) {
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.formatFp
  * @param {number} x0
+ * @returns {string}
  */
 export function formatFp(x0) {
   const x = round16(x0);
@@ -327,7 +432,14 @@ export function formatFp(x0) {
   return trimZeros(showFFloat(x));
 }
 
-// Haskell's `showFFloat Nothing`: the shortest digits, in full.
+/**
+ * A double's shortest digits in full, no exponent: Haskell's
+ * `showFFloat Nothing`.
+ *
+ * @see none: stands in for GHC's `showFFloat`
+ * @param {number} x
+ * @returns {string}
+ */
 function showFFloat(x) {
   const sign = x < 0 || Object.is(x, -0) ? '-' : '';
   const [mantissa, e] = Math.abs(x).toExponential().split('e');
@@ -339,5 +451,12 @@ function showFFloat(x) {
   return `${sign}${int}.${frac === '' ? '0' : frac}`;
 }
 
+/**
+ * A decimal without the zeros that end it, nor a point left last.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.trimZeros
+ * @param {string} s
+ * @returns {string}
+ */
 const trimZeros = (s) =>
   s.includes('.') ? s.replace(/0+$/, '').replace(/\.$/, '') : s;

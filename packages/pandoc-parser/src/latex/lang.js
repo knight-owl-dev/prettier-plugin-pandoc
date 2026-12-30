@@ -18,16 +18,33 @@ import {
   withQuoteContext,
 } from './parsing.js';
 
+/** @typedef {import('./parsing.js').LPContext} Context */
+/** @template T @typedef {import('./parsing.js').Parser<T>} Parser */
 /** @typedef {import('../collate/lang.js').Lang} Lang */
 /** @typedef {import('../ast/builder.js').Inlines} Inlines */
-/** @template T @typedef {import('../core.js').Parser<T>} Parser */
-/** @typedef {(ctx: object, start: number) => Inlines | typeof FAIL} Command */
+/** @typedef {import('../ast/builder.js').Blocks} Blocks */
+/** @typedef {import('../parsing/state.js').Attr} Attr */
 
+/**
+ * What reads a command after its name, which is at `start`.
+ *
+ * @typedef {(ctx: Context, start: number) => Inlines | typeof FAIL} Command
+ */
+
+/**
+ * The attributes of a span in a language.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Lang.enquote
+ * @see Text.Pandoc.Readers.LaTeX.Lang.foreignlanguage
+ * @see Text.Pandoc.Readers.LaTeX.Lang.inlineLanguage
+ * @param {Lang} l
+ * @returns {Attr}
+ */
 const langAttr = (l) => ['', [], [['lang', renderLang(l)]]];
 
 /**
- * `tok` quoted, in single quotes where starred or within double quotes,
- * in language `mblang` where it names one.
+ * `tok` quoted, in single quotes where starred or within double quotes, in the
+ * language babel's `mblang` names, if any.
  *
  * @see Text.Pandoc.Readers.LaTeX.Lang.enquote
  * @param {Parser<Inlines>} tok
@@ -50,7 +67,14 @@ function enquote(tok, starred, mblang) {
   };
 }
 
-// A quote in the language its braced argument names.
+/**
+ * A quote in the language its braced argument names.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Lang.enquoteCommands
+ * @param {Parser<Inlines>} tok
+ * @param {boolean} starred
+ * @returns {Command}
+ */
 const foreign = (tok, starred) => (ctx, start) => {
   const name = braced(ctx);
   if (name === FAIL) return FAIL;
@@ -109,14 +133,22 @@ export const inlineLanguageCommands = (tok) =>
     ]),
   ]);
 
-// An option in brackets, as written, without its brackets.
+/**
+ * An option in brackets, as written, without its brackets; empty where there is
+ * none.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Lang.inlineLanguage
+ * @see Text.Pandoc.Readers.LaTeX.Lang.setDefaultLanguage
+ * @type {Parser<string>}
+ */
 const bareOption = option('', (ctx) => {
   const o = rawopt(ctx);
   return o === FAIL ? FAIL : o.replace(/[[\]]/g, '');
 });
 
 /**
- * A span in the language `bcp47Func` makes of the option.
+ * Polyglossia's `\text<language>[options]{…}`: a span in the language
+ * `bcp47Func` makes of the options.
  *
  * @see Text.Pandoc.Readers.LaTeX.Lang.inlineLanguage
  * @param {Parser<Inlines>} tok
@@ -138,12 +170,13 @@ const inlineLanguage = (tok, bcp47Func) => (ctx, start) => {
 };
 
 /**
- * `\setdefaultlanguage[options]{language}`: the document's language, for
- * its terms and metadata.
+ * `\setdefaultlanguage[options]{language}`: the document's language, for its
+ * terms and metadata; an unknown one changes nothing.
  *
  * @see Text.Pandoc.Readers.LaTeX.Lang.setDefaultLanguage
- * @param {object} ctx
+ * @param {Context} ctx
  * @param {number} start
+ * @returns {Blocks | typeof FAIL} No blocks.
  */
 export function setDefaultLanguage(ctx, start) {
   const o = bareOption(ctx);
@@ -159,9 +192,23 @@ export function setDefaultLanguage(ctx, start) {
   return [];
 }
 
+/**
+ * A language with no region, script or variant.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Lang.simpleLang
+ * @param {string} code
+ * @returns {Lang}
+ */
 const simpleLang = (code) => lang(code);
 
-// A language whose options choose among tags, spaces in them ignored.
+/**
+ * A language whose options choose among tags, spaces in them ignored.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Lang.polyglossiaLangToBCP47
+ * @param {Record<string, Lang>} choices
+ * @param {Lang} fallback
+ * @returns {(o: string) => Lang}
+ */
 const byOption = (choices, fallback) => (o) =>
   choices[o.replaceAll(' ', '')] ?? fallback;
 
@@ -319,6 +366,12 @@ export const POLYGLOSSIA = new Map([
   ].map(([name, code]) => [name, () => simpleLang(code)]),
 ]);
 
+/**
+ * Babel's languages whose names or tags are not polyglossia's.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Lang.babelLangToBCP47
+ * @type {Map<string, Lang>}
+ */
 const BABEL = new Map([
   ['austrian', lang('de', { region: 'AT', variants: ['1901'] })],
   ['naustrian', lang('de', { region: 'AT' })],

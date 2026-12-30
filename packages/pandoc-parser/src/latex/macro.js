@@ -40,10 +40,32 @@ import {
   withVerbatimMode,
 } from './parsing.js';
 
+/** @typedef {import('./parsing.js').LPContext} Context */
+/** @template T @typedef {import('./parsing.js').Parser<T>} Parser */
 /** @typedef {import('../tex.js').Tok} Tok */
 /** @typedef {import('./parsing.js').Macro} Macro */
 /** @typedef {import('./parsing.js').ArgSpec} ArgSpec */
 
+/**
+ * A macro by its name; an environment's end is `end` and its name.
+ *
+ * @typedef {[string, Macro]} NamedMacro
+ */
+
+/**
+ * Where a token made here is: a token's own position, or the input's.
+ *
+ * @see Text.Parsec.Pos.SourcePos
+ * @typedef {Pick<Tok, 'line' | 'column' | 'start' | 'end' | 'source'>} Position
+ */
+
+/**
+ * Whether macros are recorded and expanded.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Macro.macroDef
+ * @param {Context} ctx
+ * @returns {boolean}
+ */
 const macrosOn = (ctx) => ctx.state.s.options.extensions.has('latex_macros');
 
 /**
@@ -53,7 +75,7 @@ const macrosOn = (ctx) => ctx.state.s.options.extensions.has('latex_macros');
  * @see Text.Pandoc.Readers.LaTeX.Macro.macroDef
  * @template T
  * @param {(text: string, start: number, end: number) => T[]} construct
- * @returns {import('../core.js').Parser<T[]>}
+ * @returns {Parser<T[]>}
  */
 export const macroDef = (construct) => (ctx) => {
   // Fail before trying each definition, unless the next token can begin
@@ -74,6 +96,7 @@ export const macroDef = (construct) => (ctx) => {
  * parsers can start with.
  *
  * @see Text.Pandoc.Readers.LaTeX.Macro.macroDefCommands
+ * @type {Set<string>}
  */
 const MACRO_DEF_COMMANDS = new Set([
   'global', // see checkGlobal
@@ -113,6 +136,13 @@ const MACRO_DEF_COMMANDS = new Set([
   'provideenvironment',
 ]);
 
+/**
+ * A definition of commands, or of an environment in xparse's way: each macro
+ * inserted where `latex_macros` is on, but for Pandoc's own.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Macro.macroDef
+ * @type {Parser<undefined>}
+ */
 function commandDef(ctx) {
   const pairs = commandDefs(ctx);
   if (pairs === FAIL) return FAIL;
@@ -129,6 +159,7 @@ function commandDef(ctx) {
  * their definitions are past its expansion, so ignored.
  *
  * @see Text.Pandoc.Readers.LaTeX.Macro.pandocInternalMacros
+ * @type {Set<string>}
  */
 const PANDOC_INTERNAL_MACROS = new Set([
   'pandocbounded',
@@ -136,9 +167,14 @@ const PANDOC_INTERNAL_MACROS = new Set([
   'pandocfootnotetext',
 ]);
 
-// `\newenvironment{envname}[n-args][default]{begin}{end}` is
-// `\newcommand{\envname}[n-args][default]{begin}` and
-// `\newcommand{\endenvname}{end}`.
+/**
+ * `\newenvironment{envname}[n-args][default]{begin}{end}` as
+ * `\newcommand{\envname}[n-args][default]{begin}` and
+ * `\newcommand{\endenvname}{end}`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Macro.macroDef
+ * @type {Parser<undefined>}
+ */
 function environmentDef(ctx) {
   const env = newenvironment(ctx);
   if (env === FAIL) return FAIL;
@@ -155,7 +191,8 @@ function environmentDef(ctx) {
  * the innermost's.
  *
  * @see Text.Pandoc.Readers.LaTeX.Macro.insertMacro
- * @param {[string, Macro]} pair
+ * @param {Context} ctx
+ * @param {NamedMacro} pair
  */
 function insertMacro(ctx, [name, macro]) {
   const { macros } = ctx.state.s;
@@ -172,11 +209,23 @@ function insertMacro(ctx, [name, macro]) {
  * The macro `name` in the innermost table.
  *
  * @see Text.Pandoc.Readers.LaTeX.Macro.lookupMacro
+ * @param {Context} ctx
+ * @param {string} name
  * @returns {Macro | undefined}
  */
 const lookupMacro = (ctx, name) => ctx.state.s.macros[0].get(name);
 
-/** @returns {Macro} */
+/**
+ * A macro of its fields, in the order of Pandoc's constructor.
+ *
+ * @see Text.Pandoc.TeX.Macro
+ * @param {Macro['scope']} scope
+ * @param {Macro['expansionPoint']} expansionPoint
+ * @param {ArgSpec[]} argspecs
+ * @param {Tok[] | null} optarg
+ * @param {Tok[]} body
+ * @returns {Macro}
+ */
 const makeMacro = (scope, expansionPoint, argspecs, optarg, body) => ({
   scope,
   expansionPoint,
@@ -185,7 +234,16 @@ const makeMacro = (scope, expansionPoint, argspecs, optarg, body) => ({
   body,
 });
 
-// A token made at `at`'s position.
+/**
+ * A token made at `at`'s position.
+ *
+ * @see Text.Pandoc.TeX.Tok
+ * @param {Position} at
+ * @param {Tok['type']} type
+ * @param {string} text
+ * @param {string} [name] A control sequence's.
+ * @returns {Tok}
+ */
 const tokAt = (at, type, text, name) => ({
   type,
   text,
@@ -196,18 +254,47 @@ const tokAt = (at, type, text, name) => ({
   start: at.start,
   end: at.end,
 });
+
+/**
+ * A control sequence made at `at`'s position.
+ *
+ * @see Text.Pandoc.TeX.Tok
+ * @param {Position} at
+ * @param {string} name
+ * @param {string} [text] Its source, where a space ends it.
+ * @returns {Tok}
+ */
 const ctrlSeqAt = (at, name, text = `\\${name}`) =>
   tokAt(at, 'CtrlSeq', text, name);
 
-// A character the author may have made active.
+/**
+ * A character the author may have made active.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Macro.characterDef
+ * @type {Parser<Tok>}
+ */
 const activeChar = satisfyTok(
   (t) => t.type === 'Symbol' && !['{', '}', '\\'].includes(t.text),
 );
+
+/**
+ * An active character, in braces or not.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Macro.characterDef
+ * @type {Parser<Tok>}
+ */
 const activeName = alt(activeChar, (ctx) => {
   if (symbol('{')(ctx) === FAIL || spaces(ctx) === FAIL) return FAIL;
   if (activeChar(ctx) === FAIL || spaces(ctx) === FAIL) return FAIL;
   return symbol('}')(ctx);
 });
+
+/**
+ * What follows each control sequence that can define an active character.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Macro.characterDef
+ * @type {Map<string, Parser<Tok | Tok[]>>}
+ */
 const characterDefs = new Map([
   ...['def', 'gdef', 'edef', 'xdef'].map((name) => [
     name,
@@ -235,10 +322,11 @@ const characterDefs = new Map([
 
 /**
  * A definition of a character made active, `\def~{…}`: read and ignored, as
- * Pandoc tracks no category codes. Its body is braced, so that text such as
- * `\newcommand.` is none.
+ * Pandoc tracks no category codes. Its body is braced, or `\let`'s a control
+ * sequence, so that text such as `\newcommand.` is none.
  *
  * @see Text.Pandoc.Readers.LaTeX.Macro.characterDef
+ * @type {Parser<NamedMacro[]>}
  */
 const characterDef = attempt((ctx) => {
   if (optional(controlSeq('global'))(ctx) === FAIL) return FAIL;
@@ -248,7 +336,20 @@ const characterDef = attempt((ctx) => {
   return withVerbatimMode(def)(ctx) === FAIL ? FAIL : [];
 });
 
+/**
+ * The `=` that `\let` may have before its target.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Macro.letmacro
+ * @type {Parser<undefined>}
+ */
 const equalsSign = optional(symbol('='));
+
+/**
+ * What `\let` copies: a control sequence or a character.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Macro.letmacro
+ * @type {Parser<Tok>}
+ */
 const letTarget = alt(anyControlSeq, singleChar);
 
 /**
@@ -256,6 +357,7 @@ const letTarget = alt(anyControlSeq, singleChar);
  * verbatim, so a defined `\target` is not expanded first.
  *
  * @see Text.Pandoc.Readers.LaTeX.Macro.letmacro
+ * @type {Parser<NamedMacro[]>}
  */
 function letmacro(ctx) {
   if (controlSeq('let')(ctx) === FAIL) return FAIL;
@@ -279,6 +381,8 @@ function letmacro(ctx) {
  * `p`, its macros made global after `\global`.
  *
  * @see Text.Pandoc.Readers.LaTeX.Macro.checkGlobal
+ * @param {Parser<NamedMacro[]>} p
+ * @returns {Parser<NamedMacro[]>}
  */
 function checkGlobal(p) {
   return alt(
@@ -297,6 +401,7 @@ function checkGlobal(p) {
  * in TeX; a line end after a control word is no parameter text.
  *
  * @see Text.Pandoc.Readers.LaTeX.Macro.macroName
+ * @type {Parser<Tok>}
  */
 function macroName(ctx) {
   if (sp(ctx) === FAIL) return FAIL;
@@ -306,18 +411,33 @@ function macroName(ctx) {
 }
 
 /**
- * Whether a control sequence's name is a word: TeX skips the spaces after.
+ * Whether a control sequence's name is a word, `@` a letter in it: TeX skips
+ * the spaces after.
  *
  * @see Text.Pandoc.Readers.LaTeX.Macro.isControlWord
  * @param {string} name
+ * @returns {boolean}
  */
 const isControlWord = (name) =>
   name !== '' && [...name].every((c) => isLetter(c) || c === '@');
 
+/**
+ * `\edef` or `\xdef`, as the scope it defines in.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Macro.edefmacro
+ * @type {Parser<Macro['scope']>}
+ */
 const edefScope = alt(
   (ctx) => (controlSeq('edef')(ctx) === FAIL ? FAIL : 'GroupScope'),
   (ctx) => (controlSeq('xdef')(ctx) === FAIL ? FAIL : 'GlobalScope'),
 );
+
+/**
+ * Every token left, macros expanded.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Macro.edefmacro
+ * @type {Parser<Tok[]>}
+ */
 const allToks = many(anyTok);
 
 /**
@@ -325,6 +445,7 @@ const allToks = many(anyTok);
  * verbatim first, then expanded.
  *
  * @see Text.Pandoc.Readers.LaTeX.Macro.edefmacro
+ * @type {Parser<NamedMacro[]>}
  */
 function edefmacro(ctx) {
   const scope = edefScope(ctx);
@@ -342,12 +463,40 @@ function edefmacro(ctx) {
   return [[name, makeMacro(scope, 'ExpandWhenDefined', [], null, body)]];
 }
 
+/**
+ * `\def` or `\gdef`, as the scope it defines in.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Macro.defmacro
+ * @type {Parser<Macro['scope']>}
+ */
 const defScope = alt(
   (ctx) => (controlSeq('def')(ctx) === FAIL ? FAIL : 'GroupScope'),
   (ctx) => (controlSeq('gdef')(ctx) === FAIL ? FAIL : 'GlobalScope'),
 );
+
+/**
+ * A `\def`'s parameter text, any token but a brace a delimiter.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Macro.defmacro
+ * @type {Parser<ArgSpec[]>}
+ */
 const paramText = many(alt(argspecArg, argspecPattern(true)));
+
+/**
+ * The brace that opens the body, next and not read.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Macro.defmacro
+ * @type {Parser<Tok>}
+ */
 const bodyAhead = lookAhead(symbol('{'));
+
+/**
+ * A `\def`'s parameter text: any delimiters before a braced body, else symbols
+ * and words only.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Macro.defmacro
+ * @type {Parser<ArgSpec[]>}
+ */
 const argspecs = alt(
   attempt((ctx) => {
     const specs = paramText(ctx);
@@ -355,7 +504,14 @@ const argspecs = alt(
   }),
   many(alt(argspecArg, argspecPattern(false))),
 );
-// A pattern can be empty once normalized, a comment only.
+
+/**
+ * Whether a spec is a pattern of nothing: once normalized, a comment alone is.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Macro.isEmptyPattern
+ * @param {ArgSpec} spec
+ * @returns {boolean}
+ */
 const isEmptyPattern = (spec) =>
   spec.kind === 'Pattern' && spec.toks.length === 0;
 
@@ -363,6 +519,7 @@ const isEmptyPattern = (spec) =>
  * `\def` or `\gdef`: read verbatim, its macros expanded where it is used.
  *
  * @see Text.Pandoc.Readers.LaTeX.Macro.defmacro
+ * @type {Parser<NamedMacro[]>}
  */
 function defmacro(ctx) {
   const scope = defScope(ctx);
@@ -386,6 +543,7 @@ function defmacro(ctx) {
  * `\iftrue`, `\foofalse` defining it `\iffalse`.
  *
  * @see Text.Pandoc.Readers.LaTeX.Macro.newif
+ * @type {Parser<NamedMacro[]>}
  */
 const newif = attempt((ctx) => {
   if (controlSeq('newif')(ctx) === FAIL) return FAIL;
@@ -415,9 +573,20 @@ const newif = attempt((ctx) => {
   })(ctx);
 });
 
+/**
+ * A parameter's token, `#1`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Macro.argspecArg
+ * @type {Parser<Tok>}
+ */
 const argTok = satisfyTok(isArgTok);
 
-/** @see Text.Pandoc.Readers.LaTeX.Macro.argspecArg */
+/**
+ * A parameter, `#1`, in a `\def`'s parameter text.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Macro.argspecArg
+ * @type {Parser<ArgSpec>}
+ */
 function argspecArg(ctx) {
   const t = argTok(ctx);
   return t === FAIL ? FAIL : { kind: 'ArgNum', num: t.arg };
@@ -431,7 +600,7 @@ function argspecArg(ctx) {
  *
  * @see Text.Pandoc.Readers.LaTeX.Macro.argspecPattern
  * @param {boolean} full
- * @returns {import('../core.js').Parser<ArgSpec>}
+ * @returns {Parser<ArgSpec>}
  */
 function argspecPattern(full) {
   const delimTok = satisfyTok(({ type, text }) => {
@@ -456,8 +625,14 @@ function argspecPattern(full) {
   };
 }
 
-// White space as TeX takes it: a run of it one space, that after a control
-// word none, nor a comment with its line end.
+/**
+ * Delimiters, their white space as TeX takes it: a run of it one space, that
+ * after a control word none, nor a comment with its line end.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Macro.argspecPattern
+ * @param {Tok[]} ts
+ * @returns {Tok[]}
+ */
 function normalizeDelims(ts) {
   const isWhite = (t) => t?.type === 'Spaces' || t?.type === 'Newline';
   const out = [];
@@ -478,6 +653,12 @@ function normalizeDelims(ts) {
   return out;
 }
 
+/**
+ * `\newcommand` or one of its kin.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Macro.newcommand
+ * @type {Parser<Tok>}
+ */
 const newcommandSeq = alt(
   controlSeq('newcommand'),
   controlSeq('renewcommand'),
@@ -487,7 +668,26 @@ const newcommandSeq = alt(
   controlSeq('DeclareMathOperator'),
   controlSeq('DeclareRobustCommand'),
 );
+
+/**
+ * The `*` a definition may have, of no effect here.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Macro.newcommand
+ * @see Text.Pandoc.Readers.LaTeX.Macro.newenvironment
+ * @see Text.Pandoc.Readers.LaTeX.Macro.characterDef
+ * @type {Parser<undefined>}
+ */
 const star = optional(symbol('*'));
+
+/**
+ * `p` in braces, spaces allowed inside them.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Macro.bracedName
+ * @see Text.Pandoc.Readers.LaTeX.Macro.newDocumentCommand
+ * @template T
+ * @param {Parser<T>} p
+ * @returns {Parser<T>}
+ */
 const inNameBraces = (p) => (ctx) => {
   if (symbol('{')(ctx) === FAIL || spaces(ctx) === FAIL) return FAIL;
   const x = p(ctx);
@@ -496,8 +696,22 @@ const inNameBraces = (p) => (ctx) => {
   }
   return x;
 };
+
+/**
+ * The control sequence an xparse definition or a copy names, in braces or not.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Macro.newDocumentCommand
+ * @see Text.Pandoc.Readers.LaTeX.Macro.commandCopy
+ * @type {Parser<Tok>}
+ */
 const commandName = alt(anyControlSeq, inNameBraces(anyControlSeq));
 
+/**
+ * A token that can follow the name in its braces.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Macro.bracedName
+ * @type {Parser<Tok>}
+ */
 const nameTok = satisfyTok(
   (t) =>
     t.type !== 'Spaces' &&
@@ -505,6 +719,13 @@ const nameTok = satisfyTok(
     t.text !== '{' &&
     t.text !== '}',
 );
+
+/**
+ * The tokens after the name in its braces, spaces dropped.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Macro.bracedName
+ * @type {Parser<Tok[]>}
+ */
 const moreNameToks = many(
   attempt((ctx) => (spaces(ctx) === FAIL ? FAIL : nameTok(ctx))),
 );
@@ -514,7 +735,7 @@ const moreNameToks = many(
  * tokens after it in them.
  *
  * @see Text.Pandoc.Readers.LaTeX.Macro.bracedName
- * @type {import('../core.js').Parser<[Tok, Tok[]]>}
+ * @type {Parser<[Tok, Tok[]]>}
  */
 const bracedName = inNameBraces(
   alt(
@@ -533,6 +754,7 @@ const bracedName = inNameBraces(
  *
  * @see Text.Pandoc.Readers.LaTeX.Macro.bracketedNumIn
  * @param {Tok[]} ts
+ * @returns {number | typeof FAIL}
  */
 function bracketedNumIn(ts) {
   const [open, n, close] = ts;
@@ -540,10 +762,33 @@ function bracketedNumIn(ts) {
   if (n.type !== 'Word' || safeReadInt(n.text) === null) return FAIL;
   return argCount(n.text);
 }
+
+/**
+ * A definition's `[n]`: its number of arguments, 0 where there is none.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Macro.newcommand
+ * @see Text.Pandoc.Readers.LaTeX.Macro.newenvironment
+ * @type {Parser<number>}
+ */
 const numArgs = option(0, attempt(bracketedNum));
+
+/**
+ * A definition's `[default]`, which makes its first argument optional.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Macro.newcommand
+ * @see Text.Pandoc.Readers.LaTeX.Macro.newenvironment
+ * @type {Parser<Tok[] | null>}
+ */
 const optArg = option(null, attempt(bracketedToks));
 
-// Arguments 1 to `n`.
+/**
+ * Arguments 1 to `n`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Macro.newcommand
+ * @see Text.Pandoc.Readers.LaTeX.Macro.newenvironment
+ * @param {number} n
+ * @returns {ArgSpec[]}
+ */
 const numbered = (n) =>
   Array.from({ length: n }, (_, k) => ({ kind: 'ArgNum', num: k + 1 }));
 
@@ -553,6 +798,7 @@ const numbered = (n) =>
  * provided.
  *
  * @see Text.Pandoc.Readers.LaTeX.Macro.newcommand
+ * @type {Parser<NamedMacro[]>}
  */
 function newcommand(ctx) {
   const pos = newcommandSeq(ctx);
@@ -611,9 +857,23 @@ function newcommand(ctx) {
   })(ctx);
 }
 
-// What a definition of `name` gives where a macro of that name exists:
-// nothing for `\Provide…`, nothing and a log for `\New…`, else `result`
-// for `\Renew…` and `\Declare…`.
+/**
+ * What a definition of `name` gives where a macro of that name exists: nothing
+ * for `\Provide…`, nothing and a log for `\New…`, else `result` for `\Renew…`
+ * and `\Declare…`. Where none does, `result`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Macro.newDocumentCommand
+ * @see Text.Pandoc.Readers.LaTeX.Macro.newDocumentEnvironment
+ * @see Text.Pandoc.Readers.LaTeX.Macro.commandCopy
+ * @see Text.Pandoc.Readers.LaTeX.Macro.environmentCopy
+ * @param {Context} ctx
+ * @param {Tok} pos The defining control sequence, where the log points.
+ * @param {string} mtype Its name.
+ * @param {string} name
+ * @param {NamedMacro[]} result
+ * @param {{name: string}} fields The log's: the name as Pandoc reports it.
+ * @returns {NamedMacro[]}
+ */
 function redefine(ctx, pos, mtype, name, result, fields) {
   if (lookupMacro(ctx, name) === undefined) return result;
   if (mtype.startsWith('Provide')) return [];
@@ -627,7 +887,24 @@ function redefine(ctx, pos, mtype, name, result, fields) {
   return result;
 }
 
+/**
+ * A control sequence of any of `names`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Macro.newDocumentCommand
+ * @see Text.Pandoc.Readers.LaTeX.Macro.newDocumentEnvironment
+ * @see Text.Pandoc.Readers.LaTeX.Macro.commandCopy
+ * @see Text.Pandoc.Readers.LaTeX.Macro.environmentCopy
+ * @param {string[]} names
+ * @returns {Parser<Tok>}
+ */
 const seqOf = (names) => alt(...names.map(controlSeq));
+
+/**
+ * `\NewDocumentCommand` or one of its kin.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Macro.newDocumentCommand
+ * @type {Parser<Tok>}
+ */
 const documentCommandSeq = seqOf(
   ['', 'Expandable'].flatMap((x) =>
     ['New', 'Renew', 'Provide', 'Declare'].map(
@@ -635,6 +912,14 @@ const documentCommandSeq = seqOf(
     ),
   ),
 );
+
+/**
+ * `commandName` after any space.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Macro.newDocumentCommand
+ * @see Text.Pandoc.Readers.LaTeX.Macro.commandCopy
+ * @type {Parser<Tok>}
+ */
 const spacedCommandName = (ctx) => (sp(ctx) === FAIL ? FAIL : commandName(ctx));
 
 /**
@@ -642,6 +927,7 @@ const spacedCommandName = (ctx) => (sp(ctx) === FAIL ? FAIL : commandName(ctx));
  * argument specifiers.
  *
  * @see Text.Pandoc.Readers.LaTeX.Macro.newDocumentCommand
+ * @type {Parser<NamedMacro[]>}
  */
 const newDocumentCommand = attempt((ctx) => {
   const pos = documentCommandSeq(ctx);
@@ -666,9 +952,23 @@ const newDocumentCommand = attempt((ctx) => {
   })(ctx);
 });
 
+/**
+ * `\NewDocumentEnvironment` or one of its kin.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Macro.newDocumentEnvironment
+ * @type {Parser<Tok>}
+ */
 const documentEnvironmentSeq = seqOf(
   ['New', 'Renew', 'Provide', 'Declare'].map((y) => `${y}DocumentEnvironment`),
 );
+
+/**
+ * An environment's begin or end code, after any space.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Macro.newDocumentEnvironment
+ * @see Text.Pandoc.Readers.LaTeX.Macro.newenvironment
+ * @type {Parser<Tok[]>}
+ */
 const spacedBracedOrToken = (ctx) =>
   sp(ctx) === FAIL ? FAIL : bracedOrToken(ctx);
 
@@ -680,6 +980,7 @@ const spacedBracedOrToken = (ctx) =>
  * reads to `\end{name}`, begin and end one macro.
  *
  * @see Text.Pandoc.Readers.LaTeX.Macro.newDocumentEnvironment
+ * @type {Parser<NamedMacro[]>}
  */
 const newDocumentEnvironment = attempt((ctx) => {
   const pos = documentEnvironmentSeq(ctx);
@@ -729,6 +1030,12 @@ const newDocumentEnvironment = attempt((ctx) => {
   })(ctx);
 });
 
+/**
+ * `\NewCommandCopy` or one of its kin.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Macro.commandCopy
+ * @type {Parser<Tok>}
+ */
 const commandCopySeq = seqOf(
   ['New', 'Renew', 'Declare'].map((y) => `${y}CommandCopy`),
 );
@@ -738,6 +1045,7 @@ const commandCopySeq = seqOf(
  * only.
  *
  * @see Text.Pandoc.Readers.LaTeX.Macro.commandCopy
+ * @type {Parser<NamedMacro[]>}
  */
 const commandCopy = attempt((ctx) => {
   const pos = commandCopySeq(ctx);
@@ -756,9 +1064,22 @@ const commandCopy = attempt((ctx) => {
   })(ctx);
 });
 
+/**
+ * `\NewEnvironmentCopy` or one of its kin.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Macro.environmentCopy
+ * @type {Parser<Tok>}
+ */
 const environmentCopySeq = seqOf(
   ['New', 'Renew', 'Declare'].map((y) => `${y}EnvironmentCopy`),
 );
+
+/**
+ * The text in braces, an environment's name.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Macro.environmentCopy
+ * @type {Parser<string>}
+ */
 const bracedText = (ctx) => {
   const ts = braced(ctx);
   return ts === FAIL ? FAIL : untokenize(ts);
@@ -769,6 +1090,7 @@ const bracedText = (ctx) => {
  * copied; where the old is no macro, `\begin{old}` and `\end{old}`.
  *
  * @see Text.Pandoc.Readers.LaTeX.Macro.environmentCopy
+ * @type {Parser<NamedMacro[]>}
  */
 const environmentCopy = attempt((ctx) => {
   const pos = environmentCopySeq(ctx);
@@ -797,7 +1119,15 @@ const environmentCopy = attempt((ctx) => {
   })(ctx);
 });
 
-// `text`'s tokens, at `at`'s position.
+/**
+ * `text`'s tokens, Pandoc's positions counted from `at`'s; their spans empty,
+ * as the source does not hold them.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.tokenize
+ * @param {Position} at
+ * @param {string} text
+ * @returns {Tok[]}
+ */
 const toksAt = (at, text) =>
   [...tokenize(text, 0, at)].map((t) => ({
     ...t,
@@ -812,6 +1142,7 @@ const toksAt = (at, text) =>
  *
  * @see Text.Pandoc.Readers.LaTeX.Macro.letterize
  * @param {string} t
+ * @returns {string}
  */
 function letterize(t) {
   const letter = (d) => String.fromCharCode(d.charCodeAt(0) + 49);
@@ -831,7 +1162,7 @@ function letterize(t) {
  *
  * @see Text.Pandoc.Readers.LaTeX.Macro.xparseArgSpecs
  * @param {boolean} allowBody
- * @returns {import('../core.js').Parser<[ArgSpec[], boolean]>}
+ * @returns {Parser<[ArgSpec[], boolean]>}
  */
 const xparseArgSpecs = (allowBody) => (ctx) => {
   if (symbol('{')(ctx) === FAIL) return FAIL;
@@ -851,7 +1182,13 @@ const xparseArgSpecs = (allowBody) => (ctx) => {
   }
 };
 
-// How many arguments a spec binds: an embellishment one each.
+/**
+ * How many arguments a spec binds: an embellishment one for each of its tokens.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Macro.xparseArgSpecs
+ * @param {ArgSpec} spec
+ * @returns {number}
+ */
 const numslots = (spec) =>
   spec.kind === 'EmbellishArg'
     ? spec.embs.length
@@ -859,10 +1196,38 @@ const numslots = (spec) =>
       ? numslots(spec.spec)
       : 1;
 
+/**
+ * A token given to a specifier, a delimiter or a flag, after any space.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Macro.xparseArgSpec
+ * @type {Parser<Tok>}
+ */
 const specTok = (ctx) => (spaces(ctx) === FAIL ? FAIL : singleChar(ctx));
+
+/**
+ * The tokens that name embellishments: all but space and comments.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Macro.xparseArgSpec
+ * @param {Tok[]} ts
+ * @returns {Tok[]}
+ */
 const embTokens = (ts) =>
   ts.filter((t) => !['Spaces', 'Newline', 'Comment'].includes(t.type));
+
+/**
+ * Tokens in braces, after any space.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Macro.xparseArgSpec
+ * @type {Parser<Tok[]>}
+ */
 const spacedBraced = (ctx) => (spaces(ctx) === FAIL ? FAIL : braced(ctx));
+
+/**
+ * An `E` specifier's defaults, each in braces, in one more pair.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Macro.xparseArgSpec
+ * @type {Parser<Tok[][]>}
+ */
 const embDefaults = (ctx) => {
   if (symbol('{')(ctx) === FAIL) return FAIL;
   const ds = many(attempt(spacedBraced))(ctx);
@@ -879,7 +1244,7 @@ const embDefaults = (ctx) => {
  * @see Text.Pandoc.Readers.LaTeX.Macro.xparseArgSpec
  * @param {boolean} allowBody
  * @param {number} n
- * @returns {import('../core.js').Parser<[ArgSpec, boolean]>}
+ * @returns {Parser<[ArgSpec, boolean]>}
  */
 const xparseArgSpec = (allowBody, n) => (ctx) => {
   // `!` turns off the spaces skipped before an optional argument, and the
@@ -975,9 +1340,23 @@ const xparseArgSpec = (allowBody, n) => (ctx) => {
   }
 };
 
-// A symbol at a token's position.
+/**
+ * A symbol at a token's position.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Macro.xparseArgSpec
+ * @param {Tok} at
+ * @param {string} text
+ * @returns {Tok}
+ */
 const setposTok = (at, text) => tokAt(at, 'Symbol', text);
 
+/**
+ * Any definition but `\newenvironment` and its kin: the macros it makes, none
+ * where it is ignored.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Macro.macroDef
+ * @type {Parser<NamedMacro[]>}
+ */
 const commandDefs = alt(
   characterDef,
   newcommand,
@@ -988,6 +1367,12 @@ const commandDefs = alt(
   checkGlobal(alt(letmacro, edefmacro, defmacro, newif)),
 );
 
+/**
+ * `\newenvironment` or one of its kin.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Macro.newenvironment
+ * @type {Parser<Tok>}
+ */
 const newenvironmentSeq = alt(
   controlSeq('newenvironment'),
   controlSeq('renewenvironment'),
@@ -1000,7 +1385,7 @@ const newenvironmentSeq = alt(
  * null where it exists and is not renewed.
  *
  * @see Text.Pandoc.Readers.LaTeX.Macro.newenvironment
- * @returns {import('../core.js').Parser<[string, Macro, Macro] | null>}
+ * @type {Parser<[string, Macro, Macro] | null>}
  */
 function newenvironment(ctx) {
   // Pandoc's `getPosition`: where the next token starts.
@@ -1045,6 +1430,7 @@ function newenvironment(ctx) {
  * A bracketed number of arguments; 0 where it is no number.
  *
  * @see Text.Pandoc.Readers.LaTeX.Macro.bracketedNum
+ * @type {Parser<number>}
  */
 function bracketedNum(ctx) {
   const toks = bracketedToks(ctx);
@@ -1058,6 +1444,8 @@ const MAX_ARGS = 1 << 16;
  * The number of arguments `s` gives: 0 where it is no number, or a negative
  * one, which reads none either.
  *
+ * @see Text.Pandoc.Readers.LaTeX.Macro.bracketedNum
  * @param {string} s
+ * @returns {number}
  */
 const argCount = (s) => Math.min(Math.max(safeReadInt(s) ?? 0, 0), MAX_ARGS);

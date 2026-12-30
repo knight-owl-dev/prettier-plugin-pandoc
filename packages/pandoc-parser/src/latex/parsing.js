@@ -32,8 +32,37 @@ import { addMetaField, strip, uniqueIdent } from '../shared.js';
 import { evalFpeval, evalInteval } from './eval.js';
 
 /** @typedef {import('../tex.js').Tok} Tok */
+/** @template T @typedef {import('../core.js').Parser<T>} TextParser */
+/** @typedef {import('../common-state.js').CommonState} CommonState */
+/** @typedef {import('../options.js').ReaderOptions} ReaderOptions */
+/** @typedef {import('../ast/builder.js').Inlines} Inlines */
+/** @typedef {import('../ast/builder.js').Blocks} Blocks */
+/** @typedef {import('../parsing/state.js').Attr} Attr */
+/** @typedef {import('./math.js').TheoremSpec} TheoremSpec */
 
-/** @see Text.Pandoc.Readers.LaTeX.Parsing.isSpaceOrTab */
+/**
+ * A position as Pandoc counts it; `source` the file, where it is not the
+ * document.
+ *
+ * @see Text.Parsec.Pos.SourcePos
+ * @typedef {{source?: string, line: number, column: number}} SourcePos
+ */
+
+/**
+ * Where a token stands: Pandoc's position, and the true offset it stands
+ * for.
+ *
+ * @see none: offsets are the port's own
+ * @typedef {SourcePos & {start: number}} Place
+ */
+
+/**
+ * A space or a tab.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.isSpaceOrTab
+ * @param {string} c
+ * @returns {boolean}
+ */
 const isSpaceOrTab = (c) => c === ' ' || c === '\t';
 
 /**
@@ -43,6 +72,7 @@ const isSpaceOrTab = (c) => c === ' ' || c === '\t';
  * @see Text.Pandoc.Readers.LaTeX.Parsing.isLetter'
  * @param {{atIsLetter: boolean, explSyntax: boolean}} st
  * @param {string} c
+ * @returns {boolean}
  */
 function isLetterIn(st, c) {
   if (c === '@') return st.atIsLetter;
@@ -50,12 +80,31 @@ function isLetterIn(st, c) {
   return isLetter(c);
 }
 
-/** @see Text.Pandoc.Readers.LaTeX.Parsing.isLetterOrAt */
+/**
+ * A letter, or the `@` of a package's own names.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.isLetterOrAt
+ * @param {string} c
+ * @returns {boolean}
+ */
 const isLetterOrAt = (c) => isLetter(c) || c === '@';
 
-/** @see Text.Pandoc.Readers.LaTeX.Parsing.isLowerHex */
+/**
+ * A hexadecimal digit, lowercase as TeX's `^^` takes it.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.isLowerHex
+ * @param {string} c
+ * @returns {boolean}
+ */
 const isLowerHex = (c) => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
 
+/**
+ * An ASCII digit.
+ *
+ * @see Data.Char.isDigit
+ * @param {string} c
+ * @returns {boolean}
+ */
 const isDigit = (c) => c >= '0' && c <= '9';
 
 /**
@@ -68,7 +117,7 @@ const isDigit = (c) => c >= '0' && c <= '9';
  * @see Text.Pandoc.Readers.LaTeX.Parsing.tokenize
  * @param {string} text
  * @param {number} [from]
- * @param {{source?: string, line: number, column: number}} [start]
+ * @param {SourcePos} [start]
  * @param {number} [to]
  * @returns {Generator<Tok>}
  */
@@ -216,7 +265,15 @@ export function* tokenize(
   }
 }
 
-// How many code points `text` has from `start` to `end`.
+/**
+ * How many code points `text` has from `start` to `end`: what a column counts.
+ *
+ * @see Data.Text.length
+ * @param {string} text
+ * @param {number} start
+ * @param {number} end
+ * @returns {number}
+ */
 function codePoints(text, start, end) {
   let n = 0;
   for (let i = start; i < end; i++) {
@@ -228,10 +285,11 @@ function codePoints(text, start, end) {
 
 /**
  * Tokens as text: a space after a control word before a letter, where
- * writing them together would make one control word (#5836).
+ * writing them together would make one control word (Pandoc's #5836).
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.untokenize
  * @param {Iterable<Tok>} toks
+ * @returns {string}
  */
 export function untokenize(toks) {
   const list = Array.isArray(toks) ? toks : [...toks];
@@ -251,7 +309,13 @@ export function untokenize(toks) {
   return out;
 }
 
-// The last code point of a non-empty text.
+/**
+ * The last code point of a text that is not empty.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.untokenize
+ * @param {string} t
+ * @returns {string}
+ */
 const lastChar = (t) => {
   const code = t.charCodeAt(t.length - 1);
   return code >= 0xdc00 && code <= 0xdfff && t.length > 1
@@ -259,7 +323,15 @@ const lastChar = (t) => {
     : t.slice(-1);
 };
 
-// Whether the first text from `list[k]` on starts with a letter.
+/**
+ * Whether the first text from `list[k]` on starts with a letter, tokens of no
+ * text passed over.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.nextStartsWithLetter
+ * @param {Tok[]} list
+ * @param {number} k
+ * @returns {boolean}
+ */
 function nextStartsWithLetter(list, k) {
   for (; k < list.length; k++) {
     const { text } = list[k];
@@ -273,6 +345,7 @@ function nextStartsWithLetter(list, k) {
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.untoken
  * @param {Tok} tok
+ * @returns {string}
  */
 export const untoken = (tok) => tok.text;
 
@@ -292,6 +365,7 @@ export const untoken = (tok) => tok.text;
 /**
  * The stream after `cell`'s token, made once.
  *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.unconsTokStream
  * @param {TokCell} cell
  * @returns {TokList}
  */
@@ -303,6 +377,7 @@ export function tail(cell) {
 /**
  * The stream of an iterator's tokens, read as they are asked for.
  *
+ * @see none: a Haskell list is lazy already
  * @param {Iterator<Tok>} tokens
  * @returns {TokList}
  */
@@ -314,6 +389,7 @@ export function streamOf(tokens) {
 /**
  * `toks` before `rest`.
  *
+ * @see none: stands in for GHC's `++`
  * @param {Tok[]} toks
  * @param {TokList} rest
  * @returns {TokList}
@@ -324,6 +400,7 @@ export const prepend = (toks, rest) =>
 /**
  * The stream's tokens, every one of them.
  *
+ * @see none: Haskell's stream holds a list already
  * @param {TokList} list
  * @returns {Tok[]}
  */
@@ -333,15 +410,22 @@ export function tokensOf(list) {
   return out;
 }
 
-/** @see Text.Pandoc.Readers.LaTeX.Parsing.DottedNum */
+/**
+ * A number as a heading or a figure shows it: `1.2`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.renderDottedNum
+ * @param {number[]} ns
+ * @returns {string}
+ */
 export const renderDottedNum = (ns) => ns.join('.');
 
 /**
- * The number after `ns` at `level`, the levels below dropped.
+ * The number after `ns` at `level`, the levels below dropped; empty at level 0.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.incrementDottedNum
  * @param {number} level
  * @param {number[]} ns
+ * @returns {number[]}
  */
 export function incrementDottedNum(level, ns) {
   const kept = [...ns, ...Array(Math.max(0, level - ns.length)).fill(0)].slice(
@@ -354,10 +438,53 @@ export function incrementDottedNum(level, ns) {
 }
 
 /**
- * The LaTeX reader's state. A macro table per open group, innermost first.
+ * The LaTeX reader's state.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.LaTeXState
- * @param {import('../options.js').ReaderOptions} options
+ * @typedef {object} LaTeXState
+ * @property {ReaderOptions} options
+ * @property {Record<string, {t: string, c: unknown}>} meta
+ * @property {'NoQuote' | 'InSingleQuote' | 'InDoubleQuote'} quoteContext
+ * @property {Map<string, Macro>[]} macros A table per open group, innermost
+ *   first.
+ * @property {string[]} containers The files being included, the latest first.
+ * @property {Set<string>} identifiers Those headings have taken.
+ * @property {boolean} verbatimMode Whether macros are left unexpanded.
+ * @property {boolean} mathMode
+ * @property {[Inlines | null, Blocks] | null} caption The last `\caption`: its
+ *   short form, null for none, and its text.
+ * @property {boolean} inListItem
+ * @property {boolean} inTableCell
+ * @property {number[]} lastHeaderNum
+ * @property {number[]} lastFigureNum
+ * @property {number[]} lastTableNum
+ * @property {number} lastNoteNum
+ * @property {Map<string, Blocks>} footnoteTexts By number for
+ *   `\footnotetext`, by a `pandoc:` identifier for `\pandocfootnotetext`.
+ * @property {Map<string, TheoremSpec>} theoremMap By environment.
+ * @property {TheoremSpec['style']} lastTheoremStyle
+ * @property {string | null} lastLabel
+ * @property {Map<string, Inlines>} labels What a reference to each label
+ *   shows.
+ * @property {boolean} hasChapters
+ * @property {Map<string, boolean>} toggles etoolbox's, by name.
+ * @property {Map<string, string>} fileContents The files the document itself
+ *   holds, by name.
+ * @property {boolean} enableWithRaw Whether `withRaw` records what is read.
+ * @property {boolean} ligatures
+ * @property {Map<string, Set<string>>} caseExclusions The words each change
+ *   of case leaves alone, by `upper`, `lower` or `title`.
+ * @property {(SourcePos & {name: string, count: number}) | null} lastExpansion
+ *   The last macro expanded, where, and how many times in a row there: many
+ *   are a loop.
+ */
+
+/**
+ * The state a read starts in.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.defaultLaTeXState
+ * @param {ReaderOptions} options
+ * @returns {LaTeXState}
  */
 export const defaultLaTeXState = (options) => ({
   options,
@@ -390,25 +517,47 @@ export const defaultLaTeXState = (options) => ({
 });
 
 /**
- * A parse's context over tokens: `pos` counts the tokens read, which is
- * how Parsec tells consuming from not; the state holds the input with the
- * reader's state, so backtracking puts back what macro expansion rewrote,
- * as Parsec's `setInput` is undone. `line` and `column` are Pandoc's
- * position, `at` the true offset it stands for; `rawToks` the tokens read
- * while `rawScopes` `withRaw`s are open, latest first, `rawCount` of them.
+ * The state of a parse over tokens: the input with the reader's state, so
+ * backtracking puts back what macro expansion rewrote, as Parsec's
+ * `setInput` is undone.
  *
+ * @see Text.Parsec.Prim.State
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.TokStream
  * @typedef {object} LPState
  * @property {TokList} input
  * @property {boolean} expanded Whether macros are expanded at the input's
  *   head.
+ * @property {string} [source] With `line` and `column`, Pandoc's position.
  * @property {number} line
  * @property {number} column
- * @property {number} at
+ * @property {number} at The true offset the position stands for.
  * @property {number | undefined} end Where the input ends, for `at` there.
- * @property {TokList} rawToks
- * @property {number} rawCount
- * @property {number} rawScopes
- * @property {ReturnType<typeof defaultLaTeXState>} s
+ * @property {TokList} rawToks The tokens read while `withRaw`s are open,
+ *   latest first.
+ * @property {number} rawCount How many `rawToks` holds.
+ * @property {number} rawScopes How many `withRaw`s are open.
+ * @property {LaTeXState} s
+ */
+
+/**
+ * A parse's context over tokens: what a LaTeX parser takes where the other
+ * readers' take `core.js`'s, over text.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.LP
+ * @typedef {object} LPContext
+ * @property {number} pos How many tokens are read, which is how Parsec tells
+ *   consuming from not.
+ * @property {LPState} state
+ * @property {CommonState} [common] The run's state, which backtracking
+ *   leaves alone.
+ */
+
+/**
+ * A parser over tokens: `core.js`'s, on this reader's context.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.LP
+ * @template T
+ * @typedef {(ctx: LPContext) => T | typeof FAIL} Parser
  */
 
 // No `withRaw` open.
@@ -419,10 +568,12 @@ const NO_RAW = { rawToks: null, rawCount: 0, rawScopes: 0 };
  * `end` where the input ends, else its last token's end. `common` is the
  * run's state, which backtracking leaves alone.
  *
+ * @see Text.Parsec.Prim.runParserT
  * @param {TokList} input
- * @param {ReturnType<typeof defaultLaTeXState>} s
+ * @param {LaTeXState} s
  * @param {number} [end]
- * @param {import('../common-state.js').CommonState} [common]
+ * @param {CommonState} [common]
+ * @returns {LPContext}
  */
 export function lpContext(input, s, end, common) {
   const first = input?.tok;
@@ -446,8 +597,9 @@ export function lpContext(input, s, end, common) {
 /**
  * Replace the reader's state with `fields` changed.
  *
- * @param {{state: LPState}} ctx
- * @param {object} fields
+ * @see Text.Parsec.Prim.updateState
+ * @param {LPContext} ctx
+ * @param {Partial<LaTeXState>} fields
  */
 export function updateLaTeXState(ctx, fields) {
   ctx.state = { ...ctx.state, s: { ...ctx.state.s, ...fields } };
@@ -457,7 +609,7 @@ export function updateLaTeXState(ctx, fields) {
  * Replace the input: no token read.
  *
  * @see Text.Parsec.Prim.setInput
- * @param {{state: LPState}} ctx
+ * @param {LPContext} ctx
  * @param {TokList} input
  * @param {boolean} expanded Whether macros are expanded at its head.
  */
@@ -472,7 +624,7 @@ export const setInput = (ctx, input, expanded) => {
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.satisfyTok
  * @param {(tok: Tok) => boolean} f
- * @returns {import('../core.js').Parser<Tok>}
+ * @returns {Parser<Tok>}
  */
 export function satisfyTok(f) {
   return (ctx) => {
@@ -505,9 +657,10 @@ export function satisfyTok(f) {
 }
 
 /**
- * The next token, read and put back.
+ * The next token, left in the input, macros at its head expanded.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.peekTok
+ * @type {Parser<Tok>}
  */
 export const peekTok = (ctx) => {
   doMacros(ctx);
@@ -520,8 +673,9 @@ export const peekTok = (ctx) => {
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.parseFromToks
  * @template T
- * @param {import('../core.js').Parser<T>} parser
+ * @param {Parser<T>} parser
  * @param {Tok[]} toks
+ * @returns {Parser<T>}
  */
 export const parseFromToks = (parser, toks) => (ctx) => {
   const outer = ctx.state;
@@ -561,7 +715,8 @@ export const parseFromToks = (parser, toks) => (ctx) => {
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.disablingWithRaw
  * @template T
- * @param {import('../core.js').Parser<T>} parser
+ * @param {Parser<T>} parser
+ * @returns {Parser<T>}
  */
 export const disablingWithRaw = (parser) => (ctx) => {
   const outer = ctx.state.s.enableWithRaw;
@@ -578,7 +733,8 @@ export const disablingWithRaw = (parser) => (ctx) => {
  * @see Text.Pandoc.Parsing.Capabilities.withQuoteContext
  * @template T
  * @param {'NoQuote' | 'InSingleQuote' | 'InDoubleQuote'} context
- * @param {import('../core.js').Parser<T>} parser
+ * @param {Parser<T>} parser
+ * @returns {Parser<T>}
  */
 export const withQuoteContext = (context, parser) => (ctx) => {
   const outer = ctx.state.s.quoteContext;
@@ -593,7 +749,8 @@ export const withQuoteContext = (context, parser) => (ctx) => {
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.withVerbatimMode
  * @template T
- * @param {import('../core.js').Parser<T>} parser
+ * @param {Parser<T>} parser
+ * @returns {Parser<T>}
  */
 export const withVerbatimMode = (parser) => (ctx) => {
   const outer = ctx.state.s.verbatimMode;
@@ -608,8 +765,8 @@ export const withVerbatimMode = (parser) => (ctx) => {
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.withRaw
  * @template T
- * @param {import('../core.js').Parser<T>} parser
- * @returns {import('../core.js').Parser<[T, Tok[]]>}
+ * @param {Parser<T>} parser
+ * @returns {Parser<[T, Tok[]]>}
  */
 export const withRaw = (parser) => (ctx) => {
   const startCount = ctx.state.rawCount;
@@ -662,8 +819,15 @@ export const withRaw = (parser) => (ctx) => {
  *   | {kind: 'VerbBodyArg', trim: boolean, num: number}} ArgSpec
  */
 
-// A token at another's position, as Pandoc's line and column; its text no
-// text of the source, an empty span where the other starts.
+/**
+ * A token at the place `at`: its text is no text of the source, so it spans
+ * nothing there.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.setpos
+ * @param {Place} at
+ * @param {Pick<Tok, 'type' | 'text' | 'name' | 'arg'>} tok
+ * @returns {Tok}
+ */
 const setpos = (at, tok) => ({
   ...tok,
   source: at.source,
@@ -678,7 +842,7 @@ const setpos = (at, tok) => ({
  * sequence, is expanded already, or the reader is in verbatim mode.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.doMacros
- * @param {{state: LPState}} ctx
+ * @param {LPContext} ctx
  */
 export function doMacros(ctx) {
   const { input, expanded, s } = ctx.state;
@@ -686,9 +850,16 @@ export function doMacros(ctx) {
   setInput(ctx, doMacrosOn(ctx, 1, input), true);
 }
 
-// The `n`th expansion of the macro at the head of `input`: its tokens
-// before the rest, or `input` itself where there is none.
-// @see Text.Pandoc.Readers.LaTeX.Parsing.doMacros'
+/**
+ * The `n`th expansion of the macro at the head of `input`: its tokens
+ * before the rest, or `input` itself where there is none.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.doMacros'
+ * @param {LPContext} ctx
+ * @param {number} n Past 20, a loop: it throws.
+ * @param {TokList} input
+ * @returns {TokList}
+ */
 function doMacrosOn(ctx, n, input) {
   const t = input?.tok;
   if (t === undefined || t.type !== 'CtrlSeq') return input;
@@ -728,6 +899,12 @@ function doMacrosOn(ctx, n, input) {
  * `FAIL` where the environment is no macro's.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.endOfMacroEnvironment
+ * @param {LPContext} ctx
+ * @param {number} n The expansion it is, as `doMacrosOn` counts.
+ * @param {Tok} at The `\end`.
+ * @param {string} name
+ * @param {TokList} rest
+ * @returns {TokList | typeof FAIL}
  */
 function endOfMacroEnvironment(ctx, n, at, name, rest) {
   const [macros] = ctx.state.s.macros;
@@ -737,11 +914,25 @@ function endOfMacroEnvironment(ctx, n, at, name, rest) {
     : doMacrosOn(ctx, n, rest);
 }
 
-// An expansion, else `input`: Haskell's `<|> return inp`. An expansion to
-// nothing is the empty list, null, still an expansion.
+/**
+ * An expansion, else `input`: Haskell's `<|> return inp`. An expansion to
+ * nothing is the empty list, null, still an expansion.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.doMacros'
+ * @param {TokList | typeof FAIL} expansion
+ * @param {TokList} input
+ * @returns {TokList}
+ */
 const orInput = (expansion, input) => (expansion === FAIL ? input : expansion);
 
-// The three tokens after the head, and the stream after them.
+/**
+ * The three tokens after the head, undefined past the end, and the stream
+ * after them.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.doMacros'
+ * @param {TokCell} input
+ * @returns {[Tok | undefined, Tok | undefined, Tok | undefined, TokList]}
+ */
 function take3(input) {
   const toks = [];
   let cell = tail(input);
@@ -752,8 +943,15 @@ function take3(input) {
   return [toks[0], toks[1], toks[2], cell];
 }
 
-// `\expandafter`'s token before the expansion after it: a control word
-// joined with a word of letters that follows, its spaces kept after.
+/**
+ * `\expandafter`'s token before the expansion after it: a control word
+ * joined with a word of letters that follows, its spaces kept after.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.combineTok
+ * @param {Tok} t
+ * @param {TokList} list
+ * @returns {TokCell}
+ */
 function combineTok(t, list) {
   const w = list?.tok;
   if (
@@ -774,9 +972,16 @@ function combineTok(t, list) {
 
 /**
  * The expansion of macro `name` at `at`, its arguments read from `rest`;
- * `FAIL` where it is no macro or its arguments do not parse.
+ * `FAIL` where it is no macro or its arguments do not parse. Throws where
+ * macros expand without end.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.handleMacros
+ * @param {LPContext} ctx
+ * @param {number} n The expansion it is, as `doMacrosOn` counts.
+ * @param {Tok} at
+ * @param {string} name
+ * @param {TokList} rest
+ * @returns {TokList | typeof FAIL}
  */
 function handleMacros(ctx, n, at, name, rest) {
   if (n > 20) throw new Error(`PandocMacroLoop: ${name}`);
@@ -787,7 +992,7 @@ function handleMacros(ctx, n, at, name, rest) {
     return special === FAIL ? FAIL : doMacrosOn(ctx, n + 1, special);
   }
   // A macro expanding to itself after an unknown command expands again at
-  // the same position, each time in a fresh `doMacros` (#11088).
+  // the same position, each time in a fresh `doMacros` (Pandoc's #11088).
   const last = ctx.state.s.lastExpansion;
   const count =
     last?.name === name &&
@@ -834,8 +1039,14 @@ function handleMacros(ctx, n, at, name, rest) {
     : result;
 }
 
-// Each argument with the arguments it names, as a default may (`O{#2}`),
-// substituted; one naming itself, through others or not, left as written.
+/**
+ * Each argument with the arguments it names, as a default may (`O{#2}`),
+ * substituted; one naming itself, through others or not, left as written.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.handleMacros
+ * @param {Map<number, Tok[]>} args
+ * @returns {Map<number, Tok[]>}
+ */
 function resolveArgs(args) {
   const resolve = (visited, xs) =>
     xs.flatMap((t) =>
@@ -846,8 +1057,15 @@ function resolveArgs(args) {
   return new Map([...args].map(([i, xs]) => [i, resolve([i], xs)]));
 }
 
-// A body's one final newline a space where a newline follows the use, as
-// TeX reads it: no blank line.
+/**
+ * A body's one final newline a space where a newline follows the use, as
+ * TeX reads it: no blank line.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.handleMacros
+ * @param {Tok[]} body
+ * @param {TokList} after
+ * @returns {Tok[]}
+ */
 function trailingNewlineAsSpace(body, after) {
   const [last, prev] = [body.at(-1), body.at(-2)];
   if (last?.type !== 'Newline' || prev?.type === 'Newline') return body;
@@ -859,8 +1077,23 @@ function trailingNewlineAsSpace(body, after) {
   return [...body.slice(0, -1), { ...last, type: 'Spaces', text: ' ' }];
 }
 
+/**
+ * A token of the same type and text, wherever it is.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.matchTok
+ * @param {Tok} tok
+ * @returns {Parser<Tok>}
+ */
 const matchTok = ({ type, text }) =>
   satisfyTok((t) => t.type === type && t.text === text);
+
+/**
+ * A pattern's tokens in turn, each as `matchPatternTok` reads it.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.matchPattern
+ * @param {Tok[]} toks
+ * @returns {Parser<undefined>}
+ */
 const matchPattern = (toks) => {
   const ps = toks.map(matchPatternTok);
   return attempt((ctx) => {
@@ -869,8 +1102,21 @@ const matchPattern = (toks) => {
   });
 };
 
+/**
+ * A line end before no blank line, and the spaces after it.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.matchPatternTok
+ * @type {Parser<undefined>}
+ */
 const lineEndSpaces = (ctx) =>
   endline(ctx) === FAIL ? FAIL : skipMany(whitespace)(ctx);
+
+/**
+ * A run of spaces with at most one line end in it.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.matchPatternTok
+ * @type {Parser<undefined>}
+ */
 const spaceRun = alt(
   (ctx) =>
     skipMany1(whitespace)(ctx) === FAIL ? FAIL : optional(lineEndSpaces)(ctx),
@@ -884,6 +1130,7 @@ const spaceRun = alt(
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.matchPatternTok
  * @param {Tok} t
+ * @returns {Parser<unknown>}
  */
 function matchPatternTok(t) {
   if (t.type === 'Spaces') return spaceRun;
@@ -894,7 +1141,14 @@ function matchPatternTok(t) {
   return t.type === 'Word' ? matchWord(t.text) : matchTok(t);
 }
 
-/** @see Text.Pandoc.Readers.LaTeX.Parsing.matchWord */
+/**
+ * The letters `w`, in one word or several: what follows them in the last is
+ * put back.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.matchWord
+ * @param {string} w
+ * @returns {Parser<undefined>}
+ */
 const matchWord = (w) => (ctx) => {
   const t = satisfyTok(
     ({ type, text }) =>
@@ -908,11 +1162,28 @@ const matchWord = (w) => (ctx) => {
   return undefined;
 };
 
+/**
+ * Put a token back before the input.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.pushBack
+ * @param {LPContext} ctx
+ * @param {Tok} t
+ * @returns {void}
+ */
 const pushBack = (ctx, t) =>
   setInput(ctx, { tok: t, next: ctx.state.input }, ctx.state.expanded);
 
-// A word's token as two, the first of the text `head` it starts with. A
-// token from an expansion spans nothing; its pieces neither.
+/**
+ * A word's token as two, the first of the text `head` it starts with. A
+ * token from an expansion spans nothing; its pieces neither.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.matchWord
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.argTok
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.ruleSpecs
+ * @param {Tok} t
+ * @param {string} head
+ * @returns {[Tok, Tok]}
+ */
 function splitWord(t, head) {
   const at = t.start === t.end ? t.start : t.start + head.length;
   return [
@@ -932,7 +1203,7 @@ function splitWord(t, head) {
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.argTok
  * @param {Tok[]} toks
- * @returns {import('../core.js').Parser<Tok>}
+ * @returns {Parser<Tok>}
  */
 const argTok = (toks) => (ctx) => {
   const t = anyTok(ctx);
@@ -949,6 +1220,7 @@ const argTok = (toks) => (ctx) => {
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.joinWords
  * @param {Tok[]} ts
+ * @returns {Tok[]}
  */
 function joinWords(ts) {
   const out = [];
@@ -961,18 +1233,38 @@ function joinWords(ts) {
   return out;
 }
 
-// A control sequence at another token's position.
+/**
+ * The control sequence `name`, at the place `at`.
+ *
+ * @see none: Haskell writes each token out
+ * @param {Place} at
+ * @param {string} name
+ * @returns {Tok}
+ */
 const ctrlSeqAt = (at, name) =>
   setpos(at, { type: 'CtrlSeq', name, text: `\\${name} ` });
 
-// The tokens up to `pattern`, groups as written.
+/**
+ * An environment's body up to `pattern`, groups in it as written.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.getargs
+ * @param {Tok[]} pattern
+ * @returns {Parser<Tok[]>}
+ */
 const upTo = (pattern) =>
   attempt((ctx) => {
     const parts = manyTill(groupOrTok, matchPattern(pattern))(ctx);
     return parts === FAIL ? FAIL : parts.flat();
   });
-// A macro's argument up to `pattern`: as in TeX, the braces around the whole
-// of it go, not those of a group in it.
+
+/**
+ * A macro's argument up to `pattern`: as in TeX, the braces around the whole
+ * of it go, not those of a group in it.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.getargs
+ * @param {Tok[]} pattern
+ * @returns {Parser<Tok[]>}
+ */
 const delimitedArg = (pattern) => {
   const part = alt(rawGroup, (ctx) => {
     const t = argTok(pattern)(ctx);
@@ -986,21 +1278,39 @@ const delimitedArg = (pattern) => {
     return joinWords(parts.flatMap(([, ts]) => ts));
   });
 };
+
+/**
+ * An argument nothing delimits, spaces before it skipped: a group, a token,
+ * or a blank line's `\par`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.getargs
+ * @type {Parser<Tok[]>}
+ */
 const spacedArg = attempt((ctx) =>
   sp(ctx) === FAIL ? FAIL : alt(bracedOrToken, parArg)(ctx),
 );
-// `p` after `sp`, or with no spaces skipped where `skipSp` is false (`!`).
+
+/**
+ * `p` after `sp`, or with no spaces skipped where `skipSp` is false (`!`).
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.getargs
+ * @template T
+ * @param {boolean} skipSp
+ * @param {Parser<T>} p
+ * @returns {Parser<T>}
+ */
 const afterSp = (skipSp, p) =>
   attempt((ctx) => (skipSp && sp(ctx) === FAIL ? FAIL : p(ctx)));
 
 /**
- * A macro's arguments by their specs, into `argmap`: `num` the number the
- * next one binds where its spec carries none.
+ * A macro's arguments by their specs, added to those of `argmap`.
  *
- * @see Text.Pandoc.Readers.LaTeX.Parsing.doMacros'
- * @param {number} num
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.getargs
+ * @param {number} num The number the next one binds where its spec carries
+ *   none.
  * @param {Map<number, Tok[]>} argmap
  * @param {ArgSpec[]} specs
+ * @returns {Parser<Map<number, Tok[]>>}
  */
 function getargs(num, argmap, specs) {
   return (ctx) => {
@@ -1075,7 +1385,14 @@ function getargs(num, argmap, specs) {
   };
 }
 
-// Embellishments, in any order, each once: their arguments by index.
+/**
+ * Embellishments, in any order, each once: their arguments by index in
+ * `embs`, those not there left out.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.getargs
+ * @param {[Tok, Tok[] | null][]} embs Each one's token and default.
+ * @returns {Parser<Map<number, Tok[]>>}
+ */
 function grabEmbellishments(embs) {
   return (ctx) => {
     const seen = new Map();
@@ -1103,10 +1420,20 @@ function grabEmbellishments(embs) {
   };
 }
 
-// A macro body's token before `acc`, at the macro's position: an argument
-// replaced by its tokens, a deferred one made an argument, and a control
-// word before a word spaced from it (#4007).
-// @see Text.Pandoc.Readers.LaTeX.Parsing.addTok
+/**
+ * A macro body's token before `acc`, at the macro's position: an argument
+ * replaced by its tokens, a deferred one made an argument, and a control
+ * word before a word spaced from it (Pandoc's #4007). An argument the macro
+ * does not have gives null: what follows is dropped too.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.addTok
+ * @param {boolean} inArg Whether `t` is an argument's own: its `#1` stays.
+ * @param {Map<number, Tok[]>} args
+ * @param {Tok} at
+ * @param {Tok} t
+ * @param {TokList} acc
+ * @returns {TokList}
+ */
 function addTok(inArg, args, at, t, acc) {
   if (!inArg && t.type === 'DeferredArg') {
     return { tok: setpos(at, { ...t, type: 'Arg' }), next: acc };
@@ -1133,10 +1460,15 @@ function addTok(inArg, args, at, t, acc) {
 
 /**
  * The expansion of a macro Pandoc handles itself, low-level TeX its macro
- * type cannot hold: `\xspace`, `\csname`, `\iftrue`, `\iffalse`, `\ifmmode`,
- * `\ifstrequal`. `FAIL` for any other.
+ * type cannot hold: `\xspace`, `\csname`, the conditionals `doIf` takes,
+ * `\ifstrequal`, xparse's own commands and LaTeX3's evaluators. `FAIL` for
+ * any other.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.trySpecialMacro
+ * @param {LPContext} ctx
+ * @param {string} name
+ * @param {TokList} rest
+ * @returns {TokList | typeof FAIL}
  */
 function trySpecialMacro(ctx, name, rest) {
   switch (name) {
@@ -1180,9 +1512,16 @@ function trySpecialMacro(ctx, name, rest) {
   }
 }
 
-// What a conditional leaves of `rest`, read in a fresh state; `FAIL` where
-// it does not parse.
-// @see Text.Pandoc.Readers.LaTeX.Parsing.handleIf
+/**
+ * What a conditional leaves of `rest`, read in a fresh state; `FAIL` where
+ * it does not parse.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.handleIf
+ * @param {LPContext} ctx
+ * @param {Parser<TokList>} parser
+ * @param {TokList} rest
+ * @returns {TokList | typeof FAIL}
+ */
 function handleIf(ctx, parser, rest) {
   const { options } = ctx.state.s;
   const sub = lpContext(
@@ -1194,6 +1533,12 @@ function handleIf(ctx, parser, rest) {
   return parser(sub);
 }
 
+/**
+ * What opens a conditional in TeX itself, a `\fi` to close it.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.primitiveConditionalNames
+ * @type {Set<string>}
+ */
 const PRIMITIVE_CONDITIONALS = new Set([
   'if',
   'ifcase',
@@ -1225,8 +1570,10 @@ const PRIMITIVE_CONDITIONALS = new Set([
  * ends it.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.doIf
+ * @param {LPContext} ctx
  * @param {boolean} b
  * @param {TokList} rest
+ * @returns {TokList | typeof FAIL}
  */
 function doIf(ctx, b, rest) {
   const conditionals = new Set(PRIMITIVE_CONDITIONALS);
@@ -1280,6 +1627,13 @@ function splitConditional(conditionals, list) {
   return FAIL;
 }
 
+/**
+ * A braced argument's tokens, or one token of any kind.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.ifStrequalParser
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.xparseIf
+ * @type {Parser<Tok[]>}
+ */
 const bracedOrOne = alt(
   (ctx) => braced(ctx),
   (ctx) => {
@@ -1292,6 +1646,7 @@ const bracedOrOne = alt(
  * `\ifstrequal{a}{b}{yes}{no}`: the branch the strings' equality takes.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.ifStrequalParser
+ * @type {Parser<TokList>}
  */
 function ifStrequalParser(ctx) {
   const str1 = bracedOrOne(ctx);
@@ -1306,21 +1661,53 @@ function ifStrequalParser(ctx) {
   return prepend(equal ? yes : no, ctx.state.input);
 }
 
-// Where the parse is: Pandoc's `getPosition`, as a token's position.
+/**
+ * Where the parse is: Pandoc's `getPosition`, as a token's place.
+ *
+ * @see Text.Parsec.Prim.getPosition
+ * @param {LPContext} ctx
+ * @returns {Place}
+ */
 const here = (ctx) => ({
   source: ctx.state.source,
   line: ctx.state.line,
   column: ctx.state.column,
   start: ctx.state.at,
 });
+
+/**
+ * `ts` in braces, the braces at the place `at`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.processListParser
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.applyArgProcessor
+ * @param {Place} at
+ * @param {Tok[]} ts
+ * @returns {Tok[]}
+ */
 const braceGroupAt = (at, ts) => [
   setpos(at, { type: 'Symbol', text: '{' }),
   ...ts,
   setpos(at, { type: 'Symbol', text: '}' }),
 ];
 
+/**
+ * Whether a token is spaces, a newline or a comment.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.applyArgProcessor
+ * @param {Tok} t
+ * @returns {boolean}
+ */
 const isSpaceLike = (t) =>
   t.type === 'Spaces' || t.type === 'Newline' || t.type === 'Comment';
+
+/**
+ * Tokens without the spaces, newlines and comments among them.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.isNoValueArg
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.isBooleanTrueArg
+ * @param {Tok[]} ts
+ * @returns {Tok[]}
+ */
 const nonSpace = (ts) => ts.filter((t) => !isSpaceLike(t));
 
 /**
@@ -1332,6 +1719,7 @@ const nonSpace = (ts) => ts.filter((t) => !isSpaceLike(t));
  * @param {(arg: Tok[]) => boolean} test
  * @param {boolean} hasTrue
  * @param {boolean} hasFalse
+ * @returns {Parser<TokList>}
  */
 function xparseIf(test, hasTrue, hasFalse) {
   // Spaces and comments may come between the arguments.
@@ -1351,7 +1739,14 @@ function xparseIf(test, hasTrue, hasFalse) {
   };
 }
 
-/** @see Text.Pandoc.Readers.LaTeX.Parsing.isNoValueArg */
+/**
+ * Whether an argument is what xparse binds to one not given: `\NoValue`, or
+ * `-NoValue-` as text.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.isNoValueArg
+ * @param {Tok[]} toks
+ * @returns {boolean}
+ */
 function isNoValueArg(toks) {
   const ts = nonSpace(toks);
   if (ts.length === 1)
@@ -1367,7 +1762,13 @@ function isNoValueArg(toks) {
   );
 }
 
-/** @see Text.Pandoc.Readers.LaTeX.Parsing.isBooleanTrueArg */
+/**
+ * Whether an argument is what xparse binds to a star given: `\BooleanTrue`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.isBooleanTrueArg
+ * @param {Tok[]} toks
+ * @returns {boolean}
+ */
 function isBooleanTrueArg(toks) {
   const ts = nonSpace(toks);
   return (
@@ -1379,9 +1780,17 @@ function isBooleanTrueArg(toks) {
  * Whether an argument is empty or blanks only, as `\IfBlankTF` tests.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.isBlankArg
+ * @param {Tok[]} toks
+ * @returns {boolean}
  */
 const isBlankArg = (toks) => toks.every(isSpaceLike);
 
+/**
+ * xparse's conditionals, by name: `IfNoValueTF` and its kin.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.trySpecialMacro
+ * @type {Map<string, Parser<TokList>>}
+ */
 const XPARSE_IFS = new Map(
   [
     ['NoValue', isNoValueArg],
@@ -1400,6 +1809,7 @@ const XPARSE_IFS = new Map(
  * braced.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.processListParser
+ * @type {Parser<TokList>}
  */
 const processListParser = withVerbatimMode((ctx) => {
   const pos = here(ctx);
@@ -1419,6 +1829,7 @@ const processListParser = withVerbatimMode((ctx) => {
  * `\UseName{string}`: the control sequence the string names.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.useNameParser
+ * @type {Parser<TokList>}
  */
 function useNameParser(ctx) {
   const pos = here(ctx);
@@ -1426,8 +1837,22 @@ function useNameParser(ctx) {
   if (name === FAIL) return FAIL;
   return { tok: ctrlSeqAt(pos, untokenize(name)), next: ctx.state.input };
 }
+
+/**
+ * A braced argument after any spaces, blank lines among them.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.useNameParser
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.expandArgsParser
+ * @type {Parser<Tok[]>}
+ */
 const spacedBraced = (ctx) => (spaces(ctx) === FAIL ? FAIL : braced(ctx));
 
+/**
+ * A token a control sequence's name may hold: characters, but no brace.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.csnameParser
+ * @type {Parser<Tok>}
+ */
 const nameTok = satisfyTok(
   (t) =>
     t.type === 'Word' ||
@@ -1440,6 +1865,7 @@ const nameTok = satisfyTok(
  * written; a name of characters only, as nothing in it is expanded.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.csnameParser
+ * @type {Parser<TokList>}
  */
 const csnameParser = withVerbatimMode((ctx) => {
   const pos = here(ctx);
@@ -1454,6 +1880,13 @@ const csnameParser = withVerbatimMode((ctx) => {
     next: ctx.state.input,
   };
 });
+
+/**
+ * What `\ExpandArgs` makes of an argument, by its letter of the spec.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.expandArgsParser
+ * @type {Record<string, Parser<Tok[]>>}
+ */
 const EXPAND_ARG = {
   // a string made a control sequence
   c: (ctx) => {
@@ -1480,6 +1913,7 @@ const EXPAND_ARG = {
  * made as its letter of the spec says.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.expandArgsParser
+ * @type {Parser<TokList>}
  */
 const expandArgsParser = withVerbatimMode((ctx) => {
   const spec = spacedBraced(ctx);
@@ -1499,11 +1933,13 @@ const expandArgsParser = withVerbatimMode((ctx) => {
 /**
  * A LaTeX3 evaluator, `\inteval` and its kin: its braced argument, macros
  * in it expanded as it is read, evaluated in its place; where it will not
- * evaluate, its text, logged as skipped.
+ * evaluate, its text, logged as skipped. `FAIL` where it has no argument.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.handleEval
+ * @param {LPContext} ctx
  * @param {(arg: string) => string | null} evaluator
  * @param {TokList} rest
+ * @returns {TokList | typeof FAIL}
  */
 function handleEval(ctx, evaluator, rest) {
   const sub = {
@@ -1534,44 +1970,139 @@ function handleEval(ctx, evaluator, rest) {
 // ---------------------------------------------------------------------
 // Tokens and arguments
 
+/**
+ * Whether a token is a control sequence.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.isCtrlSeq
+ * @param {Tok} t
+ * @returns {boolean}
+ */
 const isCtrlSeq = (t) => t.type === 'CtrlSeq';
+
+/**
+ * Whether a token is a symbol.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.isSymbolTok
+ * @param {Tok} t
+ * @returns {boolean}
+ */
 const isSymbolTok = (t) => t.type === 'Symbol';
-/** @see Text.Pandoc.Readers.LaTeX.Parsing.isNewlineTok */
+
+/**
+ * Whether a token is a newline.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.isNewlineTok
+ * @param {Tok} t
+ * @returns {boolean}
+ */
 export const isNewlineTok = (t) => t.type === 'Newline';
-/** @see Text.Pandoc.Readers.LaTeX.Parsing.isWordTok */
+
+/**
+ * Whether a token is a word: letters and digits.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.isWordTok
+ * @param {Tok} t
+ * @returns {boolean}
+ */
 export const isWordTok = (t) => t.type === 'Word';
-/** @see Text.Pandoc.Readers.LaTeX.Parsing.isArgTok */
+
+/**
+ * Whether a token is a macro's argument, `#1`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.isArgTok
+ * @param {Tok} t
+ * @returns {boolean}
+ */
 export const isArgTok = (t) => t.type === 'Arg';
+
+/**
+ * Whether a token is spaces and tabs.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.isSpaceTok
+ * @param {Tok} t
+ * @returns {boolean}
+ */
 const isSpaceTok = (t) => t.type === 'Spaces';
+
+/**
+ * Whether a token is a comment.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.isCommentTok
+ * @param {Tok} t
+ * @returns {boolean}
+ */
 const isCommentTok = (t) => t.type === 'Comment';
 
-/** @see Text.Pandoc.Readers.LaTeX.Parsing.anyControlSeq */
+/**
+ * Any control sequence.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.anyControlSeq
+ * @type {Parser<Tok>}
+ */
 export const anyControlSeq = satisfyTok(isCtrlSeq);
-/** @see Text.Pandoc.Readers.LaTeX.Parsing.anySymbol */
+
+/**
+ * Any symbol.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.anySymbol
+ * @type {Parser<Tok>}
+ */
 export const anySymbol = satisfyTok(isSymbolTok);
-/** @see Text.Pandoc.Readers.LaTeX.Parsing.anyTok */
+
+/**
+ * Any token.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.anyTok
+ * @type {Parser<Tok>}
+ */
 export const anyTok = satisfyTok(() => true);
 
 /**
  * Whether a token is of one of `types`.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.tokTypeIn
- * @param {string[]} types
+ * @param {import('../tex.js').TokType[]} types
+ * @returns {(t: Tok) => boolean}
  */
 export const tokTypeIn = (types) => (t) => types.includes(t.type);
 
+/**
+ * A token of spaces, a newline or a comment.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.spaces
+ * @type {Parser<Tok>}
+ */
 const spaceLike = satisfyTok(tokTypeIn(['Comment', 'Spaces', 'Newline']));
-/** @see Text.Pandoc.Readers.LaTeX.Parsing.spaces */
+
+/**
+ * Spaces, newlines and comments, if any: blank lines too.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.spaces
+ * @type {Parser<undefined>}
+ */
 export const spaces = skipMany(spaceLike);
-/** @see Text.Pandoc.Readers.LaTeX.Parsing.spaces1 */
+
+/**
+ * `spaces`, one token of them at least.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.spaces1
+ * @type {Parser<undefined>}
+ */
 export const spaces1 = skipMany1(spaceLike);
 
+/**
+ * The parsers `controlSeq` has made, by name.
+ *
+ * @type {Map<string, Parser<Tok>>}
+ */
 const controlSeqs = new Map();
+
 /**
  * The control sequence `name`.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.controlSeq
  * @param {string} name
+ * @returns {Parser<Tok>}
  */
 export function controlSeq(name) {
   let p = controlSeqs.get(name);
@@ -1582,12 +2113,19 @@ export function controlSeq(name) {
   return p;
 }
 
+/**
+ * The parsers `symbol` has made, by character.
+ *
+ * @type {Map<string, Parser<Tok>>}
+ */
 const symbols = new Map();
+
 /**
  * A symbol starting with `c`.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.symbol
  * @param {string} c
+ * @returns {Parser<Tok>}
  */
 export function symbol(c) {
   let p = symbols.get(c);
@@ -1603,51 +2141,106 @@ export function symbol(c) {
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.symbolIn
  * @param {string} cs
+ * @returns {Parser<Tok>}
  */
 export const symbolIn = (cs) =>
   satisfyTok(
     (t) => t.type === 'Symbol' && t.text !== '' && cs.includes(t.text[0]),
   );
 
-/** @see Text.Pandoc.Readers.LaTeX.Parsing.whitespace */
+/**
+ * Spaces and tabs, as their token.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.whitespace
+ * @type {Parser<Tok>}
+ */
 const spaceToken = satisfyTok(isSpaceTok);
+
+/**
+ * Spaces and tabs.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.whitespace
+ * @type {Parser<undefined>}
+ */
 export const whitespace = (ctx) =>
   spaceToken(ctx) === FAIL ? FAIL : undefined;
-/** @see Text.Pandoc.Readers.LaTeX.Parsing.newlineTok */
+
+/**
+ * A newline, as its token.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.newlineTok
+ * @type {Parser<Tok>}
+ */
 const newlineToken = satisfyTok(isNewlineTok);
+
+/**
+ * A newline.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.newlineTok
+ * @type {Parser<undefined>}
+ */
 export const newlineTok = (ctx) =>
   newlineToken(ctx) === FAIL ? FAIL : undefined;
-/** @see Text.Pandoc.Readers.LaTeX.Parsing.comment */
+
+/**
+ * A comment, as its token.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.comment
+ * @type {Parser<Tok>}
+ */
 const commentToken = satisfyTok(isCommentTok);
+
+/**
+ * A comment, without the newline that ends it.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.comment
+ * @type {Parser<undefined>}
+ */
 export const comment = (ctx) => (commentToken(ctx) === FAIL ? FAIL : undefined);
 
 /**
  * Blank space: spaces and tabs, then a newline.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.blankline
+ * @type {Parser<undefined>}
  */
 export const blankline = attempt((ctx) =>
   skipMany(whitespace)(ctx) === FAIL ? FAIL : newlineTok(ctx),
 );
 
+/**
+ * No blank line here; nothing is read.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.endline
+ * @type {Parser<undefined>}
+ */
 const notBlankline = notFollowedBy(blankline);
 
 /**
  * A newline before more input that is no blank line.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.endline
+ * @type {Parser<undefined>}
  */
 export const endline = attempt((ctx) => {
   if (newlineTok(ctx) === FAIL || lookAhead(anyTok)(ctx) === FAIL) return FAIL;
   return notBlankline(ctx);
 });
 
+/**
+ * Spaces and comments, if any, on one line.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.sp
+ * @type {Parser<undefined>}
+ */
 const spacesOrComments = skipMany(alt(whitespace, comment));
 
 /**
- * Spaces and comments, then one newline and more of them.
+ * Spaces and comments, then at most one newline and more of them: no blank
+ * line.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.sp
+ * @type {Parser<undefined>}
  */
 export const sp = (ctx) => {
   if (optional(spacesOrComments)(ctx) === FAIL) return FAIL;
@@ -1656,9 +2249,20 @@ export const sp = (ctx) => {
   );
 };
 
-/** @see Text.Pandoc.Readers.LaTeX.Parsing.specialChars */
+/**
+ * The characters TeX gives a meaning of their own.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.specialChars
+ * @type {Set<string>}
+ */
 export const SPECIAL_CHARS = new Set('#$%&~_^\\{}');
 
+/**
+ * A word of one character, or a symbol not special.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.singleCharTok
+ * @type {Parser<Tok>}
+ */
 const singleCharTok = satisfyTok(
   (t) =>
     (t.type === 'Word' && [...t.text].length === 1) ||
@@ -1670,6 +2274,7 @@ const singleCharTok = satisfyTok(
  * character, the rest of it put back.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.singleChar
+ * @type {Parser<Tok>}
  */
 export const singleChar = alt(singleCharTok, (ctx) => {
   const t = disablingWithRaw(satisfyTok(isWordTok))(ctx);
@@ -1691,6 +2296,7 @@ export const singleChar = alt(singleCharTok, (ctx) => {
  * A `^^` escape's character.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.primEscape
+ * @type {Parser<string>}
  */
 export function primEscape(ctx) {
   const t = satisfyTok(tokTypeIn(['Esc1', 'Esc2']))(ctx);
@@ -1704,25 +2310,47 @@ export function primEscape(ctx) {
   return String.fromCodePoint(Number.parseInt(t.text.slice(2), 16));
 }
 
+/**
+ * A copy of the macro table pushed, for a group to change.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.bgroup
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.env
+ * @param {LPContext} ctx
+ */
 const pushGroup = (ctx) => {
   const { macros } = ctx.state.s;
   updateLaTeXState(ctx, { macros: [macros[0], ...macros] });
 };
+
 /**
- * The innermost group's macro table dropped.
+ * The innermost group's macro table dropped, but never the last one.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.popGroupMacros
+ * @param {LPContext} ctx
  */
 export const popGroupMacros = (ctx) => {
   const { macros } = ctx.state.s;
   if (macros.length > 1) updateLaTeXState(ctx, { macros: macros.slice(1) });
 };
 
+/**
+ * What opens a group: `{`, `\bgroup` or `\begingroup`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.bgroup
+ * @type {Parser<Tok>}
+ */
 const openGroup = alt(
   symbol('{'),
   controlSeq('bgroup'),
   controlSeq('begingroup'),
 );
+
+/**
+ * What closes a group: `}`, `\egroup` or `\endgroup`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.egroup
+ * @type {Parser<Tok>}
+ */
 const closeGroup = alt(
   symbol('}'),
   controlSeq('egroup'),
@@ -1733,6 +2361,7 @@ const closeGroup = alt(
  * A group's opening, a copy of the macro table pushed for it.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.bgroup
+ * @type {Parser<Tok>}
  */
 export const bgroup = attempt((ctx) => {
   if (optional(sp)(ctx) === FAIL) return FAIL;
@@ -1746,6 +2375,7 @@ export const bgroup = attempt((ctx) => {
  * A group's closing, its macro table popped.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.egroup
+ * @type {Parser<Tok>}
  */
 export const egroup = (ctx) => {
   const t = closeGroup(ctx);
@@ -1760,8 +2390,9 @@ export const egroup = (ctx) => {
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.grouped
  * @template T
- * @param {import('../core.js').Parser<T>} parser
+ * @param {Parser<T>} parser
  * @param {(xs: T[]) => T} mconcat
+ * @returns {Parser<T>}
  */
 export function grouped(parser, mconcat) {
   const body = manyTill(parser, egroup);
@@ -1783,8 +2414,8 @@ export function grouped(parser, mconcat) {
  * as in TeX, spaces, comments and one newline may precede it.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.braced'
- * @param {import('../core.js').Parser<Tok>} getTok
- * @returns {import('../core.js').Parser<Tok[]>}
+ * @param {Parser<Tok>} getTok
+ * @returns {Parser<Tok[]>}
  */
 export const bracedWith = (getTok) =>
   bracedAfter(
@@ -1792,7 +2423,15 @@ export const bracedWith = (getTok) =>
     getTok,
   );
 
-/** @see Text.Pandoc.Readers.LaTeX.Parsing.bracedContents */
+/**
+ * The tokens after `open` to the brace that closes it, nested braces kept,
+ * each read by `getTok`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.bracedContents
+ * @param {Parser<Tok>} open The opening brace.
+ * @param {Parser<Tok>} getTok
+ * @returns {Parser<Tok[]>}
+ */
 function bracedAfter(open, getTok) {
   return (ctx) => {
     if (open(ctx) === FAIL) return FAIL;
@@ -1811,13 +2450,19 @@ function bracedAfter(open, getTok) {
   };
 }
 
-/** @see Text.Pandoc.Readers.LaTeX.Parsing.braced */
+/**
+ * A braced argument's tokens, without its braces.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.braced
+ * @type {Parser<Tok[]>}
+ */
 export const braced = bracedWith(anyTok);
 
 /**
  * `braced` with no spaces before it: for tokens whose spaces count.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.bracedNoSp
+ * @type {Parser<Tok[]>}
  */
 export const bracedNoSp = bracedAfter(symbol('{'), anyTok);
 
@@ -1826,6 +2471,7 @@ export const bracedNoSp = bracedAfter(symbol('{'), anyTok);
  * after it for the blank lines that follow.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.parArg
+ * @type {Parser<Tok[]>}
  */
 const parArg = attempt((ctx) => {
   const par = ctrlSeqAt(here(ctx), 'par');
@@ -1838,9 +2484,10 @@ const parArg = attempt((ctx) => {
 
 /**
  * A comment in a URL re-read as text: `%`, then its text tokenized again
- * (#5844).
+ * (Pandoc's #5844). Nothing where no comment is next.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.retokenizeComment
+ * @type {Parser<undefined>}
  */
 function retokenizeComment(ctx) {
   const at = ctx.pos;
@@ -1862,6 +2509,7 @@ function retokenizeComment(ctx) {
  * A URL in braces: a `%` in it is no comment.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.bracedUrl
+ * @type {Parser<Tok[]>}
  */
 export const bracedUrl = bracedWith((ctx) =>
   retokenizeComment(ctx) === FAIL ? FAIL : anyTok(ctx),
@@ -1871,6 +2519,7 @@ export const bracedUrl = bracedWith((ctx) =>
  * A brace group's tokens, or a control sequence or single character.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.bracedOrToken
+ * @type {Parser<Tok[]>}
  */
 export const bracedOrToken = alt(braced, (ctx) => {
   const t = alt(anyControlSeq, singleChar)(ctx);
@@ -1882,8 +2531,9 @@ export const bracedOrToken = alt(braced, (ctx) => {
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.bracketed
  * @template T
- * @param {import('../core.js').Parser<T>} parser
+ * @param {Parser<T>} parser
  * @param {(xs: T[]) => T} mconcat
+ * @returns {Parser<T>}
  */
 export function bracketed(parser, mconcat) {
   const [open, close] = [symbol('['), symbol(']')];
@@ -1895,9 +2545,23 @@ export function bracketed(parser, mconcat) {
   });
 }
 
-// A group's tokens, and with its braces.
+/**
+ * A group's tokens, and the same with its braces.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.getargs
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.bracketedToks
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.delimitedToks
+ * @type {Parser<[Tok[], Tok[]]>}
+ */
 const rawGroup = withRaw(attempt(bracedNoSp));
-// A group as written, braces and all, or a token.
+
+/**
+ * A group as written, braces and all, or a token.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.getargs
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.bracketedToks
+ * @type {Parser<Tok[]>}
+ */
 const groupOrTok = alt(
   (ctx) => {
     const r = rawGroup(ctx);
@@ -1908,7 +2572,22 @@ const groupOrTok = alt(
     return t === FAIL ? FAIL : [t];
   },
 );
+
+/**
+ * An option's groups and tokens, to its closing bracket.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.bracketedToks
+ * @type {Parser<Tok[][]>}
+ */
 const bracketParts = manyTill(groupOrTok, symbol(']'));
+
+/**
+ * An option's opening bracket, after spaces and one newline.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.bracketedToks
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.keyvals
+ * @type {Parser<Tok>}
+ */
 const openBracket = attempt((ctx) =>
   sp(ctx) === FAIL ? FAIL : symbol('[')(ctx),
 );
@@ -1918,6 +2597,7 @@ const openBracket = attempt((ctx) =>
  * spaces and one newline.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.bracketedToks
+ * @type {Parser<Tok[]>}
  */
 export function bracketedToks(ctx) {
   if (openBracket(ctx) === FAIL) return FAIL;
@@ -1972,6 +2652,7 @@ export const verbTok = (stopchar) => (ctx) => {
  * @see Text.Pandoc.Readers.LaTeX.Parsing.delimitedToks
  * @param {Tok} open
  * @param {Tok} close
+ * @returns {Parser<Tok[]>}
  */
 function delimitedToks(open, close) {
   const [opening, closing] = [matchTok(open), matchTok(close)];
@@ -2007,6 +2688,12 @@ function delimitedToks(open, close) {
   };
 }
 
+/**
+ * No newline here; nothing is read.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.verbatimArg
+ * @type {Parser<undefined>}
+ */
 const notNewline = notFollowedBy(newlineTok);
 
 /**
@@ -2014,6 +2701,7 @@ const notNewline = notFollowedBy(newlineTok);
  * character; one word of its text, so nothing in it is read again.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.verbatimArg
+ * @type {Parser<Tok[]>}
  */
 const verbatimArg = attempt((ctx) => {
   if (optional(sp)(ctx) === FAIL) return FAIL;
@@ -2025,6 +2713,12 @@ const verbatimArg = attempt((ctx) => {
   return [{ ...setpos(first, { type: 'Word', text }), end: last.end }];
 });
 
+/**
+ * A verbatim argument's tokens between two of one character, on one line.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.verbatimArg
+ * @type {Parser<Tok[]>}
+ */
 function verbDelimited(ctx) {
   const t = anySymbol(ctx);
   if (t === FAIL) return FAIL;
@@ -2069,7 +2763,13 @@ function verbatimBodyToks(doTrim, toks) {
   return out;
 }
 
-// Haskell's `T.lines`: no line after a final newline.
+/**
+ * A text's lines: none after a final newline, and none in an empty text.
+ *
+ * @see Data.Text.lines
+ * @param {string} t
+ * @returns {string[]}
+ */
 const lines = (t) => {
   if (t === '') return [];
   const ls = t.split('\n');
@@ -2081,8 +2781,10 @@ const lines = (t) => {
  * first.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.applyArgProcessors
- * @param {Tok[][]} procs
+ * @param {LPContext} ctx
+ * @param {Tok[][]} procs As written, left to right.
  * @param {Tok[]} x
+ * @returns {Tok[]}
  */
 function applyArgProcessors(ctx, procs, x) {
   let y = x;
@@ -2098,8 +2800,10 @@ function applyArgProcessors(ctx, procs, x) {
  * argument kept.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.applyArgProcessor
+ * @param {LPContext} ctx
  * @param {Tok[]} proc
  * @param {Tok[]} x
+ * @returns {Tok[]}
  */
 function applyArgProcessor(ctx, proc, x) {
   const k = proc.findIndex((t) => !isSpaceLike(t));
@@ -2149,7 +2853,13 @@ function applyArgProcessor(ctx, proc, x) {
   return x;
 }
 
-// Haskell's `read` of an `Int`; null where it is none.
+/**
+ * A number as Haskell's `read` of an `Int` takes it; null where it is none.
+ *
+ * @see Text.Pandoc.Shared.safeRead
+ * @param {string} s
+ * @returns {number | null}
+ */
 const readIntArg = (s) => (/^\s*-?\d+\s*$/.test(s) ? Number(s) : null);
 
 /**
@@ -2157,6 +2867,7 @@ const readIntArg = (s) => (/^\s*-?\d+\s*$/.test(s) ? Number(s) : null);
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.trimSpaceToks
  * @param {Tok[]} ts
+ * @returns {Tok[]}
  */
 function trimSpaceToks(ts) {
   const isSp = (t) => t.type === 'Spaces' || t.type === 'Newline';
@@ -2188,6 +2899,14 @@ function tokGroup(ts) {
   return null;
 }
 
+/**
+ * Whether a token is the symbol `s`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.isSym
+ * @param {Tok} t
+ * @param {string} s
+ * @returns {boolean}
+ */
 const isSym = (t, s) => t.type === 'Symbol' && t.text === s;
 
 /**
@@ -2218,8 +2937,9 @@ function splitToksOn(d, ts) {
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.parenWrapped
  * @template T
- * @param {import('../core.js').Parser<T>} parser
+ * @param {Parser<T>} parser
  * @param {(xs: T[]) => T} mconcat
+ * @returns {Parser<T>}
  */
 export function parenWrapped(parser, mconcat) {
   const [open, close] = [symbol('('), symbol(')')];
@@ -2246,29 +2966,74 @@ const DIMENSION_UNITS = new Set([
   'mu',
   'px',
 ]);
+
+/**
+ * Any word.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.dimenarg
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.ruleSpecs
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.keyval
+ * @type {Parser<Tok>}
+ */
 const wordTok = satisfyTok(isWordTok);
+
+/**
+ * The text of a word that starts with a digit, a unit it may end with
+ * included: `12pt`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.dimenarg
+ * @type {Parser<string>}
+ */
 const digitWord = attempt((ctx) => {
   const t = wordTok(ctx);
   return t === FAIL || !/^[0-9]/.test(t.text) ? FAIL : t.text;
 });
+
+/**
+ * A decimal point and the word after it: `.5pt`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.dimenarg
+ * @type {Parser<string>}
+ */
 const decimals = attempt((ctx) => {
   if (symbol('.')(ctx) === FAIL) return FAIL;
   const t = wordTok(ctx);
   return t === FAIL ? FAIL : `.${t.text}`;
 });
 
+/**
+ * Any number of signs, as in TeX, spaces before each skipped.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.dimenarg
+ * @type {Parser<Tok[]>}
+ */
 const signs = many(
   attempt((ctx) =>
     optional(sp)(ctx) === FAIL ? FAIL : alt(symbol('-'), symbol('+'))(ctx),
   ),
 );
-// The unit after `true`, in its word or the next one.
+
+/**
+ * The unit after `true`, in its word or the next one.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.trueUnit
+ * @param {LPContext} ctx
+ * @param {string} u What follows `true` in its word.
+ * @returns {undefined | typeof FAIL}
+ */
 function trueUnit(ctx, u) {
   if (u !== '') return DIMENSION_UNITS.has(u) ? undefined : FAIL;
   if (optional(sp)(ctx) === FAIL) return FAIL;
   const t = wordTok(ctx);
   return t !== FAIL && DIMENSION_UNITS.has(t.text) ? undefined : FAIL;
 }
+
+/**
+ * `true` and its unit in a word after the number, if there.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.dimenarg
+ * @type {Parser<undefined>}
+ */
 const nextTrueUnit = optional(
   attempt((ctx) => {
     if (optional(sp)(ctx) === FAIL) return FAIL;
@@ -2279,9 +3044,12 @@ const nextTrueUnit = optional(
 );
 
 /**
- * A dimension: `=`?, signs, a number and a unit, `true` before it or not.
+ * A dimension: `=`?, signs, a number and a unit, if it has one, `true` before
+ * it or not. Its text, the signs made one; a unit in a word of its own is
+ * left out.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.dimenarg
+ * @type {Parser<string>}
  */
 export const dimenarg = attempt((ctx) => {
   if (optional(sp)(ctx) === FAIL) return FAIL;
@@ -2305,7 +3073,12 @@ export const dimenarg = attempt((ctx) => {
   return (eq ? '=' : '') + minus + s;
 });
 
-// The digits and point of a factor, `0.5` or `.5`.
+/**
+ * The digits and point of a factor, `0.5` or `.5`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.skiparg
+ * @type {Parser<undefined>}
+ */
 const factorToks = skipMany(
   satisfyTok(
     (t) =>
@@ -2313,6 +3086,14 @@ const factorToks = skipMany(
       (t.type === 'Symbol' && t.text === '.'),
   ),
 );
+
+/**
+ * A length register, such as `\baselineskip`: `=`, a sign and a factor may
+ * come before it.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.dimenRegister
+ * @type {Parser<Tok>}
+ */
 const dimenRegister = attempt((ctx) => {
   for (const p of [sp, symbol('='), sp, symbol('-')]) {
     if (optional(p)(ctx) === FAIL) return FAIL;
@@ -2325,6 +3106,7 @@ const dimenRegister = attempt((ctx) => {
  * a factor or not.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.skiparg
+ * @type {Parser<Tok | string>}
  */
 export const skiparg = alt(dimenRegister, dimenarg);
 
@@ -2333,6 +3115,7 @@ export const skiparg = alt(dimenRegister, dimenarg);
  * width0.6pt`.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.ruleSpecs
+ * @type {Parser<undefined>}
  */
 export const ruleSpecs = skipMany(
   attempt((ctx) => {
@@ -2347,12 +3130,46 @@ export const ruleSpecs = skipMany(
   }),
 );
 
+/**
+ * A token of a key: `-`, `_` or a word.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.keyval
+ * @type {Parser<Tok>}
+ */
 const keyChar = alt(symbol('-'), symbol('_'), wordTok);
+
+/**
+ * No `=` here; nothing is read.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.keyval
+ * @type {Parser<undefined>}
+ */
 const notEquals = notFollowedBy(symbol('='));
+
+/**
+ * A key's tokens.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.keyval
+ * @type {Parser<Tok[]>}
+ */
 const keyToks = many1((ctx) => (notEquals(ctx) === FAIL ? FAIL : keyChar(ctx)));
+
+/**
+ * A token of a value outside braces: no comma, bracket or brace.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.keyval
+ * @type {Parser<Tok>}
+ */
 const valueTok = satisfyTok(
   (t) => !(t.type === 'Symbol' && [']', ',', '{', '}'].includes(t.text)),
 );
+
+/**
+ * A part of a value: a group, braces and all, or the tokens to the next one.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.keyval
+ * @type {Parser<string>}
+ */
 const valuePart = alt(
   (ctx) => {
     const r = withRaw(braced)(ctx);
@@ -2363,10 +3180,24 @@ const valuePart = alt(
     return ts === FAIL ? FAIL : untokenize(ts);
   },
 );
+
+/**
+ * What ends a value, a comma or the list's bracket; nothing is read.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.valueEnd
+ * @type {Parser<Tok>}
+ */
 const valueEnd = lookAhead((ctx) =>
   sp(ctx) === FAIL ? FAIL : alt(symbol(','), symbol(']'))(ctx),
 );
-// As with the keyval package, braces go only from around the whole value.
+
+/**
+ * A key's value. As with the keyval package, braces go only from around the
+ * whole of it.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.keyval
+ * @type {Parser<string>}
+ */
 const value = alt(
   attempt((ctx) => {
     const ts = braced(ctx);
@@ -2378,13 +3209,20 @@ const value = alt(
   },
 );
 
-// Empty entries too, as in `[a,,b]`.
+/**
+ * The comma after an entry, and those of empty entries, as in `[a,,b]`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.keyval
+ * @type {Parser<undefined>}
+ */
 const commas = skipMany((ctx) => (symbol(',')(ctx) === FAIL ? FAIL : sp(ctx)));
 
 /**
- * A `key=value` of a key-value list, its comma read.
+ * A `key=value` of a key-value list, its comma read; the value empty where
+ * the key has none.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.keyval
+ * @type {Parser<[string, string]>}
  */
 const keyval = attempt((ctx) => {
   if (sp(ctx) === FAIL) return FAIL;
@@ -2399,6 +3237,12 @@ const keyval = attempt((ctx) => {
   return [untokenize(key), val.trim()];
 });
 
+/**
+ * The commas of empty entries before a list's first.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.keyvals
+ * @type {Parser<undefined>}
+ */
 const leadingCommas = skipMany(
   attempt((ctx) => (sp(ctx) === FAIL ? FAIL : symbol(',')(ctx))),
 );
@@ -2407,6 +3251,7 @@ const leadingCommas = skipMany(
  * Key-value pairs in brackets.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.keyvals
+ * @type {Parser<[string, string][]>}
  */
 export const keyvals = attempt((ctx) => {
   if (openBracket(ctx) === FAIL || leadingCommas(ctx) === FAIL) return FAIL;
@@ -2420,6 +3265,7 @@ export const keyvals = attempt((ctx) => {
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.stripTrailingNewline
  * @param {string} t
+ * @returns {string}
  */
 function stripTrailingNewline(t) {
   const nl = t.lastIndexOf('\n');
@@ -2432,6 +3278,7 @@ function stripTrailingNewline(t) {
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.verbEnv
  * @param {string} name
+ * @returns {Parser<string>}
  */
 export const verbEnv = (name) =>
   withVerbatimMode((ctx) => {
@@ -2440,6 +3287,15 @@ export const verbEnv = (name) =>
     return res === FAIL ? FAIL : stripTrailingNewline(untokenize(res));
   });
 
+/**
+ * A maker of parsers of `\begin{name}` or `\end{name}`, as `cs` says, by
+ * name.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.begin_
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.end_
+ * @param {'begin' | 'end'} cs
+ * @returns {(name: string) => Parser<undefined>}
+ */
 const envName = (cs) => (name) =>
   attempt((ctx) => {
     if (controlSeq(cs)(ctx) === FAIL || spaces(ctx) === FAIL) return FAIL;
@@ -2447,9 +3303,20 @@ const envName = (cs) => (name) =>
     return txt === FAIL || untokenize(txt) !== name ? FAIL : undefined;
   });
 
-/** @see Text.Pandoc.Readers.LaTeX.Parsing.begin_ */
+/**
+ * `\begin{name}`, for the name given.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.begin_
+ * @type {(name: string) => Parser<undefined>}
+ */
 export const begin_ = envName('begin');
-/** @see Text.Pandoc.Readers.LaTeX.Parsing.end_ */
+
+/**
+ * `\end{name}`, for the name given.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.end_
+ * @type {(name: string) => Parser<undefined>}
+ */
 export const end_ = envName('end');
 
 const FONT_SIZES = new Set([
@@ -2465,28 +3332,74 @@ const FONT_SIZES = new Set([
   'Huge',
 ]);
 
-/** @see Text.Pandoc.Readers.LaTeX.Parsing.isFontSizeCommand */
+/**
+ * Whether the command `name` sets the font's size, as `\small` does.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.isFontSizeCommand
+ * @param {string} name
+ * @returns {boolean}
+ */
 export const isFontSizeCommand = (name) => FONT_SIZES.has(name);
 
+/**
+ * A word of digits alone.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.isDigitTok
+ * @type {Parser<Tok>}
+ */
 const digitsTok = satisfyTok(
   (t) => t.type === 'Word' && /^[0-9]*$/.test(t.text),
 );
+
+/**
+ * The word `pre`, which `\vadjust` may take (Pandoc's #7531).
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.isPreTok
+ * @type {Parser<Tok>}
+ */
 const preTok = satisfyTok((t) => t.type === 'Word' && t.text === 'pre');
+
+/**
+ * The word `plus` or `minus`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.getRawCommand
+ * @type {Parser<Tok>}
+ */
 const plusMinus = satisfyTok(
   (t) => t.type === 'Word' && (t.text === 'plus' || t.text === 'minus'),
 );
+
+/**
+ * How far a skip may stretch and shrink: `plus 1pt minus 1pt`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.getRawCommand
+ * @type {Parser<undefined>}
+ */
 const glue = skipMany(
   attempt((ctx) => {
     if (sp(ctx) === FAIL || plusMinus(ctx) === FAIL) return FAIL;
     return dimenarg(ctx);
   }),
 );
+
+/**
+ * Everything to the end of the next braced group.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.getRawCommand
+ * @type {Parser<undefined>}
+ */
 const untilBraced = (ctx) => {
   const r = manyTill(anyTok, braced)(ctx);
   return r === FAIL ? FAIL : undefined;
 };
 
-// What an unknown command takes after its name, by name.
+/**
+ * What an unknown command takes after its name, by name; each is given the
+ * command's text too.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.getRawCommand
+ * @type {Map<string, (ctx: LPContext, txt: string) => unknown>}
+ */
 const RAW_ARGS = new Map([
   [
     'write',
@@ -2523,9 +3436,23 @@ const NO_ARGS = new Set([
   'clearpage',
 ]);
 const SKIPS = new Set(['hskip', 'vskip', 'mskip']);
-// How many arguments the command takes is unknown, so a group on the next
-// line is none of its, nor one never closed.
+
+/**
+ * Braced groups, if any. How many arguments the command takes is unknown, so
+ * a group on the next line is none of its, nor one never closed.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.getRawCommand
+ * @type {Parser<Tok[][]>}
+ */
 const bracedArgs = many(attempt(bracedNoSp));
+
+/**
+ * What a command of no rule of its own takes: options, a dimension and
+ * braced groups, each if there.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.getRawCommand
+ * @type {Parser<Tok[][]>}
+ */
 const otherArgs = (ctx) => {
   if (skipopts(ctx) === FAIL) return FAIL;
   if (option('', attempt(dimenarg))(ctx) === FAIL) return FAIL;
@@ -2540,7 +3467,7 @@ const otherArgs = (ctx) => {
  * @see Text.Pandoc.Readers.LaTeX.Parsing.getRawCommand
  * @param {string} name
  * @param {string} txt
- * @returns {import('../core.js').Parser<string>}
+ * @returns {Parser<string>}
  */
 export const getRawCommand = (name, txt) => (ctx) => {
   const args = (() => {
@@ -2554,6 +3481,12 @@ export const getRawCommand = (name, txt) => (ctx) => {
   return read === FAIL ? FAIL : txt + untokenize(read[1]);
 };
 
+/**
+ * A token of an overlay specification.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.overlayTok
+ * @type {Parser<Tok>}
+ */
 const overlayTok = satisfyTok(
   (t) =>
     t.type === 'Word' ||
@@ -2571,9 +3504,10 @@ const OVERLAY_WORDS = new Set([
 
 /**
  * A beamer overlay specification, `<…>`: not letters alone, but for its
- * mode names (#3368).
+ * mode names (Pandoc's #3368).
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.overlaySpecification
+ * @type {Parser<string>}
  */
 export const overlaySpecification = attempt((ctx) => {
   if (symbol('<')(ctx) === FAIL) return FAIL;
@@ -2588,6 +3522,7 @@ export const overlaySpecification = attempt((ctx) => {
  * An option in brackets, as written.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.rawopt
+ * @type {Parser<string>}
  */
 export const rawopt = attempt((ctx) => {
   const inner = bracketedToks(ctx);
@@ -2599,15 +3534,17 @@ export const rawopt = attempt((ctx) => {
  * Options and overlay specifications, skipped.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.skipopts
+ * @type {Parser<undefined>}
  */
 export const skipopts = skipMany(alt(overlaySpecification, rawopt));
 
 /**
- * The next number of a header, figure or table: its chapter's, where the
+ * The next number of a figure, table or theorem: its chapter's, where the
  * document has chapters.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.getNextNumber
- * @param {(s: object) => number[]} current
+ * @param {(s: LaTeXState) => number[]} current The last number given.
+ * @returns {Parser<number[]>}
  */
 export const getNextNumber = (current) => (ctx) => {
   const s = ctx.state.s;
@@ -2627,6 +3564,7 @@ export const getNextNumber = (current) => (ctx) => {
  * `\label{…}`, recorded as the last label.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.label
+ * @type {Parser<undefined>}
  */
 export function label(ctx) {
   if (controlSeq('label')(ctx) === FAIL) return FAIL;
@@ -2645,7 +3583,8 @@ export function label(ctx) {
  * @see Text.Pandoc.Readers.LaTeX.Parsing.env
  * @template T
  * @param {string} name
- * @param {import('../core.js').Parser<T>} p
+ * @param {Parser<T>} p
+ * @returns {Parser<T>}
  */
 export const env = (name, p) => {
   const end = end_(name);
@@ -2662,7 +3601,7 @@ export const env = (name, p) => {
  * `val`, a metadata value, added to the document's metadata at `field`.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.addMeta
- * @param {{state: LPState}} ctx
+ * @param {LPContext} ctx
  * @param {string} field
  * @param {{t: string, c: unknown}} val
  */
@@ -2675,9 +3614,9 @@ export function addMeta(ctx, field, val) {
  * where it cannot be read as inlines, as with a paragraph break in it.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.setCaption
- * @param {import('../core.js').Parser<B.Blocks>} block
- * @param {import('../core.js').Parser<B.Inlines>} inline
- * @returns {import('../core.js').Parser<undefined>}
+ * @param {Parser<Blocks>} block
+ * @param {Parser<Inlines>} inline
+ * @returns {Parser<undefined>}
  */
 export function setCaption(block, inline) {
   const short = option(null, bracketed(inline, B.concat));
@@ -2717,9 +3656,10 @@ export function setCaption(block, inline) {
  * Not ported yet: `ascii_identifiers`.
  *
  * @see Text.Pandoc.Parsing.General.registerHeader
- * @param {{state: LPState}} ctx
- * @param {[string, string[], [string, string][]]} attr
- * @param {B.Inlines} inlines
+ * @param {LPContext} ctx
+ * @param {Attr} attr
+ * @param {Inlines} inlines
+ * @returns {Attr}
  */
 export function registerHeader(ctx, [ident, classes, kvs], inlines) {
   const used = ctx.state.s.identifiers;
@@ -2733,6 +3673,7 @@ export function registerHeader(ctx, [ident, classes, kvs], inlines) {
  * The caption and last label forgotten.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.resetCaption
+ * @type {Parser<undefined>}
  */
 export const resetCaption = (ctx) =>
   updateLaTeXState(ctx, { caption: null, lastLabel: null });
@@ -2742,8 +3683,8 @@ export const resetCaption = (ctx) =>
  * character.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.tokWith
- * @param {import('../core.js').Parser<B.Inlines>} inlineParser
- * @returns {import('../core.js').Parser<B.Inlines>}
+ * @param {Parser<Inlines>} inlineParser
+ * @returns {Parser<Inlines>}
  */
 export function tokWith(inlineParser) {
   const argument = alt(
@@ -2758,6 +3699,13 @@ export function tokWith(inlineParser) {
   return attempt((ctx) => (spaces(ctx) === FAIL ? FAIL : argument(ctx)));
 }
 
+/**
+ * Whether an inline is a space or a soft break.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.isSpaceOrSoftBreak
+ * @param {Node} x
+ * @returns {boolean}
+ */
 const isSpaceOrSoftBreak = (x) => x.t === 'Space' || x.t === 'SoftBreak';
 
 /**
@@ -2815,7 +3763,14 @@ export function getInputTokens(ctx) {
   return streamOf(sources());
 }
 
-// Whether `a` is short of `b`: in another file, or before it in its own.
+/**
+ * Whether `a` is short of `b`: in another file, or before it in its own.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.rawLaTeXParser
+ * @param {SourcePos} a
+ * @param {SourcePos} b
+ * @returns {boolean}
+ */
 const shortOf = (a, b) =>
   (a.source ?? '') !== (b.source ?? '') ||
   a.line < b.line ||
@@ -2831,7 +3786,7 @@ const MANY_EMPTY =
  * with the parse's macros, which take those it defines. The parse reads
  * on to where the extent ends, as Pandoc's positions map it back,
  * tokenizer drifts included: the text it reads, or with `latex_macros` the
- * tokens' text, macros expanded. Null where either parse fails.
+ * tokens' text, macros expanded. `FAIL` where either parse fails.
  *
  * Its host reads no files: the other format's parse has none. What it
  * reports goes to that parse's log.
@@ -2839,9 +3794,9 @@ const MANY_EMPTY =
  * @see Text.Pandoc.Readers.LaTeX.Parsing.rawLaTeXParser
  * @template A
  * @param {TokList} toks
- * @param {import('../core.js').Parser<unknown>} parser
- * @param {import('../core.js').Parser<A>} valParser
- * @returns {import('../core.js').Parser<[A, string]>}
+ * @param {Parser<unknown>} parser
+ * @param {Parser<A>} valParser
+ * @returns {TextParser<[A, string]>}
  */
 export const rawLaTeXParser = (toks, parser, valParser) => (ctx) => {
   const pstate = ctx.state;
@@ -2886,7 +3841,7 @@ export const rawLaTeXParser = (toks, parser, valParser) => (ctx) => {
   let result = pstate.options.extensions.has('latex_macros')
     ? untokenize(raw)
     : ctx.text.slice(from, ctx.pos);
-  // ensure we end with space if input did, see #4442
+  // ensure we end with space if input did, see Pandoc's #4442
   const last = toks2.at(-1);
   if (
     last?.type === 'CtrlSeq' &&
@@ -2902,7 +3857,7 @@ export const rawLaTeXParser = (toks, parser, valParser) => (ctx) => {
  * Math with the parse's macros applied, where `latex_macros` is on.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.applyMacros
- * @param {{state: {options: object, macros: Map<string, Macro>}}} ctx
+ * @param {{state: {options: ReaderOptions, macros: Map<string, Macro>}}} ctx
  * @param {string} s
  * @returns {string}
  */
