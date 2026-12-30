@@ -9,6 +9,7 @@ import {
   readMarkdown,
   toKey,
   toSources,
+  withPositions,
 } from '@knight-owl-llc/pandoc-parser';
 import { codeFrame, frame } from './frame.js';
 import { misreads } from './misreads.js';
@@ -87,6 +88,26 @@ export { lintShortcuts } from './shortcuts.js';
  * @returns {Diagnostic[]}
  */
 export function lint(files, options = {}) {
+  return read(files, options).diagnostics;
+}
+
+/**
+ * `lint`'s diagnostics, and the tree it read: Pandoc's JSON, each element's
+ * source range in its attribute `attribute`. Null where Pandoc reads nothing.
+ *
+ * @param {File[]} files
+ * @param {Options & {attribute?: string}} [options]
+ * @returns {{diagnostics: Diagnostic[], tree: object | null}}
+ */
+export function lintWithTree(files, options = {}) {
+  const { diagnostics, doc } = read(files, options);
+  const { tabStop, attribute } = options;
+  const tree = doc && withPositions(doc, files, { tabStop, attribute });
+  return { diagnostics, tree };
+}
+
+// `files` read as one manuscript: its diagnostics in order, and its document.
+function read(files, options) {
   const { text, sources, locate } = toSources(files);
   const texts = new Map(files.map((f) => [f.path, f.text]));
   const order = new Map(files.map((f, k) => [f.path, k]));
@@ -94,14 +115,15 @@ export function lint(files, options = {}) {
     const { path, offset: at } = locate(offset);
     return { path, offset: at, ...lineAndColumn(texts.get(path), at) };
   };
-  const out = diagnose(text, place, {
+  const { diagnostics, doc } = diagnose(text, place, {
     ...options,
     sources,
     encodings: files.flatMap(notUtf8Encoded(sources)),
   });
-  return out.sort(
+  diagnostics.sort(
     (a, b) => order.get(a.source) - order.get(b.source) || a.start - b.start,
   );
+  return { diagnostics, doc };
 }
 
 /**
@@ -137,7 +159,8 @@ export function lintSnippet(text, options = {}) {
     const outer = file === undefined ? at : offsetAt(file, there);
     return { path: source, offset: outer, ...there };
   };
-  return diagnose(text, place, options).sort((a, b) => a.start - b.start);
+  const { diagnostics } = diagnose(text, place, options);
+  return diagnostics.sort((a, b) => a.start - b.start);
 }
 
 /**
@@ -229,8 +252,9 @@ const notUtf8Encoded = (sources) => (file, k) => {
   return [{ type: 'NotUTF8Encoded', start, end: start + 1 }];
 };
 
-// The diagnostics of the read of `text`, `place` giving where an offset in
-// it is: one per message, a message Pandoc logs twice once.
+// The document `text` reads as, null where Pandoc's read fails, and the
+// diagnostics of the read, `place` giving where an offset in it is: one per
+// message, a message Pandoc logs twice once.
 function diagnose(
   text,
   place,
@@ -259,9 +283,10 @@ function diagnose(
     // what its CLI logs first.
     const { message, start, end, detail } = e;
     const msg = { type: 'PandocParseError', message, start, end, ...detail };
-    return [...encodings, msg].map((m) =>
+    const diagnostics = [...encodings, msg].map((m) =>
       diagnostic(RULES[m.type], m, null, place, text, how),
     );
+    return { doc: null, diagnostics };
   }
   const where = (offset) => {
     const p = place(offset);
@@ -294,7 +319,7 @@ function diagnose(
     seen.add(key);
     out.push(diagnostic(rule, msg, read, place, text, how));
   }
-  return out;
+  return { doc, diagnostics: out };
 }
 
 // The references and notes nothing defines, in a form that says one was

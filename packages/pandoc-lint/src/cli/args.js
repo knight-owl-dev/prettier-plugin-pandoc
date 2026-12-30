@@ -4,7 +4,7 @@ import { parseArgs } from 'node:util';
 import { formatGithub, formatJson, formatText } from '../index.js';
 import { CliError } from './error.js';
 
-const USAGE = `usage: pandoc-lint [--format=text|json|github] [--strict] [--info] [--no-metadata] [--tab-stop=N] [--shortcuts=FILE]... [FILE]...
+const USAGE = `usage: pandoc-lint [--format=text|json|github] [--strict] [--info] [--no-metadata] [--tab-stop=N] [--tree=FILE] [--tree-pos=NAME] [--shortcuts=FILE]... [FILE]...
        pandoc-lint --version`;
 
 const FORMATS = { text: formatText, json: formatJson, github: formatGithub };
@@ -15,19 +15,23 @@ const OPTIONS = {
   info: { type: 'boolean', default: false },
   'no-metadata': { type: 'boolean', default: false },
   'tab-stop': { type: 'string', default: '4' },
+  tree: { type: 'string' },
+  'tree-pos': { type: 'string' },
   shortcuts: { type: 'string', multiple: true, default: [] },
 };
 
 /**
- * What a run is to do: the files it reads, how it prints diagnostics,
- * whether a warning fails it, and the linter's options.
+ * What a run is to do: the files it reads, where its tree goes, if anywhere,
+ * how it prints diagnostics, whether a warning fails it, and the linter's
+ * options.
  *
  * @typedef {object} Args
  * @property {string[]} paths
  * @property {string[]} shortcuts
+ * @property {string} [treePath]
  * @property {(diagnostics: import('../index.js').Diagnostic[]) => string} print
  * @property {boolean} strict
- * @property {import('../index.js').Options} options
+ * @property {import('../index.js').Options & {attribute?: string}} options
  */
 
 /**
@@ -39,7 +43,7 @@ export function parse(argv) {
   for (const [name, value] of Object.entries(values)) {
     if ([value].flat().includes('')) throw usage(`--${name} needs a value`);
   }
-  const { format, strict, info, shortcuts } = values;
+  const { format, strict, info, shortcuts, tree: treePath } = values;
   if (!Object.hasOwn(FORMATS, format)) {
     const names = Object.keys(FORMATS).join(', ');
     throw usage(`--format is one of ${names}: ${format}`);
@@ -49,21 +53,24 @@ export function parse(argv) {
     throw usage(`--tab-stop is a whole number from 1: ${tabStop}`);
   }
   if (paths.length + shortcuts.length === 0) throw usage('no files given');
+  if (treePath && paths.length === 0) throw usage('--tree needs a manuscript');
   return {
     paths,
     shortcuts,
+    treePath,
     print: FORMATS[format],
     strict,
     options: {
       info,
       noMetadata: values['no-metadata'],
       tabStop: Number(tabStop),
+      attribute: values['tree-pos'],
     },
   };
 }
 
 // `argv` as Node splits it into options and files. A value after a space is
-// refused: in `--shortcuts *.md` it is the first file.
+// refused: in `--tree *.md` it is the first file, to overwrite.
 function split(args) {
   const config = { options: OPTIONS, allowPositionals: true, tokens: true };
   let found;
