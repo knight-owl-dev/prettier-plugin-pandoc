@@ -44,7 +44,7 @@ const INFO = new Set(['SkippedContent', 'ParsingUnescaped']);
  * @param {string} type
  * @param {number} start
  * @param {number} end
- * @param {{pos?: number} & Record<string, unknown>} [fields]
+ * @param {{pos?: number, path?: string} & Record<string, unknown>} [fields]
  * @returns {LogMessage}
  */
 export function message(type, start, end, fields = {}) {

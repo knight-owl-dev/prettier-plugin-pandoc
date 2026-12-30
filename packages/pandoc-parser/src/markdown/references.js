@@ -18,20 +18,22 @@ import { updateState } from '../parsing/state.js';
 import { EMPTY_MAP } from '../persistent-map.js';
 import { compactifyTable } from '../shared.js';
 
+/** @typedef {import('../ast/nodes.js').Content} Content */
 /** @typedef {import('../core.js').Context} Context */
+/** @typedef {import('../parsing/state.js').ParserState} ParserState */
 /** @template T @typedef {import('../core.js').Parser<T>} Parser */
 
 /**
  * The tables references resolve against.
  *
  * @typedef {object} Tables
- * @property {import('../persistent-map.js').PersistentMap<unknown>} keys
+ * @property {ParserState['keys']} keys
  *   Each reference key's target and attributes.
- * @property {import('../persistent-map.js').PersistentMap<unknown>} headerKeys
+ * @property {ParserState['headerKeys']} headerKeys
  *   Each heading's implicit reference key, its target and attributes.
- * @property {import('../persistent-map.js').PersistentMap<unknown>} notes
+ * @property {ParserState['notes']} notes
  *   Each note's contents, by its label.
- * @property {import('../persistent-map.js').PersistentMap<number>} examples
+ * @property {ParserState['examples']} examples
  *   Each example's number, by its label.
  */
 
@@ -167,9 +169,9 @@ export const pendingNote = (label, noteNum) =>
  * its reference is.
  *
  * @see Text.Pandoc.Readers.Markdown.note
- * @param {unknown} value
+ * @param {Content} value
  * @param {number} noteNum
- * @returns {unknown}
+ * @returns {Content}
  */
 function numberCitations(value, noteNum) {
   if (value instanceof Node) {
@@ -203,9 +205,9 @@ function numberCitations(value, noteNum) {
  *
  * @see Text.Pandoc.Readers.Markdown.note
  * @see Text.Pandoc.Readers.Markdown.table
- * @param {unknown} value
+ * @param {Content} value
  * @param {Tables['notes']} notes
- * @returns {unknown}
+ * @returns {Content}
  */
 function fillNotes(value, notes) {
   if (value instanceof Node) {

@@ -12,7 +12,7 @@
  * An element's identifier, classes and key-value pairs.
  *
  * @see Text.Pandoc.Definition.Attr
- * @typedef {[string, string[], [string, string][]]} Attr
+ * @typedef {readonly [string, readonly string[], readonly (readonly [string, string])[]]} Attr
  */
 
 /**
@@ -63,13 +63,22 @@
  * @property {number} citationHash
  */
 
+/**
+ * What a constructor holds: `Text.Pandoc.Definition` gives the shape for each
+ * `t`. Not checked, as no type here ties the two.
+ *
+ * @typedef {any} Content
+ */
+
 /** The pandoc-types version Pandoc writes into its JSON. */
 export const API_VERSION = Object.freeze([1, 24]);
 
 /**
  * A `Block` or `Inline`: its constructor `t`, its content `c` (undefined for
  * a nullary one), and the source span `[start, end)` it was read from, in
- * UTF-16 code units. Serializing leaves the span out: `withoutSpans`.
+ * UTF-16 code units. Serializing leaves the span out: `withoutSpans`. The span
+ * is typed as a number each: a reader gives every node one, and only a node
+ * made without a source has none.
  *
  * @see Text.Pandoc.Definition.Block
  * @see Text.Pandoc.Definition.Inline
@@ -79,7 +88,7 @@ export class Node {
    * A node of `t`; one the source does not hold may go without a span.
    *
    * @param {string} t
-   * @param {unknown} c
+   * @param {Content} c
    * @param {number} [start]
    * @param {number} [end]
    */
@@ -135,7 +144,12 @@ export class Row {
  */
 const tag = (t) => Object.freeze({ t });
 
-/** @see Text.Pandoc.Definition.nullAttr */
+/**
+ * No attributes.
+ *
+ * @see Text.Pandoc.Definition.nullAttr
+ * @type {Attr}
+ */
 export const nullAttr = Object.freeze([
   '',
   Object.freeze([]),

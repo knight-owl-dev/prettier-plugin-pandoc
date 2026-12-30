@@ -10,6 +10,8 @@ import { walk, walkInlines } from './ast/walk.js';
 import { isAlpha, isAlphaNum, isSpace } from './char.js';
 import { charWidth } from './text-width.js';
 
+/** @typedef {import('./metadata.js').MetaValue} MetaValue */
+
 /** A non-breaking space, U+00A0: a formatter writes the escape as the character. */
 export const NBSP = String.fromCodePoint(0xa0);
 
@@ -149,6 +151,7 @@ function splitAtWidth(n, text, from) {
  * @returns {[number, number][]}
  */
 export function splitTextByIndices(indices, text) {
+  /** @type {[number, number][]} */
   const pieces = [];
   let [start, previous] = [0, 0];
   for (const index of indices) {
@@ -198,6 +201,10 @@ export function trimMath(s) {
  * @returns {Node[]}
  */
 export function extractSpaces(f, is, start, end) {
+  /**
+   * @param {Node | undefined} x
+   * @returns {x is Node}
+   */
   const isBreak = (x) => x?.t === 'Space' || x?.t === 'SoftBreak';
   const [first, last] = [is[0], is.at(-1)];
   const left = isBreak(first)
@@ -216,6 +223,7 @@ export function extractSpaces(f, is, start, end) {
  */
 export function toRomanNumeral(x) {
   if (x >= 4000 || x < 0) return '?';
+  /** @type {[number, string][]} */
   const digits = [
     [1000, 'M'],
     [900, 'CM'],
@@ -285,9 +293,9 @@ export function formatCode(attr, ils) {
  *
  * @see Text.Pandoc.Shared.addMetaField
  * @param {string} key
- * @param {{t: string, c: unknown}} val A metadata value.
- * @param {Record<string, {t: string, c: unknown}>} meta
- * @returns {Record<string, {t: string, c: unknown}>}
+ * @param {MetaValue} val
+ * @param {Record<string, MetaValue>} meta
+ * @returns {Record<string, MetaValue>}
  */
 export function addMetaField(key, val, meta) {
   if (!Object.hasOwn(meta, key)) return { ...meta, [key]: val };

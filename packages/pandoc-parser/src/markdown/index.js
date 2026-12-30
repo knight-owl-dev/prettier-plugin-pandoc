@@ -180,6 +180,7 @@ function inOrder(list) {
 export function continuesParagraph(next, options = {}) {
   const opts = readerOptions(options);
   const { text } = readerInput(`\n${next}`, opts.tabStop);
+  /** @type {import('../parsing/state.js').ParserState} */
   const state = {
     ...defaultParserState(opts),
     parserContext: options.inListItem ? 'ListItemState' : 'NullState',

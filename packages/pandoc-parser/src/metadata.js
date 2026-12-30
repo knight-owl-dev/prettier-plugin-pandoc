@@ -16,7 +16,7 @@ import { decodeAll, YamlError } from './yamlet/decode.js';
  * A metadata value: its constructor's name and its content.
  *
  * @see Text.Pandoc.Definition.MetaValue
- * @typedef {{t: string, c?: unknown}} MetaValue
+ * @typedef {{t: string, c?: import('./ast/nodes.js').Content}} MetaValue
  */
 
 /**
@@ -64,7 +64,7 @@ export function yamlBsToMeta(readBlocks, text, at, place) {
  *
  * @see Text.Pandoc.Readers.Metadata.orderedYamlMap
  * @param {ReadBlocks} readBlocks
- * @param {Map<string, Value>} o
+ * @param {Map<string, unknown>} o
  * @param {number} at
  * @returns {Record<string, MetaValue>}
  */

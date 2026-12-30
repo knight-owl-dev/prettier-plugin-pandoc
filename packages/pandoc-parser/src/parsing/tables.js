@@ -43,10 +43,10 @@ import { optionalBlanklines, parseFromStringFresh } from './general.js';
  *
  * @see Text.Pandoc.Parsing.GridTable.TableComponents
  * @typedef {object} TableComponents
- * @property {unknown[]} specs
- * @property {[unknown, Row[]]} head
- * @property {[unknown, number, Row[], Row[]][]} bodies
- * @property {[unknown, Row[]]} foot
+ * @property {import('../ast/nodes.js').ColSpec[]} specs
+ * @property {import('../ast/tables.js').TableHead} head
+ * @property {import('../ast/tables.js').TableBody[]} bodies
+ * @property {import('../ast/tables.js').TableHead} foot
  */
 
 /**

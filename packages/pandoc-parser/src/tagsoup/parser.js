@@ -28,13 +28,16 @@ import {
 } from './lexer.js';
 
 /**
- * A tag: `TagOpen` with its `name` and `attrs`, `TagClose` with its `name`,
- * `TagText`, `TagComment` or `TagWarning` with its `text`, or
- * `TagPosition` with the `row` and `column` of what follows, from 1, and
+ * A tag: an opening one with its attributes; a closing one; text, a comment or
+ * a warning; or a position, the `row` and `column` of what follows, from 1, and
  * its `offset` in the text.
  *
  * @see Text.HTML.TagSoup.Type.Tag
- * @typedef {{t: string, name?: string, attrs?: [string, string][], text?: string, row?: number, column?: number, offset?: number}} Tag
+ * @typedef {{t: 'TagOpen', name: string, attrs: [string, string][]}} OpenTag
+ * @typedef {{t: 'TagClose', name: string}} CloseTag
+ * @typedef {{t: 'TagText' | 'TagComment' | 'TagWarning', text: string}} TextTag
+ * @typedef {{t: 'TagPosition', row: number, column: number, offset: number}} PositionTag
+ * @typedef {OpenTag | CloseTag | TextTag | PositionTag} Tag
  */
 
 /**
@@ -60,6 +63,7 @@ import {
  * @returns {ParseOptions}
  */
 export function parseOptionsEntities(lookup) {
+  /** @type {ParseOptions['entityAttrib']} */
   const entityAttrib = (name, semi) => {
     const written = semi ? `${name};` : name;
     const found = lookup(written);
@@ -102,7 +106,7 @@ const warning = (text) => ({ t: 'TagWarning', text });
  * @see Text.HTML.TagSoup.Type.positionChar
  * @param {Lexer} lexer
  * @param {number} from
- * @returns {(offset: number) => Tag} Quickest with offsets that rise.
+ * @returns {(offset: number) => PositionTag} Quickest with offsets that rise.
  */
 function positionsOf(lexer, from) {
   let [at, row, column] = [from, 1, 1];
@@ -165,7 +169,7 @@ export const parseTags = (text) => parseTagsOptions(parseOptions, text);
  * @see Text.HTML.TagSoup.Implementation.output
  * @param {ParseOptions} options
  * @param {Lexer} lexer
- * @param {(offset: number) => Tag} positionAt
+ * @param {(offset: number) => PositionTag} positionAt
  * @returns {Generator<Tag>}
  */
 function* output(options, lexer, positionAt) {
@@ -320,7 +324,7 @@ function* output(options, lexer, positionAt) {
  *
  * @see Text.HTML.TagSoup.Type.isTagText
  * @param {Tag | undefined} tag
- * @returns {boolean}
+ * @returns {tag is TextTag}
  */
 const isText = (tag) => tag?.t === 'TagText';
 
@@ -421,8 +425,9 @@ const upperCase = (s) => [...s].map(toUpper).join('');
  * other's and its attributes' names lower.
  *
  * @see Text.HTML.TagSoup.canonicalizeTags
- * @param {Tag} tag
- * @returns {Tag}
+ * @template {Tag} T
+ * @param {T} tag
+ * @returns {T}
  */
 export function canonicalizeTag(tag) {
   if (tag.t === 'TagOpen' && tag.name.startsWith('!')) {

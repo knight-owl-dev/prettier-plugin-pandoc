@@ -206,6 +206,7 @@ const MISSING = Object.freeze({ k: 'Missing' });
  */
 function toCharGrid(lines) {
   const width = Math.max(0, ...lines.map((l) => realLength(l.text)));
+  /** @type {GChar[]} */
   const flat = [];
   for (const line of lines) flat.push(...gridChars(line, width));
   return { flat, height: lines.length, width };
@@ -221,6 +222,7 @@ function toCharGrid(lines) {
  * @returns {GChar[]}
  */
 function gridChars({ text, at }, width) {
+  /** @type {GChar[]} */
   const row = [];
   let i = 0;
   const next = () => {

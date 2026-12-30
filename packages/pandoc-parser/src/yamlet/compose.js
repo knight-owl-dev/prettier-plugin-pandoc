@@ -26,20 +26,15 @@ import {
  * the non-specific one; `offset` and `end` are where it is in the text.
  *
  * @see Yamlet.Internal.Syntax.Node
- * @typedef {object} Node
- * @property {'scalar' | 'seq' | 'map' | 'alias'} kind
- * @property {number} offset
- * @property {number} end
- * @property {string | null} anchor
- * @property {string | null} tag
- * @property {boolean} [plain]
- * @property {boolean} [quoted]
- * @property {string} [text]
- * @property {Node[]} [items]
- * @property {[Node, Node][]} [pairs]
- * @property {string} [name]
+ * @typedef {{offset: number, end: number, anchor: string | null, tag: string | null}} Placed
+ * @typedef {Placed & {kind: 'scalar', plain: boolean, quoted?: boolean, text: string}} Scalar
+ * @typedef {Placed & {kind: 'seq', items: Node[]}} Sequence
+ * @typedef {Placed & {kind: 'map', pairs: [Node, Node][]}} Mapping
+ * @typedef {Placed & {kind: 'alias', name: string}} Alias
+ * @typedef {Scalar | Sequence | Mapping | Alias} Node
  */
 
+/** @typedef {import('./schema.js').Untagged} Untagged */
 /** @typedef {import('./schema.js').Value} Value */
 
 /**
@@ -49,10 +44,11 @@ import {
  */
 
 /**
- * What makes a scalar's value equal to another, fit for `JSON.stringify`.
+ * What makes a scalar's value equal to another, fit for `JSON.stringify`: the
+ * list holds strings, numbers and shapes.
  *
  * @see Yamlet.Internal.Compose.Shape
- * @typedef {null | boolean | string | [string, ...(string | number | Shape)[]]} Shape
+ * @typedef {null | boolean | string | [string, ...unknown[]]} Shape
  */
 
 /**
@@ -322,7 +318,7 @@ function shapeOf(v) {
  * the value; a failure where the value is not valid for its tag.
  *
  * @see Yamlet.Internal.Compose.scalar
- * @param {Node} sn
+ * @param {Scalar} sn
  * @returns {Value}
  */
 function scalar(sn) {
@@ -396,8 +392,8 @@ function collectionTag(sn, def) {
  * valid value for its tag, makes text.
  *
  * @see Yamlet.Internal.View.scalarValue
- * @param {Node} n
- * @returns {Value}
+ * @param {Scalar} n
+ * @returns {Untagged}
  */
 export function scalarValue(n) {
   if (n.tag === null) return n.plain ? resolvePlainExact(n.text).value : n.text;

@@ -40,7 +40,7 @@ import { wrapSpan } from './links.js';
 /** @template T @typedef {import('../core.js').Parser<T>} Parser */
 /** @typedef {import('../ast/builder.js').Blocks} Blocks */
 /** @typedef {import('../ast/builder.js').Inlines} Inlines */
-/** @typedef {import('../parsing/state.js').Attr} Attr */
+/** @typedef {import('../ast/nodes.js').Attr} Attr */
 /** @typedef {import('../tagsoup/parser.js').Tag} Tag */
 /**
  * A tag read, and its text as written.
@@ -109,6 +109,7 @@ export function rawHtmlInline(ctx) {
   return B.rawInline('html', found.raw, start, ctx.pos);
 }
 
+/** @type {Tag} */
 const SPAN_OPEN = { t: 'TagOpen', name: 'span', attrs: [] };
 const SPAN_CLOSE = closeTag('span');
 
@@ -360,6 +361,7 @@ const htmlBlockOpen = attempt((ctx) => {
   return rawHtmlBlocks(ctx);
 });
 
+/** @type {Tag} */
 const DIV_OPEN = { t: 'TagOpen', name: 'div', attrs: [] };
 const DIV_CLOSE = closeTag('div');
 

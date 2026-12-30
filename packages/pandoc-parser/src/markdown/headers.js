@@ -127,6 +127,7 @@ function registerImplicitHeader(ctx, raw, attr) {
   const key = toKey(`[${raw}]`);
   const keys = ctx.state.headerKeys;
   if (keys.has(key)) return;
+  /** @type {[string, string]} */
   const target = [`#${attr[0]}`, ''];
   updateState(ctx, { headerKeys: keys.set(key, [target, attr]) });
 }

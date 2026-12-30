@@ -5,6 +5,7 @@
 
 // cspell:disable
 
+/** @type {[number, 'N' | 'W' | 'C' | 'X' | 'A'][]} */
 export const UNICODE_SPEC = [
   [0x0, 'X'],
   [0x20, 'N'],

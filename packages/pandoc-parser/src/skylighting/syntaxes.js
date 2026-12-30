@@ -4,6 +4,7 @@
 
 // cspell:disable
 
+/** @type {[string, string[]][]} */
 export const SYNTAXES = [
   ['.desktop', ['*.desktop', '*.kdelnk', '*.desktop.cmake']],
   ['ABC', ['*.abc', '*.ABC']],

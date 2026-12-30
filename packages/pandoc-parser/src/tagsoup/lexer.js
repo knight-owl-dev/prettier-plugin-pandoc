@@ -14,12 +14,19 @@ import { codePointLength } from '../code-points.js';
 import { isAlpha, isAlphaNum, isDigit } from '../data-char.js';
 
 /**
- * A token: a character (`c`), a mark (`t` alone), an entity's end (`semi`:
- * whether `;` ended it), a warning (`warn`), or a position (`at`, an offset
- * in UTF-16 code units).
+ * A token that is its kind alone.
  *
  * @see Text.HTML.TagSoup.Implementation.Out
- * @typedef {{t: string, c?: string, semi?: boolean, warn?: string, at?: number}} Out
+ * @typedef {{t: 'Tag' | 'TagShut' | 'AttName' | 'AttVal' | 'TagEnd' | 'TagEndClose' | 'Comment' | 'CommentEnd' | 'EntityName' | 'EntityNum' | 'EntityHex'}} Mark
+ */
+
+/**
+ * A token: a character (`c`), a mark, an entity's end (`semi`: whether `;`
+ * ended it), a warning (`warn`), or a position (`at`, an offset in UTF-16 code
+ * units).
+ *
+ * @see Text.HTML.TagSoup.Implementation.Out
+ * @typedef {Mark | {t: 'Char', c: string} | {t: 'EntityEnd', semi: boolean} | {t: 'Warn', warn: string} | {t: 'Pos', at: number}} Out
  */
 
 /** The tokens' kinds. */
@@ -42,7 +49,7 @@ export const POS = 'Pos';
 /**
  * The token of each kind of mark, one for all its uses.
  *
- * @type {Map<string, {t: string}>}
+ * @type {Map<unknown, Mark>}
  */
 const MARKS = new Map(
   [
@@ -65,14 +72,16 @@ const MARKS = new Map(
  * next, if any. States with more arguments take them after `i`.
  *
  * @see Text.HTML.TagSoup.Specification.Parser
- * @typedef {(L: Lexer, i: number, ...args: unknown[]) => void} State
+ * @template {unknown[]} [A=[]]
+ * @typedef {(L: Lexer, i: number, ...args: A) => void} State
  */
 
 /**
- * A state to resume after a character reference, and its arguments but the
- * offset, which the reference gives.
+ * A state to resume after a character reference, its arguments given but for
+ * the offset, which the reference gives.
  *
- * @typedef {{state: State, args: unknown[]}} Resume
+ * @see Text.HTML.TagSoup.Specification.Parser
+ * @typedef {State} Resume
  */
 
 /**
@@ -282,8 +291,9 @@ export class Lexer {
  * `state` with its arguments but the offset, to resume after a reference.
  *
  * @see none: a partial application in Haskell
- * @param {State} state
- * @param {...unknown} args
+ * @template {unknown[]} A
+ * @param {State<A>} state
+ * @param {A} args
  * @returns {Resume}
  */
 const resumeWith = (state, ...args) => ({ state, args });

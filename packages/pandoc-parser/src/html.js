@@ -17,6 +17,7 @@ import {
 import { renderOptions, renderTagsOptions } from './tagsoup/render.js';
 
 /** @typedef {import('./core.js').Context} Context */
+/** @typedef {import('./tagsoup/parser.js').OpenTag} OpenTag */
 /** @typedef {import('./tagsoup/parser.js').Tag} Tag */
 
 // cspell:disable
@@ -269,7 +270,7 @@ function closes(t1, t2) {
  *
  * @see Text.HTML.TagSoup.Type.fromAttrib
  * @param {string} name
- * @param {Tag} tag
+ * @param {OpenTag} tag
  * @returns {string}
  */
 const fromAttrib = (name, tag) =>
@@ -500,11 +501,12 @@ const BALANCED_OPTIONS = {
  * tag, nested elements of its name between: none where it is not closed.
  *
  * @see [Text.Pandoc.Readers.HTML.htmlInBalanced']
- * @param {Tag} open
+ * @param {OpenTag} open
  * @param {Iterator<Tag>} tags
  * @returns {Tag[]}
  */
 function balancedTags(open, tags) {
+  /** @type {Tag[]} */
   const out = [open];
   let depth = 1;
   for (let next = tags.next(); !next.done; next = tags.next()) {
@@ -525,11 +527,12 @@ function balancedTags(open, tags) {
  * where the text ends first.
  *
  * @see Text.Pandoc.Readers.HTML.htmlElementTags
- * @param {Tag} open
+ * @param {OpenTag} open
  * @param {Iterator<Tag>} tags
  * @returns {Tag[] | Set<number>}
  */
 function htmlElementTags(open, tags) {
+  /** @type {Tag[]} */
   const out = [open];
   const stack = [{ name: open.name, offset: null }];
   let offset = 0;
@@ -597,7 +600,7 @@ export const htmlElementInBalanced = (ctx, known, f) =>
  * @see Text.Pandoc.Readers.HTML.isKnownUnclosed
  * @param {Context} ctx
  * @param {UnclosedHtml | null} known
- * @param {(open: Tag, tags: Iterator<Tag>) => Tag[] | Set<number>} matchTags
+ * @param {(open: OpenTag, tags: Iterator<Tag>) => Tag[] | Set<number>} matchTags
  * @param {(tag: Tag) => boolean} f
  * @returns {string | UnclosedHtml | typeof FAIL}
  */
