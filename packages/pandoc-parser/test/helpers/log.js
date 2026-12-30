@@ -6,6 +6,18 @@
 // Pandoc's tokenizer drifts behind the text (`tokenize`): there Pandoc's
 // position may fall behind the port's, never ahead.
 
+/**
+ * A message to compare, its position one field, `at`, where it has one.
+ *
+ * @typedef {{type: string, at?: Position} & Record<string, unknown>} Compared
+ */
+
+/**
+ * A line and column, from 1.
+ *
+ * @typedef {{line: number, column: number}} Position
+ */
+
 // The messages the LaTeX reader raises.
 const LATEX = new Set([
   'MacroAlreadyDefined',
@@ -24,7 +36,13 @@ const REREAD = new Set([
   'Table',
 ]);
 
-// The spans of each block in `value` Pandoc reads again.
+/**
+ * The spans of each block in `value` Pandoc reads again.
+ *
+ * @param {unknown} value
+ * @param {[number, number][]} [spans] Where they go.
+ * @returns {[number, number][]} `spans`.
+ */
 function rereadSpans(value, spans = []) {
   if (Array.isArray(value)) {
     for (const v of value) rereadSpans(v, spans);
@@ -41,9 +59,9 @@ function rereadSpans(value, spans = []) {
  *
  * @param {string} text
  * @param {number} tabStop
- * @param {{blocks: object[], log: import('../../src/logging.js').LogMessage[], notes?: {start: number, end: number}[]}} read
- * @param {object[]} theirs
- * @returns {[object[], object[]]}
+ * @param {{blocks: import('../../src/index.js').Node[], log: import('../../src/logging.js').LogMessage[], notes?: {start: number, end: number}[]}} read
+ * @param {import('./oracle.js').Message[]} theirs
+ * @returns {[Compared[], Compared[]]}
  */
 export function logsCompared(text, tabStop, read, theirs) {
   const at = positionsIn(text, tabStop);
@@ -76,13 +94,23 @@ export function logsCompared(text, tabStop, read, theirs) {
   return [got, want];
 }
 
-// Whether position `a` is before `b`.
+/**
+ * Whether position `a` is before `b`.
+ *
+ * @param {Position} a
+ * @param {Position} b
+ * @returns {boolean}
+ */
 const behind = (a, b) =>
   a.line < b.line || (a.line === b.line && a.column < b.column);
 
-// Pandoc's message with each position as one, the end of the source
-// standing for one past it, which Pandoc's input runs to; none in
-// extracted text.
+/**
+ * Pandoc's message with each position as one, the end of the source standing
+ * for one past it, which Pandoc's input runs to; none in extracted text.
+ *
+ * @param {Position} last The end of the source.
+ * @returns {(message: import('./oracle.js').Message) => Compared}
+ */
 function normalized(last) {
   const position = ({ source, line, column }) => {
     if (source.endsWith('chunk')) return undefined;
@@ -98,8 +126,14 @@ function normalized(last) {
   };
 }
 
-// Each offset of `text` as Pandoc's line and column, tabs expanded to
-// `tabStop`.
+/**
+ * Each offset of `text` as Pandoc's line and column, tabs expanded to
+ * `tabStop`.
+ *
+ * @param {string} text
+ * @param {number} tabStop
+ * @returns {(offset: number) => Position}
+ */
 function positionsIn(text, tabStop) {
   return (offset) => {
     let line = 1;

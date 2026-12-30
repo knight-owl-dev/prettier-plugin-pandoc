@@ -6,7 +6,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { tokenize, untokenize } from '../src/latex/parsing.js';
 
-// Each token as [type, text, line, column], a name or argument after.
+/**
+ * Each token as [type, text, line, column], a name or argument after.
+ *
+ * @param {string} text
+ * @returns {(string | number)[][]}
+ */
 const toks = (text) =>
   [...tokenize(text)].map((t) => [
     t.type,

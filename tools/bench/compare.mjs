@@ -16,6 +16,13 @@ if (base === undefined || head === undefined) {
   process.exit(2);
 }
 
+/**
+ * A table's cell, flush right.
+ *
+ * @param {string} s
+ * @param {number} width
+ * @returns {string}
+ */
 const cell = (s, width) => String(s).padStart(width);
 console.log(
   `${'case'.padEnd(44)} ${cell(`${base.label} ${base.commit}`, 18)} ${cell(`${head.label} ${head.commit}`, 18)} ${cell('change', 8)}`,

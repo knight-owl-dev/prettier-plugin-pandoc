@@ -10,6 +10,12 @@ import { fileURLToPath } from 'node:url';
 
 const SRC = fileURLToPath(new URL('../src', import.meta.url));
 
+/**
+ * The path of every module under `dir`.
+ *
+ * @param {string} dir
+ * @returns {string[]}
+ */
 const modules = (dir) =>
   readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);

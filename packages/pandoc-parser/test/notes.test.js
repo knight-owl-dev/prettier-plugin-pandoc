@@ -64,6 +64,13 @@ const DEFINED_IN = {
   'a quote in an item': ['- > a[^n]\n  >\n  > [^n]: *Nested*.\n', '*Nested*.'],
 };
 
+/**
+ * Each Note under `value`, one in another included.
+ *
+ * @param {unknown} value
+ * @param {import('../src/index.js').Node[]} [out] Where they go.
+ * @returns {import('../src/index.js').Node[]} `out`.
+ */
 const notesIn = (value, out = []) => {
   if (Array.isArray(value)) for (const v of value) notesIn(v, out);
   else if (value !== null && typeof value === 'object') {

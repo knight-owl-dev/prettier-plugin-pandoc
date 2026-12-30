@@ -10,6 +10,12 @@ import {
   renderLang,
 } from '../src/collate/lang.js';
 
+/**
+ * A language tag parsed and rendered again, null where it is none.
+ *
+ * @param {string} s
+ * @returns {string | null}
+ */
 const round = (s) => {
   const l = parseLang(s);
   return l === null ? null : renderLang(l);

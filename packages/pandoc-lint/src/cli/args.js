@@ -7,6 +7,11 @@ import { CliError } from './error.js';
 const USAGE = `usage: pandoc-lint [--format=text|json|github] [--strict] [--info] [--no-metadata] [--tab-stop=N] [--tree=FILE] [--tree-pos=NAME] [--shortcuts=FILE]... [FILE]...
        pandoc-lint --version`;
 
+/**
+ * How each `--format` prints the diagnostics.
+ *
+ * @type {Record<string, typeof formatText>}
+ */
 const FORMATS = { text: formatText, json: formatJson, github: formatGithub };
 
 const OPTIONS = {
@@ -35,6 +40,9 @@ const OPTIONS = {
  */
 
 /**
+ * What the command line `argv` asks for. A `CliError` where an option is wrong
+ * or there is no file to read.
+ *
  * @param {string[]} argv
  * @returns {Args}
  */
@@ -69,8 +77,13 @@ export function parse(argv) {
   };
 }
 
-// `argv` as Node splits it into options and files. A value after a space is
-// refused: in `--tree *.md` it is the first file, to overwrite.
+/**
+ * A command line as Node splits it into options and files. A value after a
+ * space is refused: in `--tree *.md` it is the first file, to overwrite.
+ *
+ * @param {string[]} args
+ * @returns {ReturnType<typeof parseArgs>}
+ */
 function split(args) {
   const config = { options: OPTIONS, allowPositionals: true, tokens: true };
   let found;
@@ -85,4 +98,10 @@ function split(args) {
   return found;
 }
 
+/**
+ * What is wrong with the command line, and how it is written.
+ *
+ * @param {string} problem
+ * @returns {CliError}
+ */
 const usage = (problem) => new CliError(`${problem}\n${USAGE}`);

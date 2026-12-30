@@ -5,7 +5,24 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { B, Node, nullAttr, withoutSpans } from '../src/index.js';
 
+/**
+ * A `Str`.
+ *
+ * @param {string} c
+ * @param {number} [start]
+ * @param {number} [end]
+ * @returns {Node}
+ */
 const s = (c, start, end) => new Node('Str', c, start, end);
+
+/**
+ * An inline with no content: a `Space`, a `SoftBreak` or a `LineBreak`.
+ *
+ * @param {string} t
+ * @param {number} [start]
+ * @param {number} [end]
+ * @returns {Node}
+ */
 const n = (t, start, end) => new Node(t, undefined, start, end);
 
 test('Str meets Str: one Str spanning both', () => {

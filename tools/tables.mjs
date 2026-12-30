@@ -15,13 +15,24 @@ const SRC = join(ROOT, 'packages/pandoc-parser/src');
 const upstream = JSON.parse(
   readFileSync(join(ROOT, 'packages/pandoc-parser/upstream.json'), 'utf8'),
 );
-// A followed library's source; Pandoc's at the release its data was taken
-// from.
+
+/**
+ * A followed library's source; Pandoc's at the release its data was taken from.
+ *
+ * @param {string} name
+ * @returns {Promise<string>} The directory it is unpacked in.
+ */
 const source = (name) => {
   const { version, sha256 } = upstream.libraries[name];
   return unpack(`${name}-${version}`, sha256);
 };
-// Pandoc at `release`, checked where it is the one reviewed.
+
+/**
+ * Pandoc at `release`, checked where it is the one reviewed.
+ *
+ * @param {string} release
+ * @returns {Promise<string>} The directory it is unpacked in.
+ */
 const pandocAt = (release) => {
   const { pandoc } = upstream;
   return unpack(
@@ -72,6 +83,7 @@ const SINGLE = { a: 7, b: 8, f: 12, n: 10, r: 13, t: 9, v: 11 };
  * The text of a Haskell string or character literal's body.
  *
  * @param {string} body Between its quotes.
+ * @returns {string}
  */
 function haskell(body) {
   let out = '';
@@ -111,11 +123,22 @@ function haskell(body) {
   return out;
 }
 
-// Each string literal in `text`, its text.
+/**
+ * Each string literal in `text`, its text.
+ *
+ * @param {string} text
+ * @returns {string[]}
+ */
 const strings = (text) =>
   [...text.matchAll(/"((?:[^"\\]|\\[\s\S])*)"/g)].map((m) => haskell(m[1]));
 
-// The text of the Haskell list `name = [ … ]` defines in `text`.
+/**
+ * The text of the Haskell list `name = [ … ]` defines in `text`.
+ *
+ * @param {string} text
+ * @param {string} name
+ * @returns {string} Its brackets included.
+ */
 function list(text, name) {
   const start = text.search(new RegExp(`^${name}\\s*=`, 'm'));
   if (start < 0) throw new Error(`no ${name}`);
@@ -134,17 +157,42 @@ function list(text, name) {
   throw new Error(`${name} unclosed`);
 }
 
+/**
+ * A string's every character as a JavaScript escape.
+ *
+ * @param {string} s
+ * @returns {string}
+ */
 const escaped = (s) =>
   [...s]
     .map((c) => `\\u{${c.codePointAt(0).toString(16).toUpperCase()}}`)
     .join('');
+
+/**
+ * A string as a JavaScript literal, in the quotes the formatter keeps.
+ *
+ * @param {string} s
+ * @returns {string}
+ */
 const quoted = (s) =>
   s.includes("'") && !s.includes('"')
     ? `"${s.replaceAll('\\', '\\\\')}"`
     : `'${s.replaceAll('\\', '\\\\').replaceAll("'", "\\'")}'`;
+
+/**
+ * An array's or a map's entries, each on a line of its own.
+ *
+ * @param {string[]} xs
+ * @returns {string}
+ */
 const lines = (xs) => xs.map((x) => `  ${x},\n`).join('');
 const DISABLE = '// cspell:disable\n\n';
 
+/**
+ * `text-width-table.js`: doclayout's widths and emojis' base emoji.
+ *
+ * @returns {Promise<string>}
+ */
 async function textWidth() {
   const doclayout = await source('doclayout');
   const emojis = await source('emojis');
@@ -179,13 +227,25 @@ ${DISABLE}export const UNICODE_SPEC = [\n${lines(ranges)}];
 export const BASE_EMOJIS = [\n${lines(base)}];\n`;
 }
 
-// An XML attribute's value, its entities resolved.
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+
+/**
+ * An XML attribute's value, its entities resolved; empty for none.
+ *
+ * @param {string} tag
+ * @param {string} name
+ * @returns {string}
+ */
 const attribute = (tag, name) =>
   new RegExp(`\\s${name}\\s*=\\s*"([^"]*)"`)
     .exec(tag)?.[1]
     .replace(/&(\w+);/g, (e, n) => ENTITIES[n] ?? e) ?? '';
 
+/**
+ * `skylighting/syntaxes.js`: each syntax's name and file-name globs.
+ *
+ * @returns {Promise<string>}
+ */
 async function syntaxes() {
   const dir = join(await source('skylighting-core'), 'xml');
   const found = readdirSync(dir)
@@ -216,6 +276,11 @@ async function syntaxes() {
 ${DISABLE}export const SYNTAXES = [\n${lines(rows)}];\n`;
 }
 
+/**
+ * `entities-table.js`: commonmark's named character references.
+ *
+ * @returns {Promise<string>}
+ */
 async function entities() {
   const commonmark = await source('commonmark');
   const hs = readFileSync(join(commonmark, 'src/Commonmark/Entity.hs'), 'utf8');
@@ -233,6 +298,11 @@ async function entities() {
 ${DISABLE}export const NAMED_REFERENCES = new Map([\n${lines(rows)}]);\n`;
 }
 
+/**
+ * `translations-table.js`: Pandoc's terms in each language.
+ *
+ * @returns {Promise<string>}
+ */
 async function translations() {
   const dir = join(
     await pandocAt(upstream.data['data/translations']),
@@ -256,6 +326,11 @@ async function translations() {
 ${DISABLE}export const TRANSLATIONS = new Map([\n${langs.join('')}]);\n`;
 }
 
+/**
+ * `abbreviations.js`: Pandoc's default abbreviations.
+ *
+ * @returns {Promise<string>}
+ */
 async function abbreviations() {
   const file = join(
     await pandocAt(upstream.data['data/abbreviations']),
@@ -276,6 +351,11 @@ ${DISABLE}/**
 export const ABBREVIATIONS = new Set([\n${lines(words.map(quoted))}]);\n`;
 }
 
+/**
+ * `uri-schemes.js`: the URI schemes Pandoc recognizes.
+ *
+ * @returns {Promise<string>}
+ */
 async function schemes() {
   const pandoc = await pandocAt(upstream.modules['Text.Pandoc.URI']);
   const hs = readFileSync(join(pandoc, 'src/Text/Pandoc/URI.hs'), 'utf8');

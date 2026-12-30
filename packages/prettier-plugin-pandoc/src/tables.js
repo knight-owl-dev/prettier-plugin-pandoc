@@ -9,6 +9,15 @@ import { lineStart } from './blocks.js';
 import { edited, markerEdits } from './emphasis.js';
 
 /** @typedef {import('./wrap.js').View} View */
+/** @typedef {import('./wrap.js').Node} Node */
+/** @typedef {import('./emphasis.js').Edit} Edit */
+
+/**
+ * A table's cell: its attributes, alignment, rows and columns spanned, and
+ * blocks.
+ *
+ * @typedef {[unknown, {t: string}, number, number, Node[]]} Cell
+ */
 
 const SEPARATOR = /^ *\|? *:?-+:? *(\| *:?-+:? *)*\|? *$/;
 
@@ -20,9 +29,9 @@ const COLUMNS = 72;
  * A pipe table's rows aligned, and the span of the source they replace.
  * Null for any other table, and for one whose widths come from its dashes.
  *
- * @param {{c: unknown[]}} block
+ * @param {Node} block
  * @param {View} view
- * @returns {{from: number, to: number, text: string} | null}
+ * @returns {Edit | null}
  */
 export function alignedPipeTable(block, view) {
   const { text } = view;
@@ -74,8 +83,9 @@ export function alignedPipeTable(block, view) {
  * Each cell's emphasis in prettier's markers, for a table that keeps its
  * layout: a marker swap keeps each line's length.
  *
- * @param {{c: unknown[]}} block
+ * @param {Node} block
  * @param {View} view
+ * @returns {Edit[]}
  */
 export function cellEdits(block, view) {
   const [, , , head, bodies, foot] = block.c;
@@ -90,8 +100,15 @@ export function cellEdits(block, view) {
   );
 }
 
-// A cell's text: what its contents span, emphasis markers prettier's
-// where `edit`; empty for none.
+/**
+ * A cell's text: what its contents span, emphasis markers prettier's where
+ * `edit`; empty for none. Null where its span in `view` is none.
+ *
+ * @param {Cell} cell
+ * @param {View} view
+ * @param {boolean} edit
+ * @returns {string | null}
+ */
 function cellText(cell, view, edit) {
   const blocks = cell[4];
   if (blocks.length === 0) return '';
@@ -103,7 +120,14 @@ function cellText(cell, view, edit) {
   return edited(view.text, start, end, edits).trim();
 }
 
-// `text` padded to `width` by its column's alignment.
+/**
+ * `text` padded to `width` by its column's alignment.
+ *
+ * @param {string} text
+ * @param {number} width
+ * @param {string} align Pandoc's `Alignment`, `AlignLeft`.
+ * @returns {string}
+ */
 function pad(text, width, align) {
   const space = width - util.getStringWidth(text);
   if (align === 'AlignRight') return ' '.repeat(space) + text;
@@ -114,7 +138,13 @@ function pad(text, width, align) {
   return text + ' '.repeat(space);
 }
 
-// A separator cell keeping its column's alignment as Pandoc read it.
+/**
+ * A separator cell keeping its column's alignment as Pandoc read it.
+ *
+ * @param {number} width
+ * @param {string} align Pandoc's `Alignment`, `AlignLeft`.
+ * @returns {string}
+ */
 function dashes(width, align) {
   const left = align === 'AlignLeft' || align === 'AlignCenter' ? ':' : '-';
   const right = align === 'AlignRight' || align === 'AlignCenter' ? ':' : '-';

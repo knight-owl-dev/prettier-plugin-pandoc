@@ -5,8 +5,11 @@
 // @see prettier's src/language-markdown/printer-markdown.js ("emphasis")
 
 /** @typedef {import('./wrap.js').View} View */
+/** @typedef {import('./wrap.js').Node} Node */
 
 /**
+ * What a text's span is printed as.
+ *
  * @typedef {object} Edit
  * @property {number} from
  * @property {number} to
@@ -16,10 +19,17 @@
 const WORD = /[\p{L}\p{N}]/u;
 const MARKS = { Emph: ['*', '_'], Strong: ['**', '__'] };
 
-// A node's children: an Emph's or Strong's inlines.
+/**
+ * A node's children: an Emph's or Strong's inlines.
+ *
+ * @param {Node} node
+ * @returns {Node[]}
+ */
 const childrenOf = (node) => (Array.isArray(node.c) ? node.c : []);
 
 /**
+ * An Emph or Strong, its marker as written and as wanted.
+ *
  * @typedef {object} Run
  * @property {[number, number, number, number]} at The opener's start, the
  *   contents' start and end, and the closer's end.
@@ -72,7 +82,14 @@ export function markerEdits(nodes, view) {
     ]);
 }
 
-// The runs of the Emph and Strong nodes under `nodes`.
+/**
+ * Add the runs of the Emph and Strong nodes under `nodes`.
+ *
+ * @param {unknown[]} nodes
+ * @param {View} view
+ * @param {boolean} inEmph Whether an Emph is around them.
+ * @param {Run[]} runs Where they go.
+ */
 function collect(nodes, view, inEmph, runs) {
   for (const node of nodes) {
     if (node === null || typeof node !== 'object') continue;
@@ -91,7 +108,15 @@ function collect(nodes, view, inEmph, runs) {
   }
 }
 
-// A node's run, or null unless one of its markers opens and closes it.
+/**
+ * A node's run, or null unless one of its markers opens and closes it.
+ *
+ * @param {Node} node An Emph or Strong.
+ * @param {Node[]} kids Its children, one at least.
+ * @param {View} view
+ * @param {boolean} inEmph
+ * @returns {Run | null}
+ */
 function runOf(node, kids, view, inEmph) {
   const { text } = view;
   const at = [
@@ -119,6 +144,7 @@ function runOf(node, kids, view, inEmph) {
  * @param {number} from
  * @param {number} to
  * @param {Edit[]} edits In order.
+ * @returns {string}
  */
 export function edited(text, from, to, edits) {
   let out = '';

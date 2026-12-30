@@ -19,8 +19,13 @@ export function decode(bytes) {
   return { text, notUtf8: firstInvalid(bytes) };
 }
 
-// A zip file's, a PDF's, an older Microsoft format's and a DjVu's, whose
-// length splits its own.
+/**
+ * Whether a file's Latin-1 opens as a zip file's, a PDF's, an older Microsoft
+ * format's or a DjVu's, whose length splits its own.
+ *
+ * @param {string} text
+ * @returns {boolean}
+ */
 const isBinary = (text) =>
   ['PK\x03\x04', '%PDF-', '\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1'].some((s) =>
     text.startsWith(s),
@@ -29,7 +34,12 @@ const isBinary = (text) =>
 
 const REPLACEMENT = Buffer.from('\ufffd');
 
-// Where decoding first writes U+FFFD for bytes that don't spell it.
+/**
+ * Where decoding first writes U+FFFD for bytes that don't spell it.
+ *
+ * @param {Buffer} bytes Not all UTF-8.
+ * @returns {number}
+ */
 function firstInvalid(bytes) {
   const decoded = bytes.toString('utf8');
   let from = 0;

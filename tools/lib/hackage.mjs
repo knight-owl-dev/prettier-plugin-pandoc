@@ -56,6 +56,7 @@ export async function unpack(id, sha256) {
  * The sha256 of `id`'s sdist, unpacked already.
  *
  * @param {string} id
+ * @returns {string}
  */
 export const digest = (id) =>
   readFileSync(join(HACKAGE, `${id}.sha256`), 'utf8');

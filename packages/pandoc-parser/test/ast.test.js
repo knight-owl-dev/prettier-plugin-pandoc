@@ -15,8 +15,21 @@ import {
 } from '../src/index.js';
 import { pandocAst } from './helpers/oracle.js';
 
+/**
+ * Pandoc's `Attr`: an identifier, classes, and keys and values.
+ *
+ * @param {string} [id]
+ * @param {string[]} [classes]
+ * @param {[string, string][]} [pairs]
+ * @returns {[string, string[], [string, string][]]}
+ */
 const attr = (id = '', classes = [], pairs = []) => [id, classes, pairs];
 
+/**
+ * Documents, each with the blocks the builder makes for it.
+ *
+ * @type {Record<string, {text: string, blocks: () => import('../src/ast/builder.js').Blocks}>}
+ */
 const CASES = {
   'inline constructors': {
     text: [

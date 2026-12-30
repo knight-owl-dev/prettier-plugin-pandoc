@@ -41,7 +41,11 @@ for (const [name, next] of Object.entries(CASES)) {
   }
 }
 
-// The next line in a context, and the paragraph Pandoc reads first there.
+/**
+ * The next line in a context, and the paragraph Pandoc reads first there.
+ *
+ * @type {Record<string, {options: Record<string, unknown>, text: (next: string) => string, first: (doc: import('./helpers/oracle.js').Ast) => unknown}>}
+ */
 const CONTEXTS = {
   'in a list item': {
     options: { inListItem: true },

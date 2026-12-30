@@ -87,6 +87,13 @@ const SILENT = {
   'a backtick fence, which ends a paragraph': 'Text\n```\ncode\n```\n',
 };
 
+/**
+ * What is said of each block a paragraph swallows, by the line it is on.
+ *
+ * @param {string} text
+ * @param {number} tabStop
+ * @returns {Record<number, string>}
+ */
 const problems = (text, tabStop) =>
   Object.fromEntries(
     lint([{ path: 'a.md', text }], { tabStop })
@@ -135,7 +142,12 @@ const ESCAPES = {
   'an example': ['(@) item', '(@\\)'],
 };
 
-// Inlines as the text they read: any but a word or space by its name.
+/**
+ * Inlines as the text they read: any but a word or space by its name.
+ *
+ * @param {{t: string, c?: unknown}[]} inlines
+ * @returns {string}
+ */
 const plain = (inlines) =>
   inlines
     .map((i) => (i.t === 'Str' ? i.c : i.t === 'Space' ? ' ' : `<${i.t}>`))

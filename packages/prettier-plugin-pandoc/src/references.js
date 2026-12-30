@@ -5,10 +5,12 @@
 // @see prettier's src/language-markdown/printer-markdown.js ("definition")
 
 /**
- * A definition as the parser's read gives it: each part's span, a title
- * or attributes it lacks null.
+ * A definition as the parser's read gives it: its span and each part's, a
+ * title or attributes it lacks null.
  *
  * @typedef {object} Definition
+ * @property {number} start
+ * @property {number} end
  * @property {[number, number]} label
  * @property {[number, number]} url
  * @property {[number, number] | null} title
@@ -37,7 +39,12 @@ export function printReference(definition, view) {
   return parts.filter((p) => p !== null && p !== '').join(' ');
 }
 
-// A title in double quotes, where its text needs no escape to be in them.
+/**
+ * A title in double quotes, where its text needs no escape to be in them.
+ *
+ * @param {string | null} title As written, its quotes included.
+ * @returns {string | null}
+ */
 function quoted(title) {
   if (title === null || title.startsWith('"')) return title;
   const inner = title.slice(1, -1);

@@ -46,7 +46,12 @@ for (const [name, text] of Object.entries(CASES)) {
   }
 }
 
-// Each inline and the source it spans.
+/**
+ * Each inline and the source it spans.
+ *
+ * @param {string} text
+ * @returns {[string, string][]}
+ */
 const spans = (text) => {
   const out = [];
   const visit = (v) => {

@@ -7,9 +7,26 @@ import { PandocParseError, readMarkdown, withoutSpans } from '../src/index.js';
 import { pandocAst, TAB_STOPS } from './helpers/oracle.js';
 import { assertNested } from './helpers/spans.js';
 
+/**
+ * Where decoding YAML fails, and why.
+ *
+ * @typedef {{line: number, column: number, message: string}} Failure
+ */
+
+/**
+ * A document whose YAML block is `body`.
+ *
+ * @param {string} body
+ * @returns {string}
+ */
 const yaml = (body) => `---\n${body}\n...\n\nBody.`;
 
-// Aliases to aliases, ten each, `depth` deep.
+/**
+ * Aliases to aliases, ten each, `depth` deep.
+ *
+ * @param {number} depth
+ * @returns {string}
+ */
 const laughs = (depth) => {
   const list = (x) => `[${Array(10).fill(x).join(', ')}]`;
   const lines = Array.from({ length: depth }, (_, i) => {
@@ -121,8 +138,13 @@ test("an unclosed flow sequence fails the read, as it does Pandoc's", () => {
   assert.throws(() => readMarkdown(text), PandocParseError);
 });
 
-// Pandoc's first error decoding YAML: its line and column, and the message
-// after them.
+/**
+ * Pandoc's first error decoding YAML: its line and column, and the message
+ * after them.
+ *
+ * @param {string} text
+ * @returns {Failure}
+ */
 function pandocFailure(text) {
   try {
     pandocAst(text);
@@ -135,7 +157,12 @@ function pandocFailure(text) {
   assert.fail('Pandoc reads it');
 }
 
-// The port's alike, from where its span starts.
+/**
+ * The port's alike, from where its span starts.
+ *
+ * @param {string} text
+ * @returns {Failure}
+ */
 function failure(text) {
   try {
     readMarkdown(text);

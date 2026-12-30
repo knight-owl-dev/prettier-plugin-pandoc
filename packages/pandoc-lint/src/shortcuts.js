@@ -18,6 +18,15 @@ import { codeFrame } from './frame.js';
 import { lintSnippet } from './index.js';
 
 /** @typedef {import('./index.js').Diagnostic} Diagnostic */
+/** @typedef {import('yaml').Document} YamlDocument */
+/** @typedef {import('yaml').Node} YamlNode */
+
+/**
+ * Where a node is in its document: the keys and list items to it, an item
+ * counted from 1.
+ *
+ * @typedef {(string | number)[]} Path
+ */
 
 // A template is part of a document, not one: it carries no title or
 // metadata, its headings no generated identifiers, and no reference finds a
@@ -41,6 +50,12 @@ const TEMPLATES = [
 // What `yq` reads past before it parses: comments, blank lines, document markers and
 // the YAML directive.
 const OPENING = /^(?:[ \t]*(?:#.*|%YAML.*|---[ \t]*(?:#.*)?)?(?:\r?\n|$))*/;
+
+/**
+ * A null: where it is, whether it is a list item, and the span to report.
+ *
+ * @typedef {{at: Path, item?: boolean, start: number, end: number}} Null
+ */
 
 /**
  * The diagnostics of a shortcuts file: bytes that are no UTF-8, where
@@ -176,8 +191,13 @@ export function lintShortcuts(path, text, options = {}) {
   return out.sort((a, b) => a.start - b.start);
 }
 
-// A node's findings read as a body and as a span, one where both find it:
-// the span's, whose remedy holds for both.
+/**
+ * A node's findings read as a body and as a span, one where both find it: the
+ * span's, whose remedy holds for both.
+ *
+ * @param {Map<string, Diagnostic[]>} read By template, `body` or `span`.
+ * @returns {Diagnostic[]}
+ */
 function merged(read) {
   const span = read.get('span') ?? [];
   const at = (d) => [d.rule, d.start, d.end, d.callouts.problem].join();
@@ -191,10 +211,17 @@ function merged(read) {
   return [...span, ...body];
 }
 
-// Where a template's Markdown sits in the YAML. A literal block's lines
-// are the file's past the indent YAML strips; a scalar on one line, its
-// text as written, is its line, inside any quotes. Any other's lines are
-// not the file's: it is all at its start.
+/**
+ * Where a template's Markdown sits in the YAML. A literal block's lines are the
+ * file's past the indent YAML strips; a scalar on one line, its text as
+ * written, is its line, inside any quotes. Any other's lines are not the
+ * file's: it is all at its start.
+ *
+ * @param {string} text
+ * @param {import('yaml').Scalar<string>} markdown
+ * @returns {{line: number, column: number, indent?: number, pinned?: boolean, doubleQuoted?: boolean}}
+ *   `lintSnippet`'s options.
+ */
 function placement(text, markdown) {
   const doubleQuoted = markdown.type === 'QUOTE_DOUBLE';
   const [start, end] = markdown.range;
@@ -216,7 +243,13 @@ function placement(text, markdown) {
     : { ...at, pinned: true, doubleQuoted };
 }
 
-// The line and column of `offset`, from 1, a column a code point.
+/**
+ * The line and column of `offset`, from 1, a column a code point.
+ *
+ * @param {string} text
+ * @param {number} offset
+ * @returns {{line: number, column: number}}
+ */
 function lineAndColumn(text, offset) {
   const before = text.slice(0, offset);
   const lineStart = before.lastIndexOf('\n') + 1;
@@ -226,12 +259,23 @@ function lineAndColumn(text, offset) {
   };
 }
 
+/**
+ * A YAML error's first line, its period dropped.
+ *
+ * @param {string} message
+ * @returns {string}
+ */
 const firstLine = (message) => message.split('\n')[0].replace(/\.$/, '');
 
-// Whether `node` is a null as written, as keystone reads one: a custom tag
-// on no value is one, a core tag's empty value is text. An alias is one
-// where its anchor is.
-// @see https://keystone.knight-owl.dev/shortcuts/writing-shortcuts/#shadowing-a-system-shortcut
+/**
+ * Whether `node` is a null as written, as keystone reads one: a custom tag on
+ * no value is one, a core tag's empty value is text. An alias is one where its
+ * anchor is.
+ *
+ * @see https://keystone.knight-owl.dev/shortcuts/writing-shortcuts/#shadowing-a-system-shortcut
+ * @param {YamlNode | null | undefined} node
+ * @returns {boolean}
+ */
 const isNull = (node) =>
   node == null ||
   (isScalar(node) &&
@@ -240,8 +284,13 @@ const isNull = (node) =>
         node.source === '' &&
         !node.tag?.startsWith('tag:yaml.org,2002:'))));
 
-// Whether a document's contents are nothing, or comments alone: a null
-// with no text, tag or anchor.
+/**
+ * Whether a document's contents are nothing, or comments alone: a null with no
+ * text, tag or anchor.
+ *
+ * @param {YamlNode | null} node
+ * @returns {boolean}
+ */
 const isEmpty = (node) =>
   isNull(node) &&
   (node == null || (node.source === '' && !node.tag && !node.anchor));
@@ -255,7 +304,13 @@ const MANY_DOCUMENTS = {
 
 const NOT_A_MAP = "shortcuts file isn't a map of names to definitions";
 
-// A node's span; a tag or anchor on no value's, which its range leaves out.
+/**
+ * A node's span; a tag or anchor on no value's, which its range leaves out.
+ *
+ * @param {string} text
+ * @param {YamlNode} node
+ * @returns {[number, number]}
+ */
 function spanOf(text, node) {
   const [start, end] = node.range;
   if (start < end) return [start, end];
@@ -263,23 +318,43 @@ function spanOf(text, node) {
   return [text.slice(0, before).search(/\S+$/), before];
 }
 
-// Where the line `at` is on ends, before any carriage return.
+/**
+ * Where the line `at` is on ends, before any carriage return.
+ *
+ * @param {string} text
+ * @param {number} at
+ * @returns {number}
+ */
 function lineEnd(text, at) {
   const nl = text.indexOf('\n', at);
   const end = nl === -1 ? text.length : nl;
   return end > at && text[end - 1] === '\r' ? end - 1 : end;
 }
 
-// The pairs of `map` keystone reads: a key an alias writes is what it
-// names, and a list or map used as a key is dropped with all it holds.
+/**
+ * The pairs of `map` keystone reads: a key an alias writes is what it names,
+ * and a list or map used as a key is dropped with all it holds.
+ *
+ * @param {YamlDocument} doc
+ * @param {import('yaml').YAMLMap<YamlNode, YamlNode | null>} map
+ * @returns {import('yaml').Pair<YamlNode, YamlNode | null>[]}
+ */
 const pairsOf = (doc, map) =>
   map.items.filter(({ key }) => {
     const named = isAlias(key) ? key.resolve(doc) : key;
     return named !== undefined && !isMap(named) && !isSeq(named);
   });
 
-// Each null under `node`, at `path`: the key that holds it, or the list
-// item it is, spanning from there to the null's end.
+/**
+ * Each null under `node`, at `path`: the key that holds it, or the list item it
+ * is, spanning from there to the null's end.
+ *
+ * @param {string} text
+ * @param {YamlDocument} doc
+ * @param {YamlNode} node
+ * @param {Path} path
+ * @returns {Null[]}
+ */
 function nulls(text, doc, node, path) {
   const out = [];
   if (isMap(node)) {
@@ -308,10 +383,19 @@ function nulls(text, doc, node, path) {
   return out;
 }
 
-// The errors of each key repeated in its map, and each list or map used
-// as a key, under `node` at `at`. A repeat is the same text, as keystone
-// reads keys: `1` repeats "1", `~` stays apart from `null`, and a merge
-// key repeats only a merge key. An alias key is what it names.
+/**
+ * The errors of each key repeated in its map, and each list or map used as a
+ * key, under `node` at `at`. A repeat is the same text, as keystone reads keys:
+ * `1` repeats "1", `~` stays apart from `null`, and a merge key repeats only a
+ * merge key. An alias key is what it names.
+ *
+ * @param {string} path The file's.
+ * @param {string} text
+ * @param {YamlDocument} doc
+ * @param {YamlNode | null} node
+ * @param {Path} at
+ * @returns {Diagnostic[]}
+ */
 function keys(path, text, doc, node, at) {
   const out = [];
   if (isMap(node)) {
@@ -379,7 +463,13 @@ function keys(path, text, doc, node, at) {
   return out;
 }
 
-// A key's span; an empty key's, the colon after it.
+/**
+ * A key's span; an empty key's, the colon after it.
+ *
+ * @param {string} text
+ * @param {YamlNode} key
+ * @returns {[number, number]}
+ */
 function keySpan(text, key) {
   const [start, end] = key.range;
   if (start < end) return [start, end];
@@ -387,21 +477,38 @@ function keySpan(text, key) {
   return [colon, colon + 1];
 }
 
-// The place `start` is, and its line from there, as an offender.
+/**
+ * The place `start` is, and its line from there, as an offender.
+ *
+ * @param {string} path
+ * @param {string} text
+ * @param {number} start
+ * @returns {string}
+ */
 function offender(path, text, start) {
   const { line, column } = lineAndColumn(text, start);
   return `${path}:${line}:${column}: ${text.slice(start, lineEnd(text, start))}`;
 }
 
-// A key as a path names it: as written, an alias by its anchor, a list or
-// map as `?`.
+/**
+ * A key as a path names it: as written, an alias by its anchor, a list or map
+ * as `?`.
+ *
+ * @param {YamlNode} key
+ * @returns {string}
+ */
 function keyName(key) {
   if (isScalar(key)) return key.value === null ? key.source : String(key.value);
   return isAlias(key) ? `*${key.source}` : '?';
 }
 
-// A path as keys and list items, an item counted from 1; a key that would
-// read otherwise is quoted.
+/**
+ * A path as keys and list items, an item counted from 1; a key that would read
+ * otherwise is quoted.
+ *
+ * @param {Path} at
+ * @returns {string}
+ */
 const pathOf = (at) =>
   at
     .map((step, k) =>
@@ -411,10 +518,15 @@ const pathOf = (at) =>
     )
     .join('');
 
-// What a null's error says: its path, why a layer can't take it, and what
-// does instead.
-//
-// @see https://keystone.knight-owl.dev/shortcuts/writing-shortcuts/#shadowing-a-system-shortcut
+/**
+ * What a null's error says: its path, why a layer can't take it, and what does
+ * instead.
+ *
+ * @see https://keystone.knight-owl.dev/shortcuts/writing-shortcuts/#shadowing-a-system-shortcut
+ * @param {Path} at
+ * @param {boolean} [item] Whether it is a list item.
+ * @returns {import('./index.js').Callouts}
+ */
 function nullCallouts(at, item) {
   return {
     problem: `${pathOf(at)} has no value`,
@@ -426,8 +538,18 @@ function nullCallouts(at, item) {
   };
 }
 
-// An error at the span from `start` to `end` of the file: its callouts,
-// framed by the line it starts on.
+/**
+ * An error at the span from `start` to `end` of the file: its callouts, framed
+ * by the line it starts on.
+ *
+ * @param {string} path
+ * @param {string} text
+ * @param {string} rule
+ * @param {import('./index.js').Callouts} callouts
+ * @param {number} start
+ * @param {number} end
+ * @returns {Diagnostic}
+ */
 function error(path, text, rule, callouts, start, end) {
   const from = lineAndColumn(text, start);
   const to = lineAndColumn(text, Math.max(start, end));

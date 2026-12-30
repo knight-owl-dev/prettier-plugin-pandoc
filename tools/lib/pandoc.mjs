@@ -23,13 +23,25 @@ for i, c in ipairs(cases) do
 end
 io.write(pandoc.json.encode(out))`;
 
+/** @typedef {import('../../packages/pandoc-parser/test/helpers/oracle.js').Message} Message */
+
 /**
+ * A document to read.
+ *
  * @typedef {object} Read
  * @property {string} text
  * @property {string} [format] A reader with extensions, `latex+raw_tex`.
  * @property {number} [tabStop]
  */
 
+/**
+ * One `pandoc lua` run that reads every case: its output is `LUA`'s JSON,
+ * unless it fails or runs past `seconds`.
+ *
+ * @param {Read[]} cases
+ * @param {number} seconds
+ * @returns {import('node:child_process').SpawnSyncReturns<string>}
+ */
 function runLua(cases, seconds) {
   const input = JSON.stringify(
     cases.map(({ text, format = 'markdown', tabStop = 4 }) => ({
@@ -54,7 +66,7 @@ function runLua(cases, seconds) {
  *
  * @param {Read[]} cases
  * @param {{batch?: number, seconds?: number, log?: boolean}} [options]
- * @returns {(string | null | {json: string, log: object[]})[]}
+ * @returns {(string | null | {json: string, log: Message[]})[]}
  */
 export function readAll(
   cases,
@@ -78,7 +90,13 @@ export function readAll(
   return out;
 }
 
-// Lua's JSON of an empty table is an object.
+/**
+ * A list out of Lua's JSON, where an empty table is an object.
+ *
+ * @template T
+ * @param {T[] | Record<string, never>} x
+ * @returns {T[]}
+ */
 const listOf = (x) => (Array.isArray(x) ? x : []);
 
 /**
@@ -86,6 +104,7 @@ const listOf = (x) => (Array.isArray(x) ? x : []);
  *
  * @param {string} text
  * @param {{format?: string, tabStop?: number}} [options]
+ * @returns {string}
  */
 export function readCli(text, { format = 'markdown', tabStop = 4 } = {}) {
   const args = ['-f', format, '-t', 'json', `--tab-stop=${tabStop}`];
@@ -98,7 +117,7 @@ export function readCli(text, { format = 'markdown', tabStop = 4 } = {}) {
  *
  * @param {string} text
  * @param {{format?: string, tabStop?: number}} [options]
- * @returns {object[]}
+ * @returns {Message[]}
  */
 export function logCli(text, { format = 'markdown', tabStop = 4 } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'log-'));
@@ -115,10 +134,11 @@ export function logCli(text, { format = 'markdown', tabStop = 4 } = {}) {
 }
 
 /**
- * The CLI's native rendering of `text`, for reading by eye.
+ * The CLI's native rendering of `text`, for reading by eye, or `ERROR …`.
  *
  * @param {string} text
  * @param {{format?: string, tabStop?: number}} [options]
+ * @returns {string}
  */
 export function nativeCli(text, { format = 'markdown', tabStop = 4 } = {}) {
   const args = ['-f', format, '-t', 'native', `--tab-stop=${tabStop}`];
@@ -127,12 +147,14 @@ export function nativeCli(text, { format = 'markdown', tabStop = 4 } = {}) {
 }
 
 /**
- * A read to compare: its blocks, and its metadata where `meta`, soft breaks
- * as spaces where `soft`, and code in a language `sample` names by its
- * attributes alone, prettier's to lay out. `ERROR` for a read that failed.
+ * A read to compare: its blocks, and its metadata where `meta`, soft breaks as
+ * spaces where `soft`, and code in a language `sample` names by its attributes
+ * alone, prettier's to lay out. `ERROR` for a read that failed, `HANG` for one
+ * that timed out.
  *
- * @param {string | null} json
+ * @param {string | null} json A read as `readAll` gives it.
  * @param {{meta?: boolean, soft?: boolean, sample?: (language: string) => boolean}} [options]
+ * @returns {string}
  */
 export function comparable(json, { meta = false, soft = false, sample } = {}) {
   if (json === null) return 'HANG';

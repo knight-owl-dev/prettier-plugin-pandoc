@@ -15,10 +15,21 @@ import { DEFINITIONS, heldBlocks } from './check.js';
 import { languageOf, parserFor } from './code.js';
 import { definitionsIn, withDefinitions } from './definitions.js';
 
+/** @typedef {import('./wrap.js').Node} Node */
+/** @typedef {import('./wrap.js').Options} Options */
+/** @typedef {import('./parse.js').Root} Root */
+/** @typedef {import('prettier').Doc} Doc */
+
 const { literalline } = doc.builders;
 const { printDocToString } = doc.printer;
 const { replaceEndOfLine } = doc.utils;
 
+/**
+ * Whether a line is only spaces and tabs.
+ *
+ * @param {string} line
+ * @returns {boolean}
+ */
 const isBlank = (line) => /^[ \t]*$/.test(line);
 
 /**
@@ -34,6 +45,7 @@ const isBlank = (line) => /^[ \t]*$/.test(line);
  * @param {boolean} last
  * @param {number} tabStop
  * @param {boolean} [tight]
+ * @returns {string}
  */
 function spaced(gap, first, last, tabStop, tight = false) {
   // Blocks on one line stay on it.
@@ -58,9 +70,10 @@ function spaced(gap, first, last, tabStop, tight = false) {
  * a block interrupts, which one would make a paragraph of its own, and
  * before a line indented a tab stop, which one would make code.
  *
- * @param {{t: string} | undefined} block
+ * @param {{t: string} | undefined} block None before the first.
  * @param {string} gap
  * @param {number} tabStop
+ * @returns {boolean}
  */
 function tightBefore(block, gap, tabStop) {
   if (block === undefined || /\n[ \t]*\n/.test(gap)) return false;
@@ -71,10 +84,11 @@ function tightBefore(block, gap, tabStop) {
 /**
  * The document printed, a held block and the gaps next to it as written.
  *
- * @param {{t: string, start: number, end: number}[]} blocks
+ * @param {Node[]} blocks
  * @param {string} text
- * @param {Set<number>} held
- * @param {object} options
+ * @param {Set<number | typeof DEFINITIONS>} held By index.
+ * @param {Options} options
+ * @returns {string}
  */
 function render(blocks, text, held, options) {
   const view = sourceView(text);
@@ -122,7 +136,13 @@ function render(blocks, text, held, options) {
   return out;
 }
 
-// Spans Pandoc's order of blocks follows, each after the last.
+/**
+ * Whether the blocks are in the source's order, each after the last, every span
+ * known.
+ *
+ * @param {Node[]} blocks
+ * @returns {boolean}
+ */
 const inOrder = (blocks) =>
   blocks.every(
     (b, k) =>
@@ -135,9 +155,10 @@ const inOrder = (blocks) =>
 /**
  * The document printed, `samples` standing for the code it formatted.
  *
- * @param {{blocks: object[]}} root
- * @param {{originalText: string, pandocTabStop: number}} options
- * @param {Map<object, string>} samples
+ * @param {Root} root
+ * @param {Options} options
+ * @param {Map<Node, string>} samples
+ * @returns {Doc}
  */
 function printRoot(root, options, samples) {
   const text = options.originalText;
@@ -163,15 +184,26 @@ function printRoot(root, options, samples) {
 }
 
 /**
+ * The document printed, every sample as written. Prettier calls this for the
+ * root alone, as the printer's visitor keys stop there.
+ *
  * @param {import('prettier').AstPath} path
- * @param {{originalText: string, pandocTabStop: number}} options
+ * @param {Options} options
+ * @returns {Doc}
  */
 export function print(path, options) {
   return printRoot(path.node, options, new Map());
 }
 
-// Each code block under `value` in a language prettier formats, with its
-// parser.
+/**
+ * Each code block under `value` in a language prettier formats, with its
+ * parser.
+ *
+ * @param {unknown} value
+ * @param {Options} options
+ * @param {{block: Node, parser: string}[]} [out] Where they go.
+ * @returns {{block: Node, parser: string}[]} `out`.
+ */
 function samplesIn(value, options, out = []) {
   if (Array.isArray(value)) {
     for (const v of value) samplesIn(v, options, out);
@@ -186,12 +218,14 @@ function samplesIn(value, options, out = []) {
 
 /**
  * The document printed with each sample in a language prettier formats
- * formatted. Prettier calls this for the root alone, as the printer's
- * visitor keys stop there, and not at all with `embeddedLanguageFormatting`
- * off, when `print` prints every sample as written.
+ * formatted; null where there is none. Prettier calls this for the root alone,
+ * as the printer's visitor keys stop there, and not at all with
+ * `embeddedLanguageFormatting` off, when `print` prints every sample as
+ * written.
  *
  * @param {import('prettier').AstPath} path
- * @param {object} options
+ * @param {Options} options
+ * @returns {((textToDoc: (text: string, options: {parser: string}) => Promise<Doc>) => Promise<Doc>) | null}
  */
 export function embed(path, options) {
   const samples = samplesIn(path.node.blocks, options);

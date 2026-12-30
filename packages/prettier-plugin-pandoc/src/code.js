@@ -4,10 +4,18 @@
 import { extent } from './blocks.js';
 
 /** @typedef {import('./wrap.js').View} View */
+/** @typedef {import('./wrap.js').Node} Node */
+/** @typedef {import('./wrap.js').Context} Context */
 
 const OPENING = /^( *)(`{3,}|~{3,})(.*)$/;
 
-// The longest run of `char` in `text`.
+/**
+ * The length of the longest run of `char` in `text`, 0 for none.
+ *
+ * @param {string} text
+ * @param {string} char
+ * @returns {number}
+ */
 const longestRun = (text, char) =>
   Math.max(
     0,
@@ -20,7 +28,7 @@ const longestRun = (text, char) =>
  * A code block's language: its first class, as a fence's info string or
  * attributes give it.
  *
- * @param {{c: unknown[]}} block
+ * @param {Node} block
  * @returns {string | undefined}
  */
 export const languageOf = (block) => block.c[0][1][0];
@@ -31,7 +39,7 @@ export const languageOf = (block) => block.c[0][1][0];
  *
  * @see prettier's src/main/infer-parser.js
  * @param {string | undefined} language
- * @param {{plugins: {languages?: object[]}[]}} options
+ * @param {{plugins: import('prettier').Plugin[]}} options
  * @returns {string | undefined}
  */
 export function parserFor(language, options) {
@@ -54,10 +62,10 @@ export function parserFor(language, options) {
  * its container's edge, each line without the spaces Pandoc strips. An
  * unclosed fence prints as written.
  *
- * @param {{t: string, c: unknown[], start: number, end: number}} block
+ * @param {Node} block
  * @param {View} view
- * @param {object} _context
- * @param {{pandocSamples?: Map<object, string>}} options
+ * @param {Context} _context
+ * @param {{pandocSamples?: Map<Node, string>}} options
  * @returns {string | null}
  */
 export function printCode(block, view, _context, options) {

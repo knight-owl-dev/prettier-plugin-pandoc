@@ -53,6 +53,12 @@ for (const c of cases) {
   if (twice !== once) found.add('unstable', c, JSON.stringify(twice));
 }
 
+/**
+ * Pandoc's read of each case's text, at the case's tab stop.
+ *
+ * @param {string[]} texts One for each case, in order.
+ * @returns {(string | null)[]}
+ */
 const read = (texts) =>
   readAll(texts.map((text, k) => ({ text, tabStop: cases[k].tabStop })));
 const before = read(cases.map((c) => c.doc));
@@ -68,13 +74,23 @@ const names = new Set(
 );
 for (const [k, c] of cases.entries()) {
   const formats = c.embeddedLanguageFormatting === 'auto';
+  /**
+   * What `comparable` ignores: how lines break, and samples prettier formats.
+   *
+   * @type {Parameters<typeof comparable>[1]}
+   */
   const soft = {
     meta: true,
     soft: true,
     sample: (language) => formats && names.has(language.toLowerCase()),
   };
   if (comparable(before[k], soft) === comparable(after[k], soft)) continue;
-  // Lua's read leaves tabs unexpanded: the CLI confirms.
+  /**
+   * `text` as the CLI reads it: Lua's read leaves tabs unexpanded.
+   *
+   * @param {string} text
+   * @returns {string}
+   */
   const cli = (text) => comparable(readCli(text, c), soft);
   if (cli(c.doc) !== cli(formatted[k])) {
     found.add('misread', c, JSON.stringify(formatted[k]));

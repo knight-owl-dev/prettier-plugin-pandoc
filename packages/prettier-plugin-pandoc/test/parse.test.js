@@ -6,6 +6,12 @@ import { stripVTControlCharacters } from 'node:util';
 import * as prettier from 'prettier';
 import plugin from '../src/index.js';
 
+/**
+ * A document as the plugin formats it.
+ *
+ * @param {string} text
+ * @returns {Promise<string>}
+ */
 const format = (text) =>
   prettier.format(text, { parser: 'markdown', plugins: [plugin] });
 

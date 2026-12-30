@@ -22,8 +22,22 @@ const corpus = readdirSync(corpusDir, { recursive: true })
   .map((f) => readFileSync(`${corpusDir}/${f}`, 'utf8'))
   .join('\n\n');
 
+/**
+ * The texts `part` gives for each number from 0 up to `k`, itself left out, a
+ * line break between two.
+ *
+ * @param {number} k
+ * @param {(i: number) => string} part
+ * @returns {string}
+ */
 const times = (k, part) =>
   Array.from({ length: k }, (_, i) => part(i)).join('\n');
+
+/**
+ * What is timed: the corpus, and documents of one costly kind each.
+ *
+ * @type {Record<string, string>}
+ */
 const DOCUMENTS = {
   corpus,
   'corpus x10': Array(10).fill(corpus).join('\n\n'),
@@ -51,7 +65,13 @@ const DOCUMENTS = {
   ),
 };
 
-/** The median of `runs` timings of `f`, after one run to warm up. */
+/**
+ * The median of `runs` timings of `f`, in milliseconds, after one run to warm
+ * up.
+ *
+ * @param {() => unknown} f
+ * @returns {Promise<number>}
+ */
 async function median(f) {
   await f();
   const ms = [];
@@ -64,6 +84,14 @@ async function median(f) {
 }
 
 const results = {};
+
+/**
+ * Keep a case's time, and print it.
+ *
+ * @param {string} name
+ * @param {number} ms
+ * @param {number} chars The length of what was read.
+ */
 const record = (name, ms, chars) => {
   results[name] = { ms: Math.round(ms * 10) / 10, chars };
   const perChar = ((ms * 1e6) / chars).toFixed(0);
@@ -85,6 +113,11 @@ if (what === 'parser' || what === 'all') {
   const twoStars = string('**');
   const peekStars = lookAhead(twoStars);
   const notTick = notFollowedBy(char('`'));
+  /**
+   * The combinators timed, each over the whole text.
+   *
+   * @type {Record<string, (ctx: {text: string, pos: number, state: unknown}) => unknown>}
+   */
   const CORE = {
     'skipMany anyChar': skipMany(anyChar),
     tokens: many(
@@ -116,6 +149,13 @@ if (what === 'parser' || what === 'all') {
 if (what === 'plugin' || what === 'all') {
   const plugin = (await load('packages/prettier-plugin-pandoc/src/index.js'))
     .default;
+  /**
+   * `doc` as the plugin formats it.
+   *
+   * @param {string} doc
+   * @param {'preserve' | 'always' | 'never'} proseWrap
+   * @returns {Promise<string>}
+   */
   const format = (doc, proseWrap) =>
     prettier.format(doc, {
       parser: 'markdown',

@@ -7,6 +7,8 @@ import { printReference } from './references.js';
 
 /** @typedef {import('./wrap.js').View} View */
 /** @typedef {import('./wrap.js').Context} Context */
+/** @typedef {import('./wrap.js').Node} Node */
+/** @typedef {import('./wrap.js').Options} Options */
 
 /**
  * A definition: where it is in the source, and its printer, null where it
@@ -15,13 +17,13 @@ import { printReference } from './references.js';
  * @typedef {object} Definition
  * @property {number} start
  * @property {number} end
- * @property {(view: View, context: Context, options: object) => string | null} print
+ * @property {(view: View, context: Context, options: Options) => string | null} print
  */
 
 /**
  * The notes' and references' definitions in `root`, in source order.
  *
- * @param {{blocks: object[], definitions?: object[]}} root
+ * @param {{blocks: Node[], definitions?: import('./references.js').Definition[]}} root
  * @param {string} text The source, which notes print from; a reference
  *   prints from its container's view.
  * @returns {Definition[]}
@@ -48,7 +50,8 @@ export function definitionsIn(root, text) {
  * @param {number} from
  * @param {number} to
  * @param {Context} context
- * @param {{pandocDefinitions?: Definition[]}} options
+ * @param {Options} options
+ * @returns {string}
  */
 export function withDefinitions(view, from, to, context, options) {
   const { text } = view;

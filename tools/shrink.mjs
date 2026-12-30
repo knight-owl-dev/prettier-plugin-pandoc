@@ -12,6 +12,8 @@ import * as prettier from 'prettier';
 import { comparable, logCli, nativeCli, readCli } from './lib/pandoc.mjs';
 import { args, load } from './lib/run.mjs';
 
+/** @typedef {ReturnType<typeof import('../packages/pandoc-parser/src/index.js').readMarkdown>} Document */
+
 const { file, line } = args({ file: '', line: '1' });
 if (file === '') {
   console.error('usage: shrink.mjs CASES [LINE]');
@@ -32,6 +34,13 @@ const { logsCompared } = await load(
 
 // Formatted samples compare by their attributes, as the fuzzer compares them.
 const formats = found.embeddedLanguageFormatting === 'auto';
+
+/**
+ * A document formatted as the case was.
+ *
+ * @param {string} doc
+ * @returns {Promise<string>}
+ */
 const format = (doc) =>
   prettier.format(doc, {
     parser: 'markdown',
@@ -44,6 +53,13 @@ const format = (doc) =>
   });
 
 const isLaTeX = found.format?.startsWith('latex');
+
+/**
+ * pandoc-parser's read; throws where it fails.
+ *
+ * @param {string} doc
+ * @returns {Document}
+ */
 const ours = (doc) => {
   const extensions = found.format?.match(/[+-][a-z_]+/g) ?? [];
   return isLaTeX
@@ -51,7 +67,21 @@ const ours = (doc) => {
     : parser.readMarkdown(doc, { tabStop: found.tabStop });
 };
 const view = { meta: !isLaTeX };
+
+/**
+ * Pandoc's read, to compare.
+ *
+ * @param {string} doc
+ * @returns {string}
+ */
 const pandoc = (doc) => comparable(readCli(doc, found), view);
+
+/**
+ * pandoc-parser's read, to compare.
+ *
+ * @param {string} doc
+ * @returns {string}
+ */
 const mine = (doc) => {
   try {
     return comparable(JSON.stringify(parser.withoutSpans(ours(doc))), view);
@@ -60,8 +90,12 @@ const mine = (doc) => {
   }
 };
 
-// Whether `doc` fails as the case did; a document that fails otherwise,
-// format or read throwing, does not.
+/**
+ * Whether `doc` fails as the case did, by the kind of its failure; a document
+ * that fails otherwise, format or read throwing, does not.
+ *
+ * @type {Record<string, (doc: string) => boolean | Promise<boolean>>}
+ */
 const FAILS = {
   async unstable(doc) {
     const once = await format(doc);
@@ -88,6 +122,13 @@ const FAILS = {
     }
   },
 };
+
+/**
+ * Whether `doc` fails as the case did: not where the check throws.
+ *
+ * @param {string} doc
+ * @returns {Promise<boolean>}
+ */
 const fails = async (doc) => {
   try {
     return await FAILS[found.kind](doc);
@@ -104,7 +145,13 @@ if (!(await fails(found.doc))) {
   process.exit(0);
 }
 
-// The document with each piece dropped in turn, while one still fails.
+/**
+ * The document with each piece dropped in turn, while one still fails.
+ *
+ * @param {string} doc
+ * @param {(doc: string) => string[]} split
+ * @returns {Promise<string>}
+ */
 async function drop(doc, split) {
   let pieces = split(doc);
   for (let k = 0; k < pieces.length; ) {
@@ -114,8 +161,29 @@ async function drop(doc, split) {
   }
   return pieces.join('');
 }
+
+/**
+ * A document's lines, each with its line break.
+ *
+ * @param {string} doc
+ * @returns {string[]}
+ */
 const LINES = (doc) => doc.split(/(?<=\n)/);
+
+/**
+ * A document's words, each with the space or line break after it.
+ *
+ * @param {string} doc
+ * @returns {string[]}
+ */
 const WORDS = (doc) => doc.split(/(?<=[ \n])/);
+
+/**
+ * A document's characters.
+ *
+ * @param {string} doc
+ * @returns {string[]}
+ */
 const CHARS = (doc) => [...doc];
 
 let doc = found.doc;

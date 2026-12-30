@@ -1,6 +1,8 @@
 // Random documents for the fuzzers, each kind from its own fragments. `r`
 // is `random()` from `../lib/run.mjs`: a seed draws the same documents.
 
+/** @typedef {import('../lib/run.mjs').Random} Random */
+
 const BLOCKS = [
   'para text',
   'para *em*  ',
@@ -90,17 +92,39 @@ const WORDS = [
   ...['[x *y* z](u "a title")', '<http://auto.link>', '[ref link][r]'],
 ];
 
+/**
+ * Words, some of which open or end a block at the start of a line, one kind of
+ * break between them all: a space, a line break or a hard one.
+ *
+ * @param {Random} r
+ * @returns {string}
+ */
 const prose = ({ below, pick }) =>
   Array.from({ length: 3 + below(30) }, () => pick(WORDS)).join(
     pick([' ', ' ', ' ', '\n', '  \n']),
   );
 
+/**
+ * `text`, `prefix` before each of its lines.
+ *
+ * @param {string} text
+ * @param {string} prefix
+ * @returns {string}
+ */
 const indent = (text, prefix) =>
   text
     .split('\n')
     .map((line) => prefix + line)
     .join('\n');
 
+/**
+ * A container of prose or of another container, or two list items one after the
+ * other.
+ *
+ * @param {Random} r
+ * @param {number} [depth] How many containers it is in: two at most.
+ * @returns {string}
+ */
 function nested(r, depth = 0) {
   const { below, pick } = r;
   const inner = depth < 2 && below(3) === 0 ? nested(r, depth + 1) : prose(r);
@@ -138,7 +162,8 @@ const ENDINGS = ['', '\n', '\n\n', '  '];
  * Markdown blocks, prose of words that open blocks at a line start, and
  * nested containers, between random blank lines and trailing spaces.
  *
- * @param {ReturnType<typeof import('../lib/run.mjs').random>} r
+ * @param {Random} r
+ * @returns {string}
  */
 export function markdown(r) {
   const { below, pick } = r;
@@ -173,7 +198,8 @@ const LINES = [
  * Lines behind random container prefixes, tabs among them: nesting the
  * reader extracts contents from.
  *
- * @param {ReturnType<typeof import('../lib/run.mjs').random>} r
+ * @param {Random} r
+ * @returns {string}
  */
 export function containers({ below, pick }) {
   const line = () =>
@@ -208,7 +234,8 @@ const TEX_IN_MARKDOWN = [
  * Markdown rich in raw TeX, macros and pipe-table pieces; a paragraph's
  * word first, so no title block opens it.
  *
- * @param {ReturnType<typeof import('../lib/run.mjs').random>} r
+ * @param {Random} r
+ * @returns {string}
  */
 export function rawTex({ below, pick }) {
   const parts = Array.from({ length: 2 + below(9) }, () =>
@@ -325,7 +352,8 @@ const LATEX = [
  * LaTeX from commands, environments, macros and text. One `pandoc lua`
  * keeps Pandoc's language across reads: each document sets the CLI's.
  *
- * @param {ReturnType<typeof import('../lib/run.mjs').random>} r
+ * @param {Random} r
+ * @returns {string}
  */
 export function latex({ below, pick }) {
   const parts = Array.from({ length: 1 + below(12) }, () => pick(LATEX));
@@ -346,7 +374,8 @@ const ENVIRONMENTS = ['tabular', 'tabular', 'longtable', 'tabularx'];
  * A LaTeX table: random column specs, cells, rules, spanning cells and
  * captions, in a `table` float or not.
  *
- * @param {ReturnType<typeof import('../lib/run.mjs').random>} r
+ * @param {Random} r
+ * @returns {string}
  */
 export function latexTables({ below, pick }) {
   const env = pick(ENVIRONMENTS);
@@ -391,7 +420,8 @@ const KEYS = ['a', 'b', 'title', 'k_', '<<', '"q"', '1', 'author', 'a b', 'x'];
  * A YAML metadata block of keys and values in many scalar forms, or a root
  * block scalar, and a paragraph after it.
  *
- * @param {ReturnType<typeof import('../lib/run.mjs').random>} r
+ * @param {Random} r
+ * @returns {string}
  */
 export function yaml({ below, pick }) {
   if (below(6) === 0) {
