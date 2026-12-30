@@ -76,7 +76,7 @@ test('raw TeX into the same file read again: Pandoc fails', () => {
   const joined = toSources(files);
   assert.throws(
     () => readMarkdown(joined.text, joined),
-    (e) => e instanceof PandocParseError && e.detail.into === 'a.md',
+    (e) => e instanceof PandocParseError && e.detail?.into === 'a.md',
   );
 });
 

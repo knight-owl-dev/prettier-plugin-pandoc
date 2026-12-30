@@ -54,12 +54,15 @@ import { readMarkdown } from '@knight-owl-llc/pandoc-parser';
  */
 const SWALLOWED = {
   Div: (s) =>
-    s.startsWith(':') ? ['div fence', `\\${/^:+/.exec(s)[0]}`] : ['div', '\\<'],
+    s.startsWith(':')
+      ? ['div fence', s.replace(/^(:+).*/s, '\\$1')]
+      : ['div', '\\<'],
   CodeBlock: (s) => {
     const fence = /^(`{3,}|~{3,})/.exec(s)?.[0];
-    return fence && ['code fence', fence.replace(/./g, '\\$&')];
+    if (fence === undefined) return undefined;
+    return ['code fence', fence.replace(/./g, '\\$&')];
   },
-  Header: (s) => ['heading', `\\${/^#*/.exec(s)[0]}`],
+  Header: (s) => ['heading', s.replace(/^(#*).*/s, '\\$1')],
   BlockQuote: () => ['block quote', '\\>'],
   BulletList: (s) => ['list', `\\${s[0]}`],
   OrderedList: (s) => ['list', s.split(/[ \t]/)[0].replace(/[.)]/, '\\$&')],
@@ -157,15 +160,11 @@ function outermost(value, firsts) {
  * @param {Node} block
  */
 function report(out, c, block) {
-  const [name, escaped] = SWALLOWED[block.t]?.(c.line.trimStart()) ?? [];
-  if (name)
-    out.push({
-      type: 'BlockInParagraph',
-      start: c.start,
-      end: c.end,
-      block: name,
-      escaped,
-    });
+  const marker = SWALLOWED[block.t]?.(c.line.trimStart());
+  if (marker === undefined) return;
+  const [name, escaped] = marker;
+  const { start, end } = c;
+  out.push({ type: 'BlockInParagraph', start, end, block: name, escaped });
 }
 
 /**
@@ -207,7 +206,7 @@ function visit(blocks, view, open, at) {
 function children(value, view, open, at) {
   if (!Array.isArray(value)) return;
   if (value.some((v) => v?.t !== undefined)) {
-    const { contents } = value;
+    const { contents } = /** @type {Content} */ (value);
     const inner =
       contents === undefined
         ? view

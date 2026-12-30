@@ -231,6 +231,17 @@ const SAMPLES = [
   '&&amp &#x; </> <> <!--> <!---> <!-- a -- b --!> tail',
 ];
 
+/**
+ * Where a position is in the text; a failure on any other tag.
+ *
+ * @param {Tag} tag
+ * @returns {number}
+ */
+function offsetOf(tag) {
+  assert.ok(tag.t === 'TagPosition');
+  return tag.offset;
+}
+
 for (const html of SAMPLES) {
   test(`options' invariants: ${JSON.stringify(html)}`, () => {
     for (const tagPosition of [false, true]) {
@@ -251,7 +262,7 @@ for (const html of SAMPLES) {
             for (let i = 0; i < tags.length; i += 2) {
               assert.equal(tags[i].t, 'TagPosition');
               assert.notEqual(tags[i + 1]?.t, 'TagPosition');
-              if (i > 0) assert.ok(tags[i].offset >= tags[i - 2].offset);
+              if (i > 0) assert.ok(offsetOf(tags[i]) >= offsetOf(tags[i - 2]));
             }
           }
           if (tagTextMerge) {

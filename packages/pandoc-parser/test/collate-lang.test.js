@@ -36,7 +36,7 @@ test('extended languages, extensions and private use', () => {
   assert.equal(round('de-u-co-phonebk'), 'de-u-co-phonebk');
   assert.equal(round('en-a-bbb-x-a-ccc'), 'en-a-bbb-x-a-ccc');
   // `x` is a singleton, read as an extension before private use is tried.
-  assert.deepEqual(parseLang('en-x-foo').extensions, [['x', [['foo', '']]]]);
+  assert.deepEqual(parseLang('en-x-foo')?.extensions, [['x', [['foo', '']]]]);
 });
 
 test('what follows the tag is allowed; no language is no tag', () => {
@@ -54,7 +54,7 @@ test('lookupLang: the language must match, then script, region, collation', () =
     [lang('en', { region: 'GB' }), 'en-GB'],
     [lang('fr'), 'fr'],
   ];
-  assert.equal(lookupLang(lang('en', { region: 'GB' }), pairs)[1], 'en-GB');
-  assert.equal(lookupLang(lang('en', { region: 'US' }), pairs)[1], 'en');
+  assert.equal(lookupLang(lang('en', { region: 'GB' }), pairs)?.[1], 'en-GB');
+  assert.equal(lookupLang(lang('en', { region: 'US' }), pairs)?.[1], 'en');
   assert.equal(lookupLang(lang('de'), pairs), null);
 });

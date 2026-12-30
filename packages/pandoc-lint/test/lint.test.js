@@ -175,7 +175,7 @@ test('references and notes nothing in the manuscript defines', () => {
     ],
   );
   for (const d of lint(files)) {
-    assert.match(d.callouts.remedy, /, in any file of the manuscript\.$/);
+    assert.match(d.callouts.remedy ?? '', /, in any file of the manuscript\.$/);
     assert.equal(d.callouts.see, undefined);
   }
 });
@@ -206,11 +206,11 @@ test("metadata in the second file that fails: where Pandoc's error is", () => {
     try {
       pandocFiles(files);
     } catch (e) {
-      return e.message;
+      return /** @type {Error} */ (e).message;
     }
     assert.fail('Pandoc reads it');
   };
-  const at = /\n(\S+):(\d+):(\d+): /.exec(pandoc());
+  const at = /\n(\S+):(\d+):(\d+): /.exec(pandoc()) ?? [];
   assert.deepEqual(
     [d.rule, d.source, d.line, d.column],
     ['pandoc-parse-error', at[1], Number(at[2]), Number(at[3])],

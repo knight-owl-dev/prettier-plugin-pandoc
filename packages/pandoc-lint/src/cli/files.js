@@ -113,6 +113,7 @@ function attempt(what, path, act) {
   try {
     return act();
   } catch (e) {
-    throw new CliError(`cannot ${what} ${path}: ${e.code ?? e.message}`);
+    const { code, message } = /** @type {NodeJS.ErrnoException} */ (e);
+    throw new CliError(`cannot ${what} ${path}: ${code ?? message}`);
   }
 }

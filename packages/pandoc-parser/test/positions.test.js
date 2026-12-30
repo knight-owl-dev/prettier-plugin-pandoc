@@ -168,7 +168,7 @@ test('over the corpus: each element has one, and nothing else differs', () => {
     const text = readFileSync(new URL(name, CORPUS), 'utf8');
     const { doc, tree } = read([{ path: name, text }]);
     for (const [t, position] of positionsIn(tree)) {
-      assert.match(position, /@\d+:\d+-\d+:\d+$/, `${name}: ${t}`);
+      assert.match(position ?? '', /@\d+:\d+-\d+:\d+$/, `${name}: ${t}`);
     }
     assert.equal(
       JSON.stringify(removed(tree)),

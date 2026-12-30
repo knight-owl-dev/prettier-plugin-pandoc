@@ -52,6 +52,17 @@ function run(parser, text) {
   return { value, rest };
 }
 
+/**
+ * The source of the tokens a parser gave; a failure where it gave none.
+ *
+ * @param {import('../src/latex/parsing.js').Tok[] | typeof FAIL} toks
+ * @returns {string}
+ */
+function sourceOf(toks) {
+  assert.ok(toks !== FAIL);
+  return untokenize(toks);
+}
+
 test('the position moves to the next token', () => {
   const ctx = context('\\foo{x}\ny');
   anyTok(ctx);
@@ -64,7 +75,7 @@ test('the position moves to the next token', () => {
 
 test('braced: nested braces kept, the outer ones dropped', () => {
   const { value, rest } = run(braced, '{a{b}c}d');
-  assert.equal(untokenize(value), 'a{b}c');
+  assert.equal(sourceOf(value), 'a{b}c');
   assert.equal(rest, 'd');
 });
 
@@ -76,7 +87,7 @@ test('sp: spaces and comments over one newline, not a blank line', () => {
 test('options and overlays', () => {
   assert.equal(run(skipopts, '[a]<1-> [b]{c}').rest, '{c}');
   assert.equal(run(skipopts, '<abc>{c}').rest, '<abc>{c}');
-  assert.equal(untokenize(run(bracketedToks, '[a{]}b]c').value), 'a{]}b');
+  assert.equal(sourceOf(run(bracketedToks, '[a{]}b]c').value), 'a{]}b');
 });
 
 test('dimensions', () => {
@@ -114,10 +125,9 @@ test('withRaw: the tokens read', () => {
 });
 
 test('\\iffalse and \\iftrue expand with macros off', () => {
-  assert.equal(
-    untokenize([peekTok(context('\\iffalse a\\else b\\fi c'))]),
-    'b',
-  );
+  const first = peekTok(context('\\iffalse a\\else b\\fi c'));
+  assert.ok(first !== FAIL);
+  assert.equal(untokenize([first]), 'b');
   const ctx = context('\\iftrue a\\else b\\fi c');
   const toks = [];
   for (let t = anyTok(ctx); t !== FAIL; t = anyTok(ctx)) toks.push(t);
@@ -133,6 +143,7 @@ test('\\ifstrequal picks a branch by its strings', () => {
 });
 
 test('\\xspace: a space before a word', () => {
-  const ctx = context('\\xspace word');
-  assert.equal(anyTok(ctx).type, 'Spaces');
+  const tok = anyTok(context('\\xspace word'));
+  assert.ok(tok !== FAIL);
+  assert.equal(tok.type, 'Spaces');
 });

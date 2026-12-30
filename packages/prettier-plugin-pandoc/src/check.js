@@ -27,7 +27,7 @@ const SPACE = { t: 'Space' };
  * @returns {(node: unknown) => string}
  */
 const readerOf = (options) => {
-  const formats = options.pandocSamples?.size > 0;
+  const formats = (options.pandocSamples?.size ?? 0) > 0;
   return (node) =>
     JSON.stringify(withoutSpans(node), (_, v) => {
       if (v?.t === 'SoftBreak') return SPACE;

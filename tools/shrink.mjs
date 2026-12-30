@@ -113,7 +113,9 @@ const FAILS = {
   differ: (doc) => pandoc(doc) !== mine(doc),
   log(doc) {
     const theirs = logCli(doc, found);
-    const pair = logsCompared(doc, found.tabStop, ours(doc), theirs);
+    // The fuzzer compares a Markdown read's log alone.
+    const read = parser.readMarkdown(doc, { tabStop: found.tabStop });
+    const pair = logsCompared(doc, found.tabStop, read, theirs);
     return JSON.stringify(pair[0]) !== JSON.stringify(pair[1]);
   },
   span(doc) {

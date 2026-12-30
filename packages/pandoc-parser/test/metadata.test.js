@@ -152,7 +152,7 @@ function pandocFailure(text) {
     pandocAst(text);
   } catch (e) {
     const at = /Error parsing YAML metadata at .*\n.*?:(\d+):(\d+): (.*)$/m;
-    const m = at.exec(e.message);
+    const m = at.exec(/** @type {Error} */ (e).message);
     if (m) return { line: Number(m[1]), column: Number(m[2]), message: m[3] };
     throw e;
   }
@@ -320,7 +320,10 @@ test('a parse error in a value read again spans its block', () => {
   const text = 'Text.\n\n---\na: |\n  ---\n  b: *x\n  ---\n---\n';
   assert.throws(
     () => readMarkdown(text),
-    (e) => e.start === text.indexOf('---') && e.end === e.start,
+    (e) =>
+      e instanceof PandocParseError &&
+      e.start === text.indexOf('---') &&
+      e.end === e.start,
   );
 });
 
@@ -328,7 +331,7 @@ for (const [name, [text, at]] of Object.entries(FAILING)) {
   test(`a parse error spans what fails: ${name}`, () => {
     assert.throws(
       () => readMarkdown(text),
-      (e) => e.start === text.lastIndexOf(at),
+      (e) => e instanceof PandocParseError && e.start === text.lastIndexOf(at),
     );
   });
 }

@@ -21,7 +21,9 @@ try {
   process.exit(run(process.argv.slice(2)));
 } catch (e) {
   // Anything else is a bug, to report: a parse error is a diagnostic.
-  console.error(`pandoc-lint: ${e instanceof CliError ? e.message : e.stack}`);
+  console.error(
+    `pandoc-lint: ${e instanceof CliError ? e.message : /** @type {Error} */ (e).stack}`,
+  );
   process.exit(2);
 }
 
@@ -42,7 +44,8 @@ function run(argv) {
   const { paths, shortcuts, treePath, print, strict, options } = parse(argv);
   const inputs = [...shortcuts, ...paths].map(readInput);
   // Only once each input is read: the tree's file could be any other.
-  const writeTree = treePath && openTree(treePath, inputs);
+  const writeTree =
+    treePath === undefined ? undefined : openTree(treePath, inputs);
   const templates = inputs
     .slice(0, shortcuts.length)
     .flatMap(({ path, text, notUtf8 }) =>
@@ -54,7 +57,7 @@ function run(argv) {
     : { diagnostics: lint(files, options), tree: null };
   const diagnostics = [...templates, ...manuscript.diagnostics];
   process.stdout.write(print(diagnostics));
-  if (manuscript.tree) writeTree(manuscript.tree);
+  if (writeTree && manuscript.tree) writeTree(manuscript.tree);
   const failing = strict ? ['error', 'warn'] : ['error'];
   return diagnostics.some((d) => failing.includes(d.severity)) ? 1 : 0;
 }

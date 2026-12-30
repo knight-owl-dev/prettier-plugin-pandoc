@@ -89,8 +89,9 @@ export function logsCompared(text, tabStop, read, theirs) {
       if (framed) delete want[k][key];
       else out[key] = at(offset);
     }
-    if (LATEX.has(out.type) && out.at && behind(want[k].at, out.at)) {
-      out.at = want[k].at;
+    const theirsAt = want[k]?.at;
+    if (LATEX.has(out.type) && out.at && theirsAt && behind(theirsAt, out.at)) {
+      out.at = theirsAt;
     }
     return out;
   });
@@ -117,15 +118,21 @@ const behind = (a, b) =>
 function normalized(last) {
   /** @type {(at: Position & {source?: string}) => Position | undefined} */
   const position = ({ source, line, column }) => {
-    if (source.endsWith('chunk')) return undefined;
+    if (source?.endsWith('chunk')) return undefined;
     return line > last.line ? last : { line, column };
   };
   return ({ pretty, source, line, column, ...fields }) => {
     for (const key of ['openpos', 'closepos']) {
-      if (key in fields) fields[key] = position(fields[key]);
+      if (key in fields) {
+        const at = /** @type {Position & {source: string}} */ (fields[key]);
+        fields[key] = position(at);
+      }
       if (fields[key] === undefined) delete fields[key];
     }
-    const here = line && position({ source, line, column });
+    const here =
+      line !== undefined && column !== undefined
+        ? position({ source, line, column })
+        : undefined;
     return here ? { ...fields, at: here } : fields;
   };
 }

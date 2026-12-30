@@ -20,7 +20,7 @@ const upstream = JSON.parse(
 const SOP = 'see docs/bumping-pandoc.md';
 
 const SRC = join(PACKAGE, 'src');
-const sources = readdirSync(SRC, { recursive: true })
+const sources = readdirSync(SRC, { recursive: true, encoding: 'utf8' })
   .filter((f) => f.endsWith('.js'))
   .map((f) => join(SRC, f));
 
@@ -37,9 +37,9 @@ test('each library at the version the oracle links', () => {
   const libraries = Object.entries(upstream.libraries);
   const links = pandocLinks(libraries.map(([name]) => name));
   const moved = libraries
-    .filter(([name, { version }]) => links.get(name).join() !== version)
+    .filter(([name, { version }]) => links[name].join() !== version)
     .map(([name, { version }]) => {
-      const linked = links.get(name).join(', ') || 'none';
+      const linked = links[name].join(', ') || 'none';
       return `${name}: the port follows ${version}, the oracle links ${linked}`;
     });
   assert.deepEqual(moved, [], `${moved.join('; ')}: ${SOP}`);

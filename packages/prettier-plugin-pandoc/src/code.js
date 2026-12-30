@@ -78,11 +78,11 @@ export function printCode(block, view, _context, options) {
   const [, indent, fence, info] = opening;
   const char = fence[0];
   const closing = new RegExp(`^ *\\${char}{${fence.length},}[ \\t]*$`);
-  if (!closing.test(lines.at(-1))) return null;
+  if (!closing.test(lines[lines.length - 1])) return null;
   // Pandoc strips up to the fence's indent from each line; a tab there
   // strips by its own width.
   const content = lines.slice(1, -1);
-  const lead = (line) => /^ */.exec(line)[0].length;
+  const lead = (line) => line.search(/[^ ]|$/);
   if (
     content.some((line) => lead(line) < indent.length && /^ *\t/.test(line))
   ) {

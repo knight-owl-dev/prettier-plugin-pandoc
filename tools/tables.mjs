@@ -10,6 +10,10 @@
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';
+import {
+  characterAt,
+  codePoint,
+} from '../packages/pandoc-parser/src/code-points.js';
 import { unpack } from './lib/hackage.mjs';
 import { ROOT } from './lib/run.mjs';
 
@@ -91,7 +95,7 @@ function haskell(body) {
   let out = '';
   for (let at = 0; at < body.length; ) {
     if (body[at] !== '\\') {
-      const c = String.fromCodePoint(body.codePointAt(at));
+      const c = characterAt(body, at);
       out += c;
       at += c.length;
       continue;
@@ -166,9 +170,7 @@ function list(text, name) {
  * @returns {string}
  */
 const escaped = (s) =>
-  [...s]
-    .map((c) => `\\u{${c.codePointAt(0).toString(16).toUpperCase()}}`)
-    .join('');
+  [...s].map((c) => `\\u{${codePoint(c).toString(16).toUpperCase()}}`).join('');
 
 /**
  * A string as a JavaScript literal, in the quotes the formatter keeps.
@@ -215,7 +217,7 @@ async function textWidth() {
     ),
   ].map(([, c, cls]) => {
     if (!(cls in classes)) throw new Error(`unknown width ${cls}`);
-    return `[0x${haskell(c).codePointAt(0).toString(16)}, '${classes[cls]}']`;
+    return `[0x${codePoint(haskell(c)).toString(16)}, '${classes[cls]}']`;
   });
   const inc = readFileSync(join(emojis, 'src/Text/emojis.inc'), 'utf8');
   const base = strings(list(inc, 'baseEmojis')).map((e) => `'${escaped(e)}'`);
@@ -253,19 +255,21 @@ async function syntaxes() {
   const dir = join(await source('skylighting-core'), 'xml');
   const found = readdirSync(dir)
     .filter((f) => f.endsWith('.xml'))
-    .map((f) => {
-      const xml = readFileSync(join(dir, f), 'utf8').replace(
-        /<!--[\s\S]*?-->/g,
-        '',
-      );
-      const tag = /<language\s[^>]*>/.exec(xml)?.[0];
-      if (tag === undefined) return null;
-      // As `Skylighting.Parser` splits them: on `;` and white space.
-      const globs = attribute(tag, 'extensions')
-        .split(/[;\s]+/)
-        .filter(Boolean);
-      return [attribute(tag, 'name'), globs];
-    })
+    .map(
+      /** @returns {[string, string[]] | null} */ (f) => {
+        const xml = readFileSync(join(dir, f), 'utf8').replace(
+          /<!--[\s\S]*?-->/g,
+          '',
+        );
+        const tag = /<language\s[^>]*>/.exec(xml)?.[0];
+        if (tag === undefined) return null;
+        // As `Skylighting.Parser` splits them: on `;` and white space.
+        const globs = attribute(tag, 'extensions')
+          .split(/[;\s]+/)
+          .filter(Boolean);
+        return [attribute(tag, 'name'), globs];
+      },
+    )
     .filter((x) => x !== null)
     // Its syntax map's order: by name, a code point at a time.
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));

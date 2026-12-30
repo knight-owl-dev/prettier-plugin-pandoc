@@ -36,23 +36,25 @@ const CASES = {
 /**
  * The lookups that missed, a shortcut's left out.
  *
- * @param {[string, string, string][]} misses Each one's kind, form and source.
- * @returns {[string, string, string][]}
+ * @param {string} text
+ * @param {number} tabStop
+ * @returns {string[][]} Each one's kind, form and source.
  */
-const full = (misses) => misses.filter(([, form]) => form !== 'shortcut');
+const missed = (text, tabStop) =>
+  readMarkdown(text, { tabStop })
+    .unresolved.filter((u) => u.form !== 'shortcut')
+    .map((u) => [u.kind, u.form, text.slice(u.start, u.end)]);
 
 for (const [name, [text, expected, definitions]] of Object.entries(CASES)) {
   for (const tabStop of TAB_STOPS) {
     test(`${name} (tab stop ${tabStop})`, () => {
-      const got = readMarkdown(text, { tabStop }).unresolved.map((u) => [
-        u.kind,
-        u.form,
-        text.slice(u.start, u.end),
-      ]);
-      assert.deepEqual(full(got), full(expected));
+      assert.deepEqual(
+        missed(text, tabStop),
+        expected.filter(([, form]) => form !== 'shortcut'),
+      );
       const fixed = text + definitions;
       assert.notDeepEqual(pandocAst(text, tabStop), pandocAst(fixed, tabStop));
-      assert.deepEqual(full(readMarkdown(fixed, { tabStop }).unresolved), []);
+      assert.deepEqual(missed(fixed, tabStop), []);
     });
   }
 }

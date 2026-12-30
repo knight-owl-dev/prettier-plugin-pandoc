@@ -43,7 +43,7 @@ for (const [name, [text, expected]] of Object.entries(CASES)) {
       assert.deepEqual(parts, expected);
       for (const d of definitions) {
         assert.equal(
-          text.slice(d.start, d.end).startsWith(slice(d.label)),
+          text.slice(d.start, d.end).startsWith(text.slice(...d.label)),
           true,
         );
         assert.equal(d.end, (d.attributes ?? d.title ?? d.url)[1]);

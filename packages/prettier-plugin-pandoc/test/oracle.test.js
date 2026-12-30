@@ -34,7 +34,7 @@ const WIDTHS = [40, 80, 120];
 
 // Both ways a fenced sample can be printed: reformatted by its tag, or as
 // written.
-const EMBEDDED = ['auto', 'off'];
+const EMBEDDED = /** @type {const} */ (['auto', 'off']);
 
 // Below, at and above Pandoc's default: every indentation rule moves with the
 // tab stop, and prettier's own parser reads at four whatever Pandoc is set to.
@@ -86,9 +86,10 @@ function pandoc(text, { samples, tabStop }) {
 }
 
 // Every markdown file under the corpus, a directory's README aside.
-const corpus = readdirSync(CORPUS, { recursive: true }).filter(
-  (f) => f.endsWith('.md') && !f.endsWith('README.md'),
-);
+const corpus = readdirSync(CORPUS, {
+  recursive: true,
+  encoding: 'utf8',
+}).filter((f) => f.endsWith('.md') && !f.endsWith('README.md'));
 
 for (const name of corpus) {
   const text = readFileSync(new URL(name, CORPUS), 'utf8');

@@ -53,11 +53,11 @@ function spaced(gap, first, last, tabStop, tight = false) {
   // Blocks on one line stay on it.
   if (!first && !last && !gap.includes('\n')) return gap;
   const lines = gap.split('\n');
-  const head = first ? '' : lines.shift();
-  const indent = last ? '' : lines.pop();
+  const head = first ? '' : (lines.shift() ?? '');
+  const indent = last ? '' : (lines.pop() ?? '');
   const tail = /^ *$/.test(indent) && indent.length < tabStop ? '' : indent;
   while (lines.length > 0 && isBlank(lines[0])) lines.shift();
-  while (lines.length > 0 && isBlank(lines.at(-1))) lines.pop();
+  while (lines.length > 0 && isBlank(lines[lines.length - 1])) lines.pop();
   const body = lines.join('\n');
   if (first)
     return (body === '' ? '' : `${body}${last ? '\n' : '\n\n'}`) + tail;
@@ -79,7 +79,8 @@ function spaced(gap, first, last, tabStop, tight = false) {
  */
 function tightBefore(block, gap, tabStop) {
   if (block === undefined || /\n[ \t]*\n/.test(gap)) return false;
-  const indent = /(?:^|\n)( *)$/.exec(gap)[1];
+  // A gap ends in the indentation of the line after it.
+  const [, indent] = /** @type {RegExpExecArray} */ (/(?:^|\n)( *)$/.exec(gap));
   return block.t === 'Plain' || indent.length >= tabStop;
 }
 

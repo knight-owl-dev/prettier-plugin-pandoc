@@ -79,7 +79,7 @@ const OPENING = /^(?:[ \t]*(?:#.*|%YAML.*|---[ \t]*(?:#.*)?)?(?:\r?\n|$))*/;
 export function lintShortcuts(path, text, options = {}) {
   const { notUtf8 } = options;
   if (notUtf8 !== undefined) {
-    const [opening] = OPENING.exec(text);
+    const [opening] = text.match(OPENING) ?? [''];
     const rest = Buffer.from(text.slice(opening.length), 'latin1');
     if (isUtf8(rest)) {
       const read = opening + rest.toString('utf8');
@@ -124,23 +124,25 @@ export function lintShortcuts(path, text, options = {}) {
       ),
     );
   }
-  if (!isMap(doc.contents)) {
-    out.push(fail('shortcut-file', NOT_A_MAP, spanOf(text, doc.contents)));
+  // Never null: `held` leaves out an empty document.
+  const contents = /** @type {YamlNode} */ (doc.contents);
+  if (!isMap(contents)) {
+    out.push(fail('shortcut-file', NOT_A_MAP, spanOf(text, contents)));
     return out;
   }
-  for (const { at, item, start, end } of nulls(text, doc, doc.contents, [])) {
+  for (const { at, item, start, end } of nulls(text, doc, contents, [])) {
     out.push(
       error(path, text, 'shortcut-null', nullCallouts(at, item), start, end),
     );
   }
-  out.push(...keys(path, text, doc, doc.contents, []));
+  out.push(...keys(path, text, doc, contents, []));
   // Each node's findings by the template it is read as: an alias repeats
   // a template, linted where its anchor is.
   const reads = new Map();
-  for (const { key, value } of pairsOf(doc, doc.contents)) {
-    const definition = isAlias(value) ? value.resolve(doc) : value;
+  for (const { key, value } of pairsOf(doc, contents)) {
+    const definition = resolved(doc, value);
     // A null is the null walk's to report.
-    if (isNull(definition)) continue;
+    if (value === null || isNull(definition)) continue;
     const name = keyName(key);
     if (!isMap(definition)) {
       out.push(
@@ -153,15 +155,17 @@ export function lintShortcuts(path, text, options = {}) {
       continue;
     }
     for (const template of TEMPLATES) {
-      const written = definition.get(template.key, true);
+      const written = /** @type {YamlNode | undefined} */ (
+        definition.get(template.key, true)
+      );
       // A null template is the null walk's to report, where it is written.
-      if (isNull(written)) continue;
-      const markdown = isAlias(written) ? written.resolve(doc) : written;
+      if (written === undefined || isNull(written)) continue;
+      const markdown = resolved(doc, written);
       if (markdown === undefined) {
         out.push(
           fail(
             'yaml-syntax',
-            `alias *${written.source} names no anchor`,
+            `alias ${keyName(written)} names no anchor`,
             written.range,
           ),
         );
@@ -188,7 +192,10 @@ export function lintShortcuts(path, text, options = {}) {
           ...options,
           extensions: template.extensions,
           template: template.key,
-          ...placement(text, markdown),
+          ...placement(
+            text,
+            /** @type {typeof markdown & {value: string}} */ (markdown),
+          ),
           source: path,
           file: text,
         }),
@@ -238,7 +245,7 @@ function placement(text, markdown) {
     const lines = text.slice(contentStart, end).split('\n');
     const values = markdown.value.split('\n');
     const k = values.findIndex((l) => l.trim() !== '');
-    const spaces = (l) => /^ */.exec(l)[0].length;
+    const spaces = (l) => l.search(/[^ ]|$/);
     const indent = k === -1 ? 0 : spaces(lines[k]) - spaces(values[k]);
     const { line } = lineAndColumn(text, contentStart);
     return { line, column: indent + 1, indent };
@@ -301,7 +308,8 @@ const isNull = (node) =>
  */
 const isEmpty = (node) =>
   isNull(node) &&
-  (node == null || (node.source === '' && !node.tag && !node.anchor));
+  (node == null ||
+    (isScalar(node) && node.source === '' && !node.tag && !node.anchor));
 
 const MANY_DOCUMENTS = {
   problem: 'shortcuts file holds more than one YAML document',
@@ -340,6 +348,20 @@ function lineEnd(text, at) {
 }
 
 /**
+ * What `node` stands for: an alias's node, undefined where nothing has its
+ * anchor; any other itself.
+ *
+ * @template {YamlNode | null} T
+ * @param {YamlDocument} doc
+ * @param {T} node
+ * @returns {Exclude<T, import('yaml').Alias.Parsed> | YamlNode | undefined}
+ */
+const resolved = (doc, node) =>
+  /** @type {Exclude<T, import('yaml').Alias.Parsed> | YamlNode | undefined} */ (
+    isAlias(node) ? node.resolve(doc) : node
+  );
+
+/**
  * The pairs of `map` keystone reads: a key an alias writes is what it names,
  * and a list or map used as a key is dropped with all it holds.
  *
@@ -349,7 +371,7 @@ function lineEnd(text, at) {
  */
 const pairsOf = (doc, map) =>
   map.items.filter(({ key }) => {
-    const named = isAlias(key) ? key.resolve(doc) : key;
+    const named = resolved(doc, key);
     return named !== undefined && !isMap(named) && !isSeq(named);
   });
 
@@ -409,15 +431,16 @@ function keys(path, text, doc, node, at) {
   if (isMap(node)) {
     const seen = new Map();
     for (const { key, value } of node.items) {
-      const named = isAlias(key) ? key.resolve(doc) : key;
+      const named = resolved(doc, key);
       if (named === undefined) {
         out.push(
           error(
             path,
             text,
             'yaml-syntax',
-            { problem: `alias *${key.source} names no anchor` },
-            ...key.range,
+            { problem: `alias ${keyName(key)} names no anchor` },
+            key.range[0],
+            key.range[1],
           ),
         );
         continue;
@@ -432,7 +455,8 @@ function keys(path, text, doc, node, at) {
               problem: `a ${isMap(named) ? 'map' : 'list'} is used as a key${at.length > 0 ? ` in ${pathOf(at)}` : ''}`,
               because: 'Keys are names, written as text.',
             },
-            ...key.range,
+            key.range[0],
+            key.range[1],
           ),
         );
         continue;

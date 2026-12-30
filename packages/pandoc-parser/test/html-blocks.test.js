@@ -60,7 +60,7 @@ const RAW = {
 for (const [name, text] of Object.entries(RAW)) {
   test(`${name}, no markdown in them: Pandoc's AST`, () => {
     const ext = '-markdown_in_html_blocks-native_divs';
-    const extensions = ext.match(/-\w+/g);
+    const extensions = ext.match(/-\w+/g) ?? [];
     assert.deepEqual(
       withoutSpans(readMarkdown(text, { extensions })),
       pandocAst(text, 4, ext),

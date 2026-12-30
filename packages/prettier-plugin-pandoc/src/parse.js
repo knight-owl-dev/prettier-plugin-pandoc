@@ -36,7 +36,7 @@ export function parse(text, options) {
   } catch (e) {
     if (e instanceof PandocParseError) {
       const at = locOf(text);
-      e.loc = { start: at(e.start), end: at(e.end) };
+      Object.assign(e, { loc: { start: at(e.start), end: at(e.end) } });
     }
     throw e;
   }

@@ -19,7 +19,8 @@ const format = (text) =>
 
 test('a metadata block Pandoc fails to read is framed where it fails', async () => {
   const text = 'Text.\n\n> ---\n> a: *x\n> ---\n';
-  await assert.rejects(format(text), (e) => {
+  await assert.rejects(format(text), (thrown) => {
+    const e = /** @type {Error & {loc: unknown}} */ (thrown);
     assert.deepEqual(e.loc, {
       start: { line: 4, column: 6 },
       end: { line: 4, column: 6 },

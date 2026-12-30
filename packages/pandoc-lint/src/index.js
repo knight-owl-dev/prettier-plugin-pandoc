@@ -136,20 +136,25 @@ export function lintWithTree(files, options = {}) {
  */
 function read(files, options) {
   const { text, sources, locate } = toSources(files);
-  const texts = new Map(files.map((f) => [f.path, f.text]));
-  const order = new Map(files.map((f, k) => [f.path, k]));
+  /** @type {Map<string, string>} */
+  const texts = new Map();
+  /** @type {Map<string, number>} */
+  const order = new Map();
+  for (const [k, f] of files.entries()) {
+    texts.set(f.path, f.text);
+    order.set(f.path, k);
+  }
+  const orderOf = (d) => order.get(d.source) ?? 0;
   const place = (offset) => {
     const { path, offset: at } = locate(offset);
-    return { path, offset: at, ...lineAndColumn(texts.get(path), at) };
+    return { path, offset: at, ...lineAndColumn(texts.get(path) ?? '', at) };
   };
   const { diagnostics, doc } = diagnose(text, place, {
     ...options,
     sources,
     encodings: files.flatMap(notUtf8Encoded(sources)),
   });
-  diagnostics.sort(
-    (a, b) => order.get(a.source) - order.get(b.source) || a.start - b.start,
-  );
+  diagnostics.sort((a, b) => orderOf(a) - orderOf(b) || a.start - b.start);
   return { diagnostics, doc };
 }
 
@@ -338,7 +343,14 @@ function diagnose(
     /** @type {Message} */
     const msg = { type: 'PandocParseError', message, start, end, ...detail };
     const diagnostics = [...encodings, msg].map((m) =>
-      diagnostic(RULES[m.type], m, null, place, text, how),
+      diagnostic(
+        /** @type {Rule} */ (ruleOf(m.type)),
+        m,
+        null,
+        place,
+        text,
+        how,
+      ),
     );
     return { doc: null, diagnostics };
   }
@@ -366,15 +378,27 @@ function diagnose(
     ...(noMetadata ? doc.metadataBlocks.map(metadataInMarkdown) : []),
   ];
   for (const msg of messages) {
-    const rule = RULES[msg.type];
+    const rule = ruleOf(msg.type);
     if (rule === undefined || (rule.severity === 'info' && !info)) continue;
     const key = JSON.stringify(msg);
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push(diagnostic(rule, msg, read, place, text, how));
+    // The parser types a logged message's `type` as text; it has a rule here.
+    const known = /** @type {Message} */ (msg);
+    out.push(diagnostic(rule, known, read, place, text, how));
   }
   return { doc, diagnostics: out };
 }
+
+/**
+ * The rule for a message of type `type`; undefined where Pandoc logs one that no
+ * rule reports. No type here ties `type` to the rule's own, so it is typed as
+ * taking any message.
+ *
+ * @param {string} type
+ * @returns {Rule | undefined}
+ */
+const ruleOf = (type) => RULES[type];
 
 /**
  * The references and notes nothing defines, in a form that says one was meant:
@@ -386,10 +410,11 @@ function diagnose(
 function undefinedReferences(doc) {
   return doc.unresolved
     .filter((u) => u.form !== 'shortcut')
-    .map((u) => ({
-      type: u.kind === 'note' ? 'UndefinedNote' : 'UndefinedReference',
-      ...u,
-    }));
+    .map(({ kind, ...u }) =>
+      kind === 'note'
+        ? { type: 'UndefinedNote', ...u }
+        : { type: 'UndefinedReference', kind, ...u },
+    );
 }
 
 /**
@@ -422,7 +447,8 @@ function diagnostic(rule, msg, read, place, text, { template, pinned }) {
   const until = Math.min(msg.end, lineEnd === -1 ? text.length : lineEnd);
   let to = place(Math.max(msg.end, msg.start));
   if (to.path !== from.path) to = place(Math.max(until, msg.start));
-  const callouts = rule.callouts(msg, read);
+  // The rules reported where Pandoc's read fails use none.
+  const callouts = rule.callouts(msg, /** @type {Read} */ (read));
   return {
     rule: rule.rule,
     severity: (template === 'span' && rule.spanSeverity) || rule.severity,
@@ -449,10 +475,8 @@ function diagnostic(rule, msg, read, place, text, { template, pinned }) {
  * @returns {Callouts}
  */
 const withoutEmpty = (callouts) =>
-  Object.fromEntries(
-    Object.entries(callouts).filter(([, v]) =>
-      Array.isArray(v) ? v.length > 0 : v !== '',
-    ),
+  /** @type {Callouts} */ (
+    Object.fromEntries(Object.entries(callouts).filter(([, v]) => v.length > 0))
   );
 
 /**
@@ -476,7 +500,7 @@ function offsetAt(text, { line, column }) {
     c < column && offset < text.length && text[offset] !== '\n';
     c++
   ) {
-    offset += text.codePointAt(offset) > 0xffff ? 2 : 1;
+    offset += /** @type {number} */ (text.codePointAt(offset)) > 0xffff ? 2 : 1;
   }
   return offset;
 }

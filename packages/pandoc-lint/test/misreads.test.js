@@ -111,7 +111,7 @@ for (const [name, [text, expected, fixed, marker]] of Object.entries(
     test(`${name} (tab stop ${tabStop})`, () => {
       assert.deepEqual(problems(text, tabStop), expected);
       const [d] = lint([{ path: 'a.md', text }], { tabStop });
-      assert.ok(d.callouts.remedy.endsWith(`write ${marker} instead.`));
+      assert.ok(d.callouts.remedy?.endsWith(`write ${marker} instead.`));
       assert.notDeepEqual(pandocAst(text, tabStop), pandocAst(fixed, tabStop));
       assert.deepEqual(problems(fixed, tabStop), {});
     });
@@ -161,7 +161,7 @@ for (const [name, [after, marker]] of Object.entries(ESCAPES)) {
   test(`the remedy's escape: ${name}`, () => {
     const [d] = lint([{ path: 'a.md', text: `Text\n${after}\n` }]);
     assert.equal(d.rule, 'block-in-paragraph');
-    assert.ok(d.callouts.remedy.endsWith(`write ${marker} instead.`));
+    assert.ok(d.callouts.remedy?.endsWith(`write ${marker} instead.`));
     const [line] = after.split('\n');
     const unescaped = marker.replaceAll('\\', '');
     const { blocks } = pandocAst(

@@ -16,9 +16,10 @@ const EXPECTED = new URL('./expected/', import.meta.url);
 /** @type {Set<string>} */
 const TODO = new Set([]);
 
-const corpus = readdirSync(CORPUS, { recursive: true }).filter(
-  (f) => f.endsWith('.md') && !f.endsWith('README.md'),
-);
+const corpus = readdirSync(CORPUS, {
+  recursive: true,
+  encoding: 'utf8',
+}).filter((f) => f.endsWith('.md') && !f.endsWith('README.md'));
 
 // Each snapshot directory's options: `tab-width-4` is where a list item's
 // text aligns past its marker.
