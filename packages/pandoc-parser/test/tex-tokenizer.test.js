@@ -18,8 +18,8 @@ const toks = (text) =>
     t.text,
     t.line,
     t.column,
-    ...(t.name === undefined ? [] : [t.name]),
-    ...(t.arg === undefined ? [] : [t.arg]),
+    ...('name' in t ? [t.name] : []),
+    ...('arg' in t ? [t.arg] : []),
   ]);
 
 test('words, spaces, newlines, symbols and comments', () => {

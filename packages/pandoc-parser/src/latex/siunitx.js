@@ -210,7 +210,7 @@ const listOf = (xs) => {
   const commas = xs
     .slice(0, -1)
     .flatMap((x, k) => (k === 0 ? [x] : [B.concat([str(','), B.space()]), x]));
-  return B.concat([...commas, B.text(', & '), xs.at(-1)]);
+  return B.concat([...commas, B.text(', & '), xs[xs.length - 1]]);
 };
 
 /**

@@ -184,7 +184,7 @@ function addPrefix(p, ks) {
  */
 function addSuffix(s, ks) {
   if (ks.length === 0) return [];
-  const k = ks.at(-1);
+  const k = ks[ks.length - 1];
   return [
     ...ks.slice(0, -1),
     { ...k, citationSuffix: [...k.citationSuffix, ...s] },
@@ -400,7 +400,7 @@ export function cites(inline, mode, multi) {
  * @returns {Node}
  */
 const spaceAfter = (ils) => {
-  const end = ils.at(-1).end;
+  const end = ils[ils.length - 1].end;
   return new Node('Space', undefined, end, end);
 };
 

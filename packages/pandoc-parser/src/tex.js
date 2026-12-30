@@ -12,22 +12,47 @@
  */
 
 /**
- * A token: its kind, its text as written, the line and column Pandoc gives
- * it, and the span of text it was read from, in UTF-16 code units.
+ * What every token has: its text as written, the line and column Pandoc
+ * gives it, and the span of text it was read from, in UTF-16 code units.
  * Pandoc's position drifts where its tokenizer's does; the span does not.
  *
  * @see Text.Pandoc.TeX.Tok
- * @typedef {object} Tok
- * @property {TokType} type
+ * @typedef {object} TokText
  * @property {string} text
- * @property {string} [name] A control sequence's name.
- * @property {number} [arg] An argument's number.
  * @property {number} line From 1.
  * @property {number} column From 1.
  * @property {number} start
  * @property {number} end
  * @property {string} [source] The file it was read from, where it is not
  *   the document: Pandoc's source name.
+ */
+
+/**
+ * A control sequence and its name.
+ *
+ * @see Text.Pandoc.TeX.TokType
+ * @typedef {TokText & {type: 'CtrlSeq', name: string}} CtrlSeqTok
+ */
+
+/**
+ * A macro argument and its number.
+ *
+ * @see Text.Pandoc.TeX.TokType
+ * @typedef {TokText & {type: 'Arg' | 'DeferredArg', arg: number}} ArgTok
+ */
+
+/**
+ * A token of any other kind.
+ *
+ * @see Text.Pandoc.TeX.TokType
+ * @typedef {TokText & {type: Exclude<TokType, 'CtrlSeq' | 'Arg' | 'DeferredArg'>}} PlainTok
+ */
+
+/**
+ * A token, its fields told by its `type`.
+ *
+ * @see Text.Pandoc.TeX.Tok
+ * @typedef {CtrlSeqTok | ArgTok | PlainTok} Tok
  */
 
 /**

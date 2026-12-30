@@ -553,7 +553,7 @@ export const proof = (blocks, opt) => {
 function addTitle(ils, bs) {
   const [first, ...rest] = bs;
   const from = ils[0].start;
-  const to = ils.at(-1).end;
+  const to = ils[ils.length - 1].end;
   if (first?.t === 'Para') {
     const xs = [...ils, ...B.space(to, to), ...first.c];
     return [...B.para(xs, Math.min(from, first.start), first.end), ...rest];

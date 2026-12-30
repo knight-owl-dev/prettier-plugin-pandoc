@@ -5,6 +5,7 @@
 
 // @ts-nocheck
 
+import { characterAt } from '../code-points.js';
 import { isAlpha as isLetter } from '../data-char.js';
 
 /**
@@ -247,8 +248,10 @@ function applyFn(name, args) {
   if ((name === 'max' || name === 'min') && args.length > 0) {
     return args.reduce(name === 'max' ? max : min);
   }
-  if (name === 'atan' && args.length === 2) return Math.atan2(...args);
-  if (name === 'atand' && args.length === 2) return unrad(Math.atan2(...args));
+  if (name === 'atan' && args.length === 2) return Math.atan2(args[0], args[1]);
+  if (name === 'atand' && args.length === 2) {
+    return unrad(Math.atan2(args[0], args[1]));
+  }
   const r = ROUNDERS.get(name);
   return r === undefined ? null : rounder(r, args);
 }
@@ -284,8 +287,7 @@ function rounder(f, args) {
  */
 export function evalFpeval(t0) {
   const t = t0.replaceAll('**', '^');
-  const charAt = (i) =>
-    i < t.length ? String.fromCodePoint(t.codePointAt(i)) : '';
+  const charAt = (i) => (i < t.length ? characterAt(t, i) : '');
   // Each parse, from an offset: a value and where it ends, or null.
   const expr = (i) => {
     let r = term(i);

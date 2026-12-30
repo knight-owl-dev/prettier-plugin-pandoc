@@ -4,6 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { commonState } from '../src/common-state.js';
 import { FAIL } from '../src/core.js';
 import {
   anyTok,
@@ -33,7 +34,12 @@ import { readerOptions } from '../src/options.js';
  * @returns {ReturnType<typeof lpContext>}
  */
 const context = (text) =>
-  lpContext(streamOf(tokenize(text)), defaultLaTeXState(readerOptions()));
+  lpContext(
+    streamOf(tokenize(text)),
+    defaultLaTeXState(readerOptions()),
+    undefined,
+    commonState(),
+  );
 
 /**
  * `parser` on `text`: its value, and what is left.

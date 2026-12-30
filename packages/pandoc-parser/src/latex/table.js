@@ -264,8 +264,8 @@ const notSectionEnd = notFollowedBy(sectionEnd);
  */
 function hasSections(envname, list) {
   for (let cell = list; cell !== null; cell = tail(cell)) {
-    const { type, name } = cell.tok;
-    if (type !== 'CtrlSeq') continue;
+    if (cell.tok.type !== 'CtrlSeq') continue;
+    const { name } = cell.tok;
     if (SECTION_ENDS.includes(name)) return true;
     if (name !== 'end') continue;
     let next = tail(cell);
@@ -371,7 +371,8 @@ const amp = symbol('&');
 function splitWordTok(ctx) {
   const cell = ctx.state.input;
   const t = cell?.tok;
-  if (t?.type !== 'Word') return undefined;
+  if (cell === null || t?.type !== 'Word') return undefined;
+  /** @type {Tok[]} */
   const syms = [];
   let at = 0;
   for (const c of t.text) {
@@ -986,8 +987,10 @@ function fixTableRow(oldHang, cells) {
   let n = 0;
   let i = 0;
   const prefHang = [];
-  for (; i < oldHang.length && oldHang[i] !== null; i++) {
-    const [c, r] = oldHang[i];
+  for (; i < oldHang.length; i++) {
+    const hang = oldHang[i];
+    if (hang === null) break;
+    const [c, r] = hang;
     n += c;
     prefHang.push(...toHang(c, r - 1));
   }
