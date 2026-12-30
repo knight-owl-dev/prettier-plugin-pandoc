@@ -56,6 +56,7 @@ export function lookupLang(l, pairs) {
     null;
   // Haskell sorts the matches by (language, script, region, collation),
   // all booleans, and takes the first of the best: a score orders them so.
+  /** @type {[number, [Lang, A]] | null} */
   let best = null;
   for (const pair of pairs) {
     const [x] = pair;

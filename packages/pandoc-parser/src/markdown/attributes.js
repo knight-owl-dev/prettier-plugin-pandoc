@@ -19,7 +19,7 @@ import { words } from '../shared.js';
 import { escapedCharacter, litChar, spnl } from './common.js';
 
 /** @template T @typedef {import('../core.js').Parser<T>} Parser */
-/** @typedef {[string, string[], [string, string][]]} Attr */
+/** @typedef {import('../ast/nodes.js').Attr} Attr */
 /**
  * What an attribute does to the attributes before it.
  *

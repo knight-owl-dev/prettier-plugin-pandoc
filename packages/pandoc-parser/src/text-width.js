@@ -20,9 +20,10 @@ const VARIATION = 0xfe0f;
 /**
  * A test of a code point and what it gives, a class or guards of its own:
  * `['<=', to, then]`, `['=', cp, then]`, `['in', from, to, then]` or
- * `['else', then]`.
+ * `['else', then]`. `then` is a `Then`, typed `unknown`: TypeScript 6 takes
+ * no JSDoc type that holds itself.
  *
- * @typedef {['<=' | '=', number, Then] | ['in', number, number, Then] | ['else', Then]} Guard
+ * @typedef {['<=' | '=', number, unknown] | ['in', number, number, unknown] | ['else', unknown]} Guard
  * @typedef {WidthClass | Guard[]} Then
  */
 

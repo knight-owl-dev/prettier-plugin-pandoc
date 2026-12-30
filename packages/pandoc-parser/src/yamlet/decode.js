@@ -20,6 +20,7 @@ import {
 
 /** @typedef {import('./aeson.js').Value} Value */
 /** @typedef {import('./compose.js').Node} Node */
+/** @typedef {import('./compose.js').Scalar} Scalar */
 /** @typedef {import('yaml').CST.Token} Token */
 /** @typedef {import('yaml').CST.CollectionItem} CollectionItem */
 /** @typedef {import('yaml').CST.FlowCollection} FlowCollection */
@@ -139,7 +140,7 @@ function restricted(text, roots) {
  *
  * @see Yamlet.Internal.Parser.parseStream
  * @param {Node} n
- * @returns {Node[]}
+ * @returns {Scalar[]}
  */
 const scalarsOf = (n) =>
   n.kind === 'scalar'
@@ -208,7 +209,7 @@ function invalidCharacter(text, at) {
  * the package reads: see `afterKey` and `closing`.
  *
  * @see Yamlet.Internal.Parser.mkNode
- * @param {unknown} node
+ * @param {import('yaml').ParsedNode | null | undefined} node
  * @param {string} text
  * @param {number} indent The column of the block collection it is in.
  * @param {number} at

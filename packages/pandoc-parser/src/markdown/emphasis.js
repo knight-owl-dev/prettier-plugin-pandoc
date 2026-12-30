@@ -228,6 +228,7 @@ function doubled(c, extension, build) {
  */
 export const strikeout = doubled('~', 'strikeout', B.strikeout);
 
+/** @type {import('../ast/nodes.js').Attr} */
 const MARK = Object.freeze(['', Object.freeze(['mark']), Object.freeze([])]);
 
 /**

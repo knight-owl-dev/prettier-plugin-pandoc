@@ -22,13 +22,14 @@
  * tag kept where it is not the core schema's for the value.
  *
  * @see Yamlet.Value.Value
- * @typedef {null | boolean | bigint | {float: FloatValue} | string | {tag: string, value: Value}} Value
+ * @typedef {null | boolean | bigint | {float: FloatValue} | string} Untagged
+ * @typedef {Untagged | {tag: string, value: Untagged}} Value
  */
 
 /**
  * A value, and whether it is exact: a float past `MAX_EXPONENT` is not.
  *
- * @typedef {{value: Value, exact: boolean}} Resolved
+ * @typedef {{value: Untagged, exact: boolean}} Resolved
  */
 
 const CORE = 'tag:yaml.org,2002:';

@@ -29,7 +29,7 @@ import { keepContents } from './spans.js';
  * `value`, a block or list of blocks, with `visitor` applied throughout.
  *
  * @see Text.Pandoc.Walk.walk
- * @template T
+ * @template {Node | Node[]} T
  * @param {Visitor} visitor
  * @param {T} value
  * @returns {T}

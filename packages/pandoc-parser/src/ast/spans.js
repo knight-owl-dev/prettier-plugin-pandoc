@@ -5,6 +5,13 @@ import { Node, Row } from './nodes.js';
 /** @typedef {import('../source-text.js').SourceText} SourceText */
 
 /**
+ * What a list may carry besides its items: the text it was read from, and the
+ * columns its continuation lines were stripped of.
+ *
+ * @typedef {{contents?: SourceText, indent?: number}} ReadFrom
+ */
+
+/**
  * Give a list read again from extracted text that text, as it was read,
  * and for a list item's or definition's the columns its continuation lines
  * were stripped of: properties JSON leaves out. A frozen list goes without.
@@ -46,7 +53,7 @@ export function withIndent(list, indent) {
  *
  * @see none: Pandoc keeps no text a list was read from
  * @template {unknown[]} T
- * @param {unknown[]} from
+ * @param {unknown[] & ReadFrom} from
  * @param {T} to
  * @returns {T}
  */

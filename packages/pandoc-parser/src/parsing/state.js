@@ -13,6 +13,7 @@ import { lastStarting } from '../source-text.js';
 
 /** @typedef {import('../core.js').Context} Context */
 /** @template T @typedef {import('../core.js').Parser<T>} Parser */
+/** @typedef {import('../ast/nodes.js').Attr} Attr */
 /** @typedef {import('../options.js').ReaderOptions} ReaderOptions */
 
 /**
@@ -60,16 +61,9 @@ import { lastStarting } from '../source-text.js';
  *   HTML elements the text being read is known to leave unclosed.
  * @property {Map<string, import('../latex/parsing.js').Macro>} macros The
  *   TeX macros defined so far.
- * @property {Record<string, unknown>} meta The document's metadata so far.
+ * @property {Record<string, import('../metadata.js').MetaValue>} meta The document's metadata so far.
  * @property {Sources | null} sources The files the document joins, where
  *   it joins several.
- */
-
-/**
- * An element's identifier, classes and key-value pairs.
- *
- * @see Text.Pandoc.Definition.Attr
- * @typedef {[string, string[], [string, string][]]} Attr
  */
 
 /**

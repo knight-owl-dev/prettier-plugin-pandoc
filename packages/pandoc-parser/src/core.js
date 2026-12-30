@@ -23,11 +23,12 @@ export const FAIL = Symbol('FAIL');
  * @typedef {object} Context
  * @property {string} text
  * @property {number} pos An offset into `text`, in UTF-16 code units.
- * @property {unknown} state Parsec's user state.
+ * @property {import('./parsing/state.js').ParserState} state Parsec's user
+ *   state.
  * @property {number} [depth] How deep in text parsed again `text` is: what
  *   Parsec's source name tells apart, a chunk's being its parent's and
  *   `_chunk`.
- * @property {[string, unknown][]} [notesDefined] The notes a read of
+ * @property {[string, unknown[]][]} [notesDefined] The notes a read of
  *   extracted text defined, for `parseFromString` to map out.
  * @property {import('./logging.js').LogMessage[]} [log] What a Markdown read
  *   reports.
@@ -36,11 +37,19 @@ export const FAIL = Symbol('FAIL');
  */
 
 /**
+ * What a combinator needs of a parse: LaTeX's reads tokens, not text.
+ *
+ * @see Text.Parsec.Prim.State
+ * @typedef {{pos: number, state: unknown}} Cursor
+ */
+
+/**
  * A parser: its value, or `FAIL`; `ctx` is moved past what it read.
  *
  * @see Text.Parsec.Prim.ParsecT
  * @template T
- * @typedef {(ctx: Context) => T | typeof FAIL} Parser
+ * @template {Cursor} [C=Context]
+ * @typedef {(ctx: C) => T | typeof FAIL} Parser
  */
 
 /**
@@ -50,7 +59,7 @@ export const FAIL = Symbol('FAIL');
  * @template T
  * @param {Parser<T>} p
  * @param {string} text
- * @param {unknown} [state]
+ * @param {unknown} [state] The state `p` reads, if it reads any.
  * @returns {{value: T | typeof FAIL, pos: number, state: unknown}} On a
  *   failure, `pos` where it stopped: past 0 if it consumed.
  */
@@ -70,8 +79,9 @@ const EMPTY = Symbol('EMPTY');
  *
  * @see Text.Parsec.Prim.parserPlus
  * @template T
- * @param {Context} ctx
- * @param {Parser<T>} p
+ * @template {Cursor} [C=Context]
+ * @param {C} ctx
+ * @param {Parser<T, C>} p
  * @returns {T | typeof FAIL | typeof EMPTY}
  */
 function orEmpty(ctx, p) {
@@ -89,8 +99,9 @@ function orEmpty(ctx, p) {
  *
  * @see Text.Parsec.Prim.manyAccum
  * @template T
- * @param {Context} ctx
- * @param {Parser<T>} p
+ * @template {Cursor} [C=Context]
+ * @param {C} ctx
+ * @param {Parser<T, C>} p
  * @param {T[]} [xs]
  * @returns {boolean}
  */
@@ -114,7 +125,8 @@ function repeat(ctx, p, xs) {
  * round after it would do the same.
  *
  * @see none: Parsec loops forever there
- * @param {Context} ctx
+ * @template {Cursor} [C=Context]
+ * @param {C} ctx
  * @param {number} pos The position before the round.
  * @param {unknown} state The state before the round.
  * @param {string} name
@@ -131,8 +143,9 @@ function endless(ctx, pos, state, name) {
  * @see Text.Parsec.Combinator.sepBy
  * @see Text.Parsec.Combinator.sepEndBy
  * @template T
- * @param {Parser<T[]>} p
- * @returns {Parser<T[]>}
+ * @template {Cursor} [C=Context]
+ * @param {Parser<T[], C>} p
+ * @returns {Parser<T[], C>}
  */
 const orNone = (p) => (ctx) => {
   const xs = orEmpty(ctx, p);
@@ -144,8 +157,9 @@ const orNone = (p) => (ctx) => {
  *
  * @see [Text.Parsec.Prim.try]
  * @template T
- * @param {Parser<T>} p
- * @returns {Parser<T>}
+ * @template {Cursor} [C=Context]
+ * @param {Parser<T, C>} p
+ * @returns {Parser<T, C>}
  */
 export function attempt(p) {
   return (ctx) => {
@@ -163,9 +177,10 @@ export function attempt(p) {
  * Each parser in turn, while those before it fail without consuming.
  *
  * @see [Text.Parsec.Prim.<|>]
- * @template T
- * @param {...Parser<T>} ps
- * @returns {Parser<T>}
+ * @template {unknown[]} Ts
+ * @template {Cursor} [C=Context]
+ * @param {{[K in keyof Ts]: Parser<Ts[K], C>}} ps
+ * @returns {Parser<Ts[number], C>}
  */
 export function alt(...ps) {
   return (ctx) => {
@@ -182,8 +197,9 @@ export function alt(...ps) {
  *
  * @see Text.Parsec.Combinator.choice
  * @template T
- * @param {Parser<T>[]} ps
- * @returns {Parser<T>}
+ * @template {Cursor} [C=Context]
+ * @param {Parser<T, C>[]} ps
+ * @returns {Parser<T, C>}
  */
 export const choice = (ps) => alt(...ps);
 
@@ -193,8 +209,9 @@ export const choice = (ps) => alt(...ps);
  *
  * @see Text.Parsec.Prim.lookAhead
  * @template T
- * @param {Parser<T>} p
- * @returns {Parser<T>}
+ * @template {Cursor} [C=Context]
+ * @param {Parser<T, C>} p
+ * @returns {Parser<T, C>}
  */
 export function lookAhead(p) {
   return (ctx) => {
@@ -214,8 +231,9 @@ export function lookAhead(p) {
  * empty, so the `return ()` after it runs.
  *
  * @see Text.Parsec.Combinator.notFollowedBy
- * @param {Parser<unknown>} p
- * @returns {Parser<undefined>}
+ * @template {Cursor} [C=Context]
+ * @param {Parser<unknown, C>} p
+ * @returns {Parser<undefined, C>}
  */
 export function notFollowedBy(p) {
   return (ctx) => {
@@ -233,9 +251,10 @@ export function notFollowedBy(p) {
  *
  * @see Text.Parsec.Combinator.option
  * @template T, D
+ * @template {Cursor} [C=Context]
  * @param {D} x
- * @param {Parser<T>} p
- * @returns {Parser<T | D>}
+ * @param {Parser<T, C>} p
+ * @returns {Parser<T | D, C>}
  */
 export function option(x, p) {
   return (ctx) => {
@@ -249,8 +268,9 @@ export function option(x, p) {
  *
  * @see Text.Parsec.Combinator.optionMaybe
  * @template T
- * @param {Parser<T>} p
- * @returns {Parser<T | null>}
+ * @template {Cursor} [C=Context]
+ * @param {Parser<T, C>} p
+ * @returns {Parser<T | null, C>}
  */
 export const optionMaybe = (p) => option(null, p);
 
@@ -258,8 +278,9 @@ export const optionMaybe = (p) => option(null, p);
  * `p` or nothing, its value dropped.
  *
  * @see Text.Parsec.Combinator.optional
- * @param {Parser<unknown>} p
- * @returns {Parser<undefined>}
+ * @template {Cursor} [C=Context]
+ * @param {Parser<unknown, C>} p
+ * @returns {Parser<undefined, C>}
  */
 export function optional(p) {
   return (ctx) => (orEmpty(ctx, p) === FAIL ? FAIL : undefined);
@@ -271,8 +292,9 @@ export function optional(p) {
  *
  * @see Text.Parsec.Prim.many
  * @template T
- * @param {Parser<T>} p
- * @returns {Parser<T[]>}
+ * @template {Cursor} [C=Context]
+ * @param {Parser<T, C>} p
+ * @returns {Parser<T[], C>}
  */
 export function many(p) {
   return (ctx) => {
@@ -286,8 +308,9 @@ export function many(p) {
  *
  * @see Text.Parsec.Prim.many1
  * @template T
- * @param {Parser<T>} p
- * @returns {Parser<T[]>}
+ * @template {Cursor} [C=Context]
+ * @param {Parser<T, C>} p
+ * @returns {Parser<T[], C>}
  */
 export function many1(p) {
   return (ctx) => {
@@ -302,8 +325,9 @@ export function many1(p) {
  * `many`, the values dropped.
  *
  * @see Text.Parsec.Prim.skipMany
- * @param {Parser<unknown>} p
- * @returns {Parser<undefined>}
+ * @template {Cursor} [C=Context]
+ * @param {Parser<unknown, C>} p
+ * @returns {Parser<undefined, C>}
  */
 export function skipMany(p) {
   return (ctx) => (repeat(ctx, p) ? undefined : FAIL);
@@ -313,8 +337,9 @@ export function skipMany(p) {
  * `many1`, the values dropped.
  *
  * @see Text.Parsec.Combinator.skipMany1
- * @param {Parser<unknown>} p
- * @returns {Parser<undefined>}
+ * @template {Cursor} [C=Context]
+ * @param {Parser<unknown, C>} p
+ * @returns {Parser<undefined, C>}
  */
 export function skipMany1(p) {
   return (ctx) => (p(ctx) === FAIL || !repeat(ctx, p) ? FAIL : undefined);
@@ -326,9 +351,10 @@ export function skipMany1(p) {
  *
  * @see Text.Parsec.Combinator.manyTill
  * @template T
- * @param {Parser<T>} p
- * @param {Parser<unknown>} end
- * @returns {Parser<T[]>}
+ * @template {Cursor} [C=Context]
+ * @param {Parser<T, C>} p
+ * @param {Parser<unknown, C>} end
+ * @returns {Parser<T[], C>}
  */
 export function manyTill(p, end) {
   return (ctx) => {
@@ -350,9 +376,10 @@ export function manyTill(p, end) {
  *
  * @see Text.Parsec.Combinator.count
  * @template T
+ * @template {Cursor} [C=Context]
  * @param {number} n
- * @param {Parser<T>} p
- * @returns {Parser<T[]>}
+ * @param {Parser<T, C>} p
+ * @returns {Parser<T[], C>}
  */
 export function count(n, p) {
   return (ctx) => {
@@ -371,10 +398,11 @@ export function count(n, p) {
  *
  * @see Text.Parsec.Combinator.between
  * @template T
- * @param {Parser<unknown>} open
- * @param {Parser<unknown>} close
- * @param {Parser<T>} p
- * @returns {Parser<T>}
+ * @template {Cursor} [C=Context]
+ * @param {Parser<unknown, C>} open
+ * @param {Parser<unknown, C>} close
+ * @param {Parser<T, C>} p
+ * @returns {Parser<T, C>}
  */
 export function between(open, close, p) {
   return (ctx) => {
@@ -390,9 +418,10 @@ export function between(open, close, p) {
  *
  * @see Text.Parsec.Combinator.sepBy1
  * @template T
- * @param {Parser<T>} p
- * @param {Parser<unknown>} sep
- * @returns {Parser<T[]>}
+ * @template {Cursor} [C=Context]
+ * @param {Parser<T, C>} p
+ * @param {Parser<unknown, C>} sep
+ * @returns {Parser<T[], C>}
  */
 export function sepBy1(p, sep) {
   const next = (ctx) => (sep(ctx) === FAIL ? FAIL : p(ctx));
@@ -409,9 +438,10 @@ export function sepBy1(p, sep) {
  *
  * @see Text.Parsec.Combinator.sepBy
  * @template T
- * @param {Parser<T>} p
- * @param {Parser<unknown>} sep
- * @returns {Parser<T[]>}
+ * @template {Cursor} [C=Context]
+ * @param {Parser<T, C>} p
+ * @param {Parser<unknown, C>} sep
+ * @returns {Parser<T[], C>}
  */
 export const sepBy = (p, sep) => orNone(sepBy1(p, sep));
 
@@ -421,9 +451,10 @@ export const sepBy = (p, sep) => orNone(sepBy1(p, sep));
  * @see Text.Parsec.Combinator.endBy
  * @see Text.Parsec.Combinator.endBy1
  * @template T
- * @param {Parser<T>} p
- * @param {Parser<unknown>} sep
- * @returns {Parser<T>}
+ * @template {Cursor} [C=Context]
+ * @param {Parser<T, C>} p
+ * @param {Parser<unknown, C>} sep
+ * @returns {Parser<T, C>}
  */
 const ended = (p, sep) => (ctx) => {
   const x = p(ctx);
@@ -435,9 +466,10 @@ const ended = (p, sep) => (ctx) => {
  *
  * @see Text.Parsec.Combinator.endBy
  * @template T
- * @param {Parser<T>} p
- * @param {Parser<unknown>} sep
- * @returns {Parser<T[]>}
+ * @template {Cursor} [C=Context]
+ * @param {Parser<T, C>} p
+ * @param {Parser<unknown, C>} sep
+ * @returns {Parser<T[], C>}
  */
 export const endBy = (p, sep) => many(ended(p, sep));
 
@@ -446,9 +478,10 @@ export const endBy = (p, sep) => many(ended(p, sep));
  *
  * @see Text.Parsec.Combinator.endBy1
  * @template T
- * @param {Parser<T>} p
- * @param {Parser<unknown>} sep
- * @returns {Parser<T[]>}
+ * @template {Cursor} [C=Context]
+ * @param {Parser<T, C>} p
+ * @param {Parser<unknown, C>} sep
+ * @returns {Parser<T[], C>}
  */
 export const endBy1 = (p, sep) => many1(ended(p, sep));
 
@@ -458,9 +491,10 @@ export const endBy1 = (p, sep) => many1(ended(p, sep));
  *
  * @see Text.Parsec.Combinator.sepEndBy1
  * @template T
- * @param {Parser<T>} p
- * @param {Parser<unknown>} sep
- * @returns {Parser<T[]>}
+ * @template {Cursor} [C=Context]
+ * @param {Parser<T, C>} p
+ * @param {Parser<unknown, C>} sep
+ * @returns {Parser<T[], C>}
  */
 export function sepEndBy1(p, sep) {
   return (ctx) => {
@@ -486,9 +520,10 @@ export function sepEndBy1(p, sep) {
  *
  * @see Text.Parsec.Combinator.sepEndBy
  * @template T
- * @param {Parser<T>} p
- * @param {Parser<unknown>} sep
- * @returns {Parser<T[]>}
+ * @template {Cursor} [C=Context]
+ * @param {Parser<T, C>} p
+ * @param {Parser<unknown, C>} sep
+ * @returns {Parser<T[], C>}
  */
 export const sepEndBy = (p, sep) => orNone(sepEndBy1(p, sep));
 

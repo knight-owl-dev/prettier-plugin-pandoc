@@ -63,7 +63,7 @@ import { lookupTables, unresolved } from './references.js';
 /** @template T @typedef {import('../core.js').Parser<T>} Parser */
 /** @typedef {import('../ast/builder.js').Blocks} Blocks */
 /** @typedef {import('../ast/builder.js').Inlines} Inlines */
-/** @typedef {[string, string[], [string, string][]]} Attr */
+/** @typedef {import('../ast/nodes.js').Attr} Attr */
 /**
  * Inlines in brackets: the inlines, and the text read, from `from` to `to`.
  *
@@ -740,6 +740,7 @@ const autoLinkAt = attempt((ctx) => {
   const close = ctx.pos - 1;
   const extra = fromEntities(chars.join(''));
   const read = autoLinkAttributes(ctx);
+  /** @type {Attr} */
   const attr = read === FAIL ? ['', [found.cls], []] : read;
   const text = B.str(found.orig + extra, start + 1, close);
   const href = found.src + escapeURI(extra);
@@ -893,6 +894,7 @@ export function implicitFigure(img, start, end) {
         );
   const placement = kvs.find(([k]) => k === 'latex-placement');
   const imageKvs = kvs.filter(([k]) => k !== 'alt' && k !== 'latex-placement');
+  /** @type {Attr} */
   const figAttr = [ident, [], placement === undefined ? [] : [placement]];
   const captionStart = capt[0].start;
   const caption = B.simpleCaption(B.plain(capt, captionStart, capt.at(-1).end));
@@ -943,7 +945,7 @@ const optionalNewline = option(null, char('\n'));
  *
  * @see Text.Pandoc.Readers.Markdown.referenceKey
  * @see Text.Pandoc.Readers.Markdown.referenceTitle
- * @type {Parser<undefined>}
+ * @type {Parser<void>}
  */
 const lineSpace = (ctx) => {
   skipSpaces(ctx);
@@ -1114,6 +1116,7 @@ const referenceKeyAt = attempt((ctx) => {
   const start = ctx.pos;
   const ref = reference(ctx);
   if (ref === FAIL || colon(ctx) === FAIL) return FAIL;
+  /** @type {[number, number]} */
   const label = [start, ctx.pos];
   lineSpace(ctx);
   if (noBracket(ctx) === FAIL) return FAIL;
@@ -1132,6 +1135,7 @@ const referenceKeyAt = attempt((ctx) => {
   const end = ctx.pos;
   if (blanklines(ctx) === FAIL) return FAIL;
   const key = toKey(ref.raw);
+  /** @type {[[string, string], Attr]} */
   const value = [[escapeURI(trimEnd(src)), title], extractIdClass(attr)];
   const old = ctx.state.keys.get(key);
   const keys = ctx.state.keys.set(key, value);

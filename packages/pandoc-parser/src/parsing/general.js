@@ -566,7 +566,7 @@ function mapLogged(ctx, logged, toStart, toEnd) {
  *
  * @see none: spans are the port's own
  * @param {Context} ctx
- * @param {[string, unknown][]} defined Each label and contents defined.
+ * @param {[string, unknown[]][]} defined Each label and contents defined.
  * @param {(offset: number) => number} toStart
  * @param {(offset: number) => number} toEnd
  * @param {SourceText} source

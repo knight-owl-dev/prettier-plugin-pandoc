@@ -202,6 +202,7 @@ const pandocTitleBlock = whenEnabled('pandoc_title_block', (ctx) => {
     if (authors === FAIL) return FAIL;
     const date = option([], dateLine)(c);
     if (date === FAIL || optionalBlanklines(c) === FAIL) return FAIL;
+    /** @type {Record<string, import('../metadata.js').MetaValue>} */
     const meta = {};
     if (date.length > 0) meta.date = B.metaInlines(date);
     if (authors.length > 0) {

@@ -7,14 +7,17 @@
 
 import { describeNode, Failure, scalarValue } from './compose.js';
 
+/** @typedef {import('./compose.js').Mapping} Mapping */
 /** @typedef {import('./compose.js').Node} Node */
+/** @typedef {import('./compose.js').Scalar} Scalar */
 /** @typedef {import('./schema.js').Scientific} Scientific */
 
 /**
  * A decoded value, as Aeson's: a number is `{number}`, an object a `Map`
- * in the order its keys came.
+ * in the order its keys came. What a list or a `Map` holds is a `Value` too,
+ * typed `unknown`: TypeScript 6 takes no JSDoc type that holds itself.
  *
- * @typedef {null | boolean | string | {number: Scientific} | Value[] | Map<string, Value>} Value
+ * @typedef {null | boolean | string | {number: Scientific} | unknown[] | Map<string, unknown>} Value
  */
 
 // What a node that fails decodes to: its failures are in the list.
@@ -70,7 +73,7 @@ function parseValue(n, failures) {
  *
  * @see Text.Pandoc.Readers.Metadata.OrderedYaml
  * @see Text.Pandoc.MetaFields.fromList
- * @param {Node} n
+ * @param {Mapping} n
  * @param {Failure[]} failures
  * @returns {Map<string, Value> | typeof FAILED}
  */
