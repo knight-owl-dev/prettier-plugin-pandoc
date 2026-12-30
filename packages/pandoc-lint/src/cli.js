@@ -12,6 +12,7 @@ import { PANDOC_RELEASE } from '@knight-owl-llc/pandoc-parser/upstream';
 import manifest from '../package.json' with { type: 'json' };
 import { parse } from './cli/args.js';
 import { CliError } from './cli/error.js';
+import { decode } from './encoding.js';
 import { lint, lintShortcuts } from './index.js';
 
 try {
@@ -45,7 +46,7 @@ function run(argv) {
 
 function read(path) {
   try {
-    return { path, text: readFileSync(path, 'utf8') };
+    return { path, text: decode(readFileSync(path)) };
   } catch (e) {
     throw new CliError(`cannot read ${path}: ${e.code ?? e.message}`);
   }

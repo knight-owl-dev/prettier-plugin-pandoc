@@ -80,8 +80,12 @@ test('columns are code points', () => {
   ]);
 });
 
-test('control characters show in caret notation, a tab as is', () => {
+test('control characters show in caret notation or as U+FFFD, a tab as is', () => {
   assert.equal(printable('a\rb\x1bc\x7fd\te'), 'a^Mb^[c^?d\te');
+  assert.equal(
+    printable('\x80\x85\x9b\x9f\xa0'),
+    '\ufffd\ufffd\ufffd\ufffd\xa0',
+  );
 });
 
 test('relayed lines behind the quote bar, a final newline dropped', () => {

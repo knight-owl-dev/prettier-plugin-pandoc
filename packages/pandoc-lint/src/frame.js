@@ -3,7 +3,7 @@
 // first line, then each callout under a two-space gutter, in the manual's
 // order. Prose wraps at 80 columns, a column a code point; relayed text
 // keeps its lines behind a quote bar; control characters show in caret
-// notation.
+// notation, or as U+FFFD.
 //
 // @see https://keystone.knight-owl.dev/engine/diagnostics/
 
@@ -62,14 +62,16 @@ export function wrap(s, width, first, rest) {
 }
 
 /**
- * `line` with each control character but the tab in caret notation.
+ * `line` with each control character but the tab in caret notation, and one
+ * past ASCII, which has none, as U+FFFD, as Pandoc shows it.
  *
  * @param {string} line
  */
 export const printable = (line) =>
   // biome-ignore lint/suspicious/noControlCharactersInRegex: the characters it shows
-  line.replace(/[\0-\x08\x0a-\x1f\x7f]/g, (c) => {
+  line.replace(/[\0-\x08\x0a-\x1f\x7f-\x9f]/g, (c) => {
     const code = c.charCodeAt(0);
+    if (code > 0x7f) return '\ufffd';
     return code === 0x7f ? '^?' : `^${String.fromCharCode(code + 0x40)}`;
   });
 
