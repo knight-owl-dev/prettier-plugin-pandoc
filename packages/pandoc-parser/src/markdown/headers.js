@@ -15,12 +15,10 @@ import {
   notFollowedBy,
   option,
   skipMany,
-  skipMany1,
 } from '../core.js';
 import { unlogged } from '../logging.js';
 import {
   anyLine,
-  blankline,
   blanklines,
   isSpaceChar,
   lineEnd,
@@ -264,27 +262,28 @@ const setextText = inlinesBefore(setextHeaderEnd);
 const UNDERLINES = '=-';
 
 /**
- * The characters that underline a setext heading, looked for before its text is
- * read: one kind, or both.
+ * A setext heading's underline, one character repeated, and the blank lines
+ * after it: the character.
  *
  * @see Text.Pandoc.Readers.Markdown.setextUnderline
- * @type {import('../core.js').Parser<undefined>}
+ * @param {Context} ctx
+ * @returns {string | typeof FAIL}
  */
-const underlineChars = skipMany1(oneOf(UNDERLINES));
+function setextUnderline(ctx) {
+  const mark = ctx.text[ctx.pos];
+  if (!UNDERLINES.includes(mark)) return FAIL;
+  while (ctx.text[ctx.pos] === mark) ctx.pos++;
+  return blanklines(ctx) === FAIL ? FAIL : mark;
+}
 
 /**
  * A line, then an underline, ahead: no inlines are read in vain.
  *
  * @see Text.Pandoc.Readers.Markdown.setextHeader
- * @see Text.Pandoc.Readers.Markdown.setextUnderline
  * @type {import('../core.js').Parser<string>}
  */
 const underlined = lookAhead(
-  attempt((ctx) =>
-    anyLine(ctx) === FAIL || underlineChars(ctx) === FAIL
-      ? FAIL
-      : blankline(ctx),
-  ),
+  attempt((ctx) => (anyLine(ctx) === FAIL ? FAIL : setextUnderline(ctx))),
 );
 
 /**
@@ -301,11 +300,9 @@ export const setextHeader = attempt((ctx) => {
   if (text === FAIL) return FAIL;
   const attr = setextHeaderEnd(ctx);
   if (attr === FAIL) return FAIL;
-  const underline = ctx.text[ctx.pos];
-  if (!UNDERLINES.includes(underline)) return FAIL;
-  while (ctx.text[ctx.pos] === underline) ctx.pos++;
   const end = lineEnd(ctx.text, ctx.pos);
-  if (blanklines(ctx) === FAIL) return FAIL;
+  const underline = setextUnderline(ctx);
+  if (underline === FAIL) return FAIL;
   return heading(
     ctx,
     attr,
