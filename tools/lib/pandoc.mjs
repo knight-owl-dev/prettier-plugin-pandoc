@@ -2,8 +2,6 @@
 // process, and one through the CLI, which expands tabs before reading as
 // the Lua reader does not.
 
-// @ts-nocheck
-
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';

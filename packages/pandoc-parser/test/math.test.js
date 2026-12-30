@@ -1,7 +1,5 @@
 // TeX math, read as Pandoc reads it, its spans within their parents'.
 
-// @ts-nocheck
-
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readMarkdown, withoutSpans } from '../src/index.js';

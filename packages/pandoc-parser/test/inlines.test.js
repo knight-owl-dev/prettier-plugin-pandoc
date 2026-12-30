@@ -1,8 +1,6 @@
 // Inline lists joined as pandoc-types' `Semigroup Inlines` joins them: only
 // where two lists meet.
 
-// @ts-nocheck
-
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { B, Node, nullAttr, withoutSpans } from '../src/index.js';

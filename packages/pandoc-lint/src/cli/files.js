@@ -2,8 +2,6 @@
 // apart once open: links, letter case and `/dev/stdin` spell one file many
 // ways.
 
-// @ts-nocheck
-
 import {
   closeSync,
   constants,

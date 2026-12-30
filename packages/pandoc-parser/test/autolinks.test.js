@@ -1,7 +1,5 @@
 // Autolinks, read as Pandoc reads them, their spans within their parents'.
 
-// @ts-nocheck
-
 // cspell:ignore İmap
 
 import assert from 'node:assert/strict';

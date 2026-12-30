@@ -1,7 +1,5 @@
 // A document Pandoc fails to read: the error prettier frames, at what fails.
 
-// @ts-nocheck
-
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { stripVTControlCharacters } from 'node:util';

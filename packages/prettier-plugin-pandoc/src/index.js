@@ -6,8 +6,6 @@
 // spans, so the author's syntax survives what the AST drops. The output is
 // read again, and what reads differently prints as written (check.js).
 
-// @ts-nocheck
-
 import { DEFAULT_TAB_STOP } from '@knight-owl-llc/pandoc-parser';
 import { parse } from './parse.js';
 import { embed, print } from './print.js';

@@ -2,8 +2,6 @@
 // subscript. Their AST is Pandoc's, and their spans, at any depth, lie in
 // order within their parent's.
 
-// @ts-nocheck
-
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readMarkdown, withoutSpans } from '../src/index.js';

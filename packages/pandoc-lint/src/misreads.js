@@ -3,8 +3,6 @@
 // opener than its length shows. Found in the parser's read, so Pandoc's
 // rules decide, not a pattern.
 
-// @ts-nocheck
-
 import { readMarkdown } from '@knight-owl-llc/pandoc-parser';
 
 /** @typedef {import('@knight-owl-llc/pandoc-parser').Content} Content */

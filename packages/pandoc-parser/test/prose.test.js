@@ -1,8 +1,6 @@
 // Plain prose read as Pandoc reads it: words, spaces, line breaks and smart
 // punctuation, from the input Pandoc's CLI hands its reader.
 
-// @ts-nocheck
-
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readMarkdown, withoutSpans } from '../src/index.js';

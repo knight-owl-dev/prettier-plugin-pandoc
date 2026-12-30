@@ -8,8 +8,6 @@
 // MATCH keeps the cases whose name contains it; SHOW is how many differences
 // print.
 
-// @ts-nocheck
-
 import { spawn } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';

@@ -5,8 +5,6 @@
 //
 // BASE and HEAD are labels under `.scratch/bench/` or paths to results.
 
-// @ts-nocheck
-
 import { existsSync, readFileSync } from 'node:fs';
 
 const [base, head] = process.argv.slice(2).map((name) => {

@@ -1,7 +1,5 @@
 // Inline raw HTML, read as Pandoc reads it, its spans within their parents'.
 
-// @ts-nocheck
-
 // cspell:ignore notascheme
 
 import assert from 'node:assert/strict';

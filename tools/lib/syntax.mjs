@@ -1,8 +1,6 @@
 // The syntax of a JavaScript file, as prettier parses it: for the checks that
 // run in the ci-tools image, on the prettier installed there.
 
-// @ts-nocheck
-
 import { execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';

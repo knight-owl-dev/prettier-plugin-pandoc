@@ -2,8 +2,6 @@
 // misread (`misreads.js`). Rule ids are the types in kebab case; Pandoc's
 // INFO messages are `info`, off unless asked for.
 
-// @ts-nocheck
-
 /**
  * What a rule reads a message against: where an offset is, as
  * `path:line:column`; the source's text between two offsets; and the

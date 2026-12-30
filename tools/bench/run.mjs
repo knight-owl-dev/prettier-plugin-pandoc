@@ -9,8 +9,6 @@
 // WHAT: parser, plugin or all (default). LABEL names the result (default
 // HEAD).
 
-// @ts-nocheck
-
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import * as prettier from 'prettier';
 import { args, load } from '../lib/run.mjs';

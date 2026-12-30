@@ -1,8 +1,6 @@
 // Pandoc as the oracle: its AST of a document, which the port's must equal,
 // spans left out. Each format reads with Pandoc's default extensions.
 
-// @ts-nocheck
-
 import { spawnSync } from 'node:child_process';
 import {
   existsSync,

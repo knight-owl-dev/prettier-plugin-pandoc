@@ -1,8 +1,6 @@
 // Emphasis, strikeout, code spans, escapes and character references, read
 // as Pandoc reads them.
 
-// @ts-nocheck
-
 // cspell:ignore ngeqq
 
 import assert from 'node:assert/strict';

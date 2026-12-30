@@ -1,8 +1,6 @@
 // Metadata in Markdown, read as Pandoc reads it: the title block, and YAML
 // blocks decoded as yamlet decodes them, their values read again.
 
-// @ts-nocheck
-
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PandocParseError, readMarkdown, withoutSpans } from '../src/index.js';

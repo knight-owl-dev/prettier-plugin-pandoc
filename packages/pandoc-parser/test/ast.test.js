@@ -1,8 +1,6 @@
 // Documents built by hand serialize as Pandoc's JSON of the same text: the
 // node shapes, the enumerations and the records as Aeson encodes them.
 
-// @ts-nocheck
-
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {

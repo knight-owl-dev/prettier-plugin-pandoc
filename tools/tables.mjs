@@ -5,8 +5,6 @@
 //
 //   node tools/tables.mjs
 
-// @ts-nocheck
-
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';

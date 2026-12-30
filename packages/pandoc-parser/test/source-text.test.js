@@ -1,7 +1,5 @@
 // Extracted text and its way back to the offsets it was extracted from.
 
-// @ts-nocheck
-
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { SourceText } from '../src/source-text.js';

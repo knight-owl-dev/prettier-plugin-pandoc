@@ -1,8 +1,6 @@
 // BCP 47 tags parsed and rendered as unicode-collation's `Text.Collate.Lang`
 // does, its leniencies included.
 
-// @ts-nocheck
-
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {

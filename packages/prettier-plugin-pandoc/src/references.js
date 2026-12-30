@@ -4,8 +4,6 @@
 //
 // @see prettier's src/language-markdown/printer-markdown.js ("definition")
 
-// @ts-nocheck
-
 /**
  * A definition as the parser's read gives it: its span and each part's, a
  * title or attributes it lacks null.

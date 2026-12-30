@@ -8,8 +8,6 @@
 // current output under `.scratch/snapshots/` and prints a unified diff per
 // snapshot it differs from.
 
-// @ts-nocheck
-
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';

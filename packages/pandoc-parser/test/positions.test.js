@@ -1,8 +1,6 @@
 // Pandoc's JSON with source positions: where Pandoc's `sourcepos` puts each
 // element, and Pandoc's tree once they are removed.
 
-// @ts-nocheck
-
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';

@@ -1,8 +1,6 @@
 // Line and column of an offset, as Pandoc's input stream counts them: from
 // 1, a column per code point, a tab to the next stop at 1 plus a multiple of 4.
 
-// @ts-nocheck
-
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { positions } from '../src/index.js';

@@ -1,8 +1,6 @@
 // Inline links, images, bracketed spans and implicit figures, read as
 // Pandoc reads them, their spans within their parents'.
 
-// @ts-nocheck
-
 // cspell:ignore VBOR
 
 import assert from 'node:assert/strict';

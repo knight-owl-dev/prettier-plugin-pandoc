@@ -2,8 +2,6 @@
 // and back out, and a quote's contents read again are its blocks. A list
 // item's are read in a list item's context, which a fresh read lacks.
 
-// @ts-nocheck
-
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readMarkdown, withoutSpans } from '../src/index.js';
