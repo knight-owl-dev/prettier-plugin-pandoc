@@ -78,6 +78,8 @@ const CASES = {
     '\\NewDocumentCommand{\\foo}{>{\\SplitArgument{(999999999999)}{,}}m}{x}\n\\foo{a,b} y\n\n\\NewDocumentCommand{\\bar}{>{\\TrimSpaces}>{\\SplitArgument{999999999999}{,}}m O{z#1}}{x#2}\n\\bar{a,b}[q] y\n\n\\NewDocumentCommand{\\baz}{>{\\SplitArgument{999999999999}{,}}m}{x#2#1}\n\\baz{a,b} y',
   'a key value between a line separator and a byte order mark':
     '\\includegraphics[alt={ x\u2028 },width=\ufeff3in]{a.png}',
+  '1 and -1 to powers with no end':
+    '\\fpeval{1^(1/0)}; \\fpeval{1^(0/0)}; \\fpeval{(-1)^(1/0)}; \\fpeval{(-1)^(-1/0)}; \\fpeval{(-1)^(0/0)}; \\fpeval{1^(10^400)}; \\fpeval{max(0,1^(1/0))}; \\fpeval{2^(1/0)}; \\fpeval{1^2}; \\fpeval{(-1)^3}; \\fpeval{0^0}',
 };
 
 for (const [name, text] of Object.entries(CASES)) {

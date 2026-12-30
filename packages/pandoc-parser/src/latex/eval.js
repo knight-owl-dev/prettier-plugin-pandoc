@@ -275,6 +275,19 @@ function rounder(f, args) {
 }
 
 /**
+ * `x` to the power `y`. 1 to an infinite or `NaN` power is 1, and so is -1 to
+ * an infinite one: JavaScript has `NaN`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.evalFpeval
+ * @param {number} x
+ * @param {number} y
+ * @returns {number}
+ */
+function power(x, y) {
+  return x === 1 || (x === -1 && Math.abs(y) === Infinity) ? 1 : x ** y;
+}
+
+/**
  * A floating point expression's value: `+ - * / ^ ( )`, `**` for `^`,
  * decimal literals, `pi`, `deg` and functions, as a subset of `\fpeval`;
  * null where it will not evaluate.
@@ -316,7 +329,7 @@ export function evalFpeval(t0) {
     const j = skipWs(t, r[1]);
     if (t[j] !== '^') return r;
     const y = pow(j + 1);
-    return y === null ? null : [r[0] ** y[0], y[1]];
+    return y === null ? null : [power(r[0], y[0]), y[1]];
   };
   const factor = (i0) => {
     const i = skipWs(t, i0);
