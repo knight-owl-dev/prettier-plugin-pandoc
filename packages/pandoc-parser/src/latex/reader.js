@@ -154,6 +154,7 @@ import { tableEnvironments } from './table.js';
 /** @typedef {import('../ast/builder.js').Blocks} Blocks */
 /** @typedef {import('../collate/lang.js').Lang} Lang */
 /** @typedef {import('../parsing/state.js').Attr} Attr */
+/** @typedef {import('../ast/nodes.js').Caption} Caption */
 /** @typedef {import('../parsing/lists.js').ListAttributes} ListAttributes */
 /** @typedef {[string, string][]} KeyVals */
 
@@ -345,11 +346,13 @@ const commandAhead = (ctx) => {
 const makeAtLetterSection = attempt((ctx) => {
   if (controlSeq('makeatletter')(ctx) === FAIL) return FAIL;
   const part = alt(
-    (c) => (anyTokOf(c, 'Spaces') === FAIL ? FAIL : undefined),
-    (c) => (anyTokOf(c, 'Newline') === FAIL ? FAIL : undefined),
+    (/** @type {Context} */ c) =>
+      anyTokOf(c, 'Spaces') === FAIL ? FAIL : undefined,
+    (/** @type {Context} */ c) =>
+      anyTokOf(c, 'Newline') === FAIL ? FAIL : undefined,
     macroDef(() => []),
-    (c) => (environment(c) === FAIL ? FAIL : undefined),
-    (c) => (blockCommand(c) === FAIL ? FAIL : undefined),
+    (/** @type {Context} */ c) => (environment(c) === FAIL ? FAIL : undefined),
+    (/** @type {Context} */ c) => (blockCommand(c) === FAIL ? FAIL : undefined),
   );
   return manyTill(part, controlSeq('makeatother'))(ctx) === FAIL
     ? FAIL
@@ -395,7 +398,7 @@ const beginOrEndCommand = attempt((ctx) => {
  * section, a macro definition, or a command that reads a file.
  *
  * @see Text.Pandoc.Readers.LaTeX.rawLaTeXBlock
- * @type {Parser<[] | undefined>}
+ * @type {Parser<Blocks | undefined>}
  */
 const declarative = alt(
   makeAtLetterSection,
@@ -680,7 +683,9 @@ const singleQuote = alt(
  */
 function quoted(f, starter, ender) {
   const notEnder = notFollowedBy(ender);
-  const contents = many((ctx) => (notEnder(ctx) === FAIL ? FAIL : inline(ctx)));
+  const contents = many((/** @type {Context} */ ctx) =>
+    notEnder(ctx) === FAIL ? FAIL : inline(ctx),
+  );
   return (ctx) => {
     const start = ctx.state.at;
     const toks = starter(ctx);
@@ -1343,6 +1348,7 @@ const caseTransform = (kind, f) => (ctx) => {
   return ils === FAIL ? FAIL : caseTransformWith(excl, f, ils);
 };
 
+/** @type {Attr} */
 const NO_CASE_CHANGE = ['', ['nocasechange'], []];
 
 /**
@@ -1514,7 +1520,7 @@ const TITLE_STYLED = new Set(['Emph', 'Strong', 'Underline', 'SmallCaps']);
 const TITLE_CASE = new Map([
   ['ß', 'Ss'],
   ...['Ǆǅǆ', 'Ǉǈǉ', 'Ǌǋǌ', 'Ǳǲǳ'].flatMap((cs) =>
-    [...cs].map((c) => [c, cs[1]]),
+    [...cs].map(/** @returns {[string, string]} */ (c) => [c, cs[1]]),
   ),
   ['և', 'Եւ'],
   ['ﬀ', 'Ff'],
@@ -1605,7 +1611,7 @@ const fixPassthroughEscapes = (ils) =>
  * @returns {Inlines | typeof FAIL}
  */
 function hyperlink(ctx, start) {
-  return attempt((c) => {
+  return attempt((/** @type {Context} */ c) => {
     const src = braced(c);
     if (src === FAIL) return FAIL;
     const lab = tok(c);
@@ -1648,7 +1654,7 @@ const hyperrefURL = (ctx) => {
  * @returns {Inlines | typeof FAIL}
  */
 function hyperref(ctx, start) {
-  return attempt((c) => {
+  return attempt((/** @type {Context} */ c) => {
     const url = alt(hyperrefLabel, hyperrefURL)(c);
     if (url === FAIL) return FAIL;
     const ils = tok(c);
@@ -1665,7 +1671,7 @@ function hyperref(ctx, start) {
  * @returns {Inlines | typeof FAIL}
  */
 function hypertargetInline(ctx, start) {
-  return attempt((c) => {
+  return attempt((/** @type {Context} */ c) => {
     const ref = braced(c);
     if (ref === FAIL) return FAIL;
     const ils = tok(c);
@@ -1754,6 +1760,7 @@ const coloredInline = (stylename) => (ctx, start) => {
   if (color === FAIL) return FAIL;
   const ils = tok(ctx);
   if (ils === FAIL) return FAIL;
+  /** @type {Attr} */
   const attr = ['', [], [['style', `${stylename}: ${untokenize(color)}`]]];
   return B.spanWith(attr, ils, start, ctx.state.at);
 };
@@ -2178,7 +2185,12 @@ const inlineRule = rawInlineOr('rule', discarding(inTurn(skipopts, tok, tok)));
  * @type {[string, Command][]}
  */
 const REST_COMMANDS = [
-  ...TEXT_FONTS.map(([name, f]) => [name, extracting((ctx) => tok(ctx), f)]),
+  ...TEXT_FONTS.map(
+    /** @returns {[string, Command]} */ ([name, f]) => [
+      name,
+      extracting((ctx) => tok(ctx), f),
+    ],
+  ),
   [
     'texttt',
     wrapping(
@@ -2216,10 +2228,15 @@ const REST_COMMANDS = [
       return ils === FAIL ? FAIL : B.trimInlines(ils);
     },
   ],
-  ...[...BOXES, ['resizebox*', [braced, braced]]].map(([name, args]) => [
-    name,
-    rawInlineOr(name, boxed(args, boxContents)),
-  ]),
+  .../** @type {typeof BOXES} */ ([
+    ...BOXES,
+    ['resizebox*', [braced, braced]],
+  ]).map(
+    /** @returns {[string, Command]} */ ([name, args]) => [
+      name,
+      rawInlineOr(name, boxed(args, boxContents)),
+    ],
+  ),
   ['lettrine', rawInlineOr('lettrine', lettrine)],
   ['(', mathUntil(')', mathInline)],
   ['[', mathUntil(']', mathDisplay)],
@@ -2662,6 +2679,7 @@ const RELATIVE_UNITS = new Set(['\\textwidth', '\\linewidth', '\\textheight']);
  * @returns {Inlines}
  */
 function mkImage(ctx, options, src, start) {
+  /** @returns {[string, string]} */
   const replaceRelative = ([k, v]) => {
     const nu = numUnit(v);
     return nu !== null && RELATIVE_UNITS.has(nu[1])
@@ -2791,6 +2809,7 @@ function inputListing(ctx, start) {
     .slice(Math.max(0, firstline - 1))
     .slice(0, take)
     .join('\n');
+  /** @type {Attr} */
   const attr = [ident, [...byExtension, ...classes], kvs];
   return B.codeBlockWith(attr, code, start, ctx.state.at);
 }
@@ -2822,6 +2841,7 @@ function graphicsPath(ctx) {
   return [];
 }
 
+/** @type {Attr} */
 const UNNUMBERED = ['', ['unnumbered'], []];
 
 /**
@@ -2845,7 +2865,12 @@ const INLINE_COMMANDS = new Map([
   ...siunitxCommands(tok),
   ...citationCommands(inline),
   ...miscCommands,
-  ...MESSAGE_COMMANDS.map(([name, n]) => [name, discarding(count(n, braced))]),
+  ...MESSAGE_COMMANDS.map(
+    /** @returns {[string, Command]} */ ([name, n]) => [
+      name,
+      discarding(count(n, braced)),
+    ],
+  ),
   ...accentCommands(tok),
 ]);
 
@@ -2880,12 +2905,24 @@ const BLOCK_COMMANDS = new Map([
       inTurn(definitionArg, skipopts, definitionArg),
     ),
   ],
-  ...[['texttt', code], ['underline', B.underline], ...TEXT_FONTS].map(
-    ([name, f]) => [name, fontBlocks(f)],
+  .../** @type {typeof TEXT_FONTS} */ ([
+    ['texttt', code],
+    ['underline', B.underline],
+    ...TEXT_FONTS,
+  ]).map(
+    /** @returns {[string, BlockCommand]} */ ([name, f]) => [
+      name,
+      fontBlocks(f),
+    ],
   ),
   ...['tcolorbox', 'tcbox', 'tcblisting', 'tcbinputlisting']
     .flatMap((box) => [`new${box}`, `renew${box}`])
-    .map((name) => [name, packageDefinition(name, tcolorboxDefinition)]),
+    .map(
+      /** @returns {[string, BlockCommand]} */ (name) => [
+        name,
+        packageDefinition(name, tcolorboxDefinition),
+      ],
+    ),
   ['par', (ctx) => (skipopts(ctx) === FAIL ? FAIL : [])],
   ['addtocounter', addtocounter],
   ['parbox', parbox],
@@ -2896,7 +2933,12 @@ const BLOCK_COMMANDS = new Map([
   ],
   ['hbox', hboxBlocks],
   ['mbox', hboxBlocks],
-  ...BOXES.map(([name, args]) => [name, boxed(args, boxBlocks)]),
+  ...BOXES.map(
+    /** @returns {[string, BlockCommand]} */ ([name, args]) => [
+      name,
+      boxed(args, boxBlocks),
+    ],
+  ),
   ['title', metaTokOr('title', groupedInlines)],
   ['subtitle', metaTok('subtitle')],
   ['author', skipping(authors)],
@@ -3082,6 +3124,7 @@ const ENVIRONMENTS = new Map([
       if (!enabled(ctx, 'literate_haskell')) return FAIL;
       const code = verbEnv('code')(ctx);
       if (code === FAIL) return FAIL;
+      /** @type {Attr} */
       const attr = ['', ['haskell', 'literate'], []];
       return B.codeBlockWith(attr, code, start, ctx.state.at);
     },
@@ -3132,14 +3175,14 @@ const ENVIRONMENTS = new Map([
  */
 function metaTokOr(field, p) {
   return alt(
-    (ctx) => {
+    /** @type {Parser<[]>} */ (ctx) => {
       if (skipopts(ctx) === FAIL) return FAIL;
       const ils = p(ctx);
       if (ils === FAIL) return FAIL;
       addMeta(ctx, field, B.metaInlines(ils));
       return [];
     },
-    (ctx) => {
+    /** @type {Parser<[]>} */ (ctx) => {
       const bs = groupedBlock(ctx);
       if (bs === FAIL) return FAIL;
       addMeta(ctx, field, B.metaBlocks(bs));
@@ -3198,12 +3241,12 @@ function tcolorboxDefinition(ctx) {
 function centerline(ctx, start) {
   if (skipopts(ctx) === FAIL) return FAIL;
   return alt(
-    (c) => {
+    (/** @type {Context} */ c) => {
       const bs = hboxBlocks(c);
       if (bs === FAIL) return FAIL;
       return B.divWith(['', ['center'], []], bs, start, c.state.at);
     },
-    (c) => centered(c, start),
+    (/** @type {Context} */ c) => centered(c, start),
   )(ctx);
 }
 
@@ -3256,7 +3299,9 @@ function authors(ctx) {
 function andList(field) {
   const and = controlSeq('and');
   const notAnd = notFollowedBy(and);
-  const partBlocks = many1((ctx) => (notAnd(ctx) === FAIL ? FAIL : block(ctx)));
+  const partBlocks = many1((/** @type {Context} */ ctx) =>
+    notAnd(ctx) === FAIL ? FAIL : block(ctx),
+  );
   const onePart = (ctx) => {
     const bs = partBlocks(ctx);
     return bs === FAIL ? FAIL : blocksToInlines(bs.flat());
@@ -3415,9 +3460,9 @@ function closing(ctx, start) {
  * @type {Parser<Blocks>}
  */
 function parbox(ctx) {
-  return attempt((c) => (optsThenBraced(c) === FAIL ? FAIL : blockGroup(c)))(
-    ctx,
-  );
+  return attempt((/** @type {Context} */ c) =>
+    optsThenBraced(c) === FAIL ? FAIL : blockGroup(c),
+  )(ctx);
 }
 
 /**
@@ -3519,7 +3564,7 @@ function skipSameFileToks(ctx) {
  * @returns {Blocks | typeof FAIL}
  */
 function hypertargetBlock(ctx, start) {
-  return attempt((c) => {
+  return attempt((/** @type {Context} */ c) => {
     const ref = braced(c);
     if (ref === FAIL) return FAIL;
     const name = untokenize(ref);
@@ -3548,12 +3593,13 @@ function hypertargetBlock(ctx, start) {
 function coloredBlock(stylename) {
   const notInlines = notFollowedBy(groupedInlines);
   return (ctx, start) =>
-    attempt((c) => {
+    attempt((/** @type {Context} */ c) => {
       if (skipopts(c) === FAIL) return FAIL;
       const color = braced(c);
       if (color === FAIL || notInlines(c) === FAIL) return FAIL;
       const bs = groupedBlock(c);
       if (bs === FAIL) return FAIL;
+      /** @type {Attr} */
       const attr = ['', [], [['style', `${stylename}: ${untokenize(color)}`]]];
       return B.divWith(attr, bs, start, c.state.at);
     })(ctx);
@@ -3595,7 +3641,7 @@ function preamble(ctx) {
  * @type {Parser<[]>}
  */
 function filecontents(ctx) {
-  return attempt((c) => {
+  return attempt((/** @type {Context} */ c) => {
     if (controlSeq('begin')(c) === FAIL) return FAIL;
     const nameToks = braced(c);
     if (nameToks === FAIL) return FAIL;
@@ -3611,7 +3657,7 @@ function filecontents(ctx) {
       txt,
     );
     updateLaTeXState(c, { fileContents });
-    return [];
+    return /** @type {[]} */ ([]);
   })(ctx);
 }
 
@@ -3642,7 +3688,9 @@ const closingPunct = optional(symbolIn('.:;?!'));
  */
 function blockquote(cvariant, mblang) {
   const citation = cites((ctx) => inline(ctx), { t: 'NormalCitation' }, false);
-  const optionalText = option(null, (c) => bracketedInlines(c));
+  const optionalText = option(null, (/** @type {Context} */ c) =>
+    bracketedInlines(c),
+  );
   return (ctx, start) => {
     const from = ctx.state.at;
     let citepar = [];
@@ -3995,7 +4043,7 @@ export const blockCommand = attempt((ctx) => {
   };
   const rawDefiniteBlock = (c) =>
     isBlockCommand(name) ? rawContents(c) : FAIL;
-  const rawMaybeBlock = attempt((c) => {
+  const rawMaybeBlock = attempt((/** @type {Context} */ c) => {
     if (isInlineCommand(name)) return FAIL;
     const curr = rawContents(c);
     if (curr === FAIL) return FAIL;
@@ -4164,7 +4212,9 @@ const dropImageCaption = (x) => {
  */
 const figureContent = many(
   alt(
-    attempt((ctx) => (label(ctx) === FAIL ? FAIL : null)),
+    attempt((/** @type {Context} */ ctx) =>
+      label(ctx) === FAIL ? FAIL : null,
+    ),
     (ctx) => block(ctx),
   ),
 );
@@ -4179,8 +4229,8 @@ const figureContent = many(
  * @returns {BlockCommand}
  */
 function figureEnv(name, sub) {
-  const figure = attempt((ctx) => {
-    const hint = option('', (c) => {
+  const figure = attempt((/** @type {Context} */ ctx) => {
+    const hint = option('', (/** @type {Context} */ c) => {
       const t = bracketedToks(c);
       return t === FAIL ? FAIL : untokenize(t);
     })(ctx);
@@ -4204,8 +4254,13 @@ function figureEnv(name, sub) {
         ),
       });
     }
+    /** @type {KeyVals} */
     const kvs = hint === '' ? [] : [['latex-placement', hint]];
-    return [[lastLabel ?? '', [], kvs], caption ?? B.emptyCaption, content];
+    return /** @type {[Attr, Caption, Blocks]} */ ([
+      [lastLabel ?? '', [], kvs],
+      caption ?? B.emptyCaption,
+      content,
+    ]);
   });
   const body = sub
     ? (ctx) =>
@@ -4279,6 +4334,7 @@ function fancyverbEnv(name) {
     const options = optionalKeyvals(ctx);
     if (options === FAIL) return FAIL;
     const numbered = options.find(([k]) => k === 'numbers')?.[1] === 'left';
+    /** @type {Attr} */
     const attr = ['', numbered ? ['numberLines'] : [], renamedKvs(options)];
     const code = verbEnv(name)(ctx);
     return code === FAIL
@@ -4534,9 +4590,12 @@ const enumerateItems = listenv('enumerate', many(item));
  * @returns {Blocks | typeof FAIL}
  */
 function orderedListEnv(ctx, start) {
-  return attempt((c) => {
+  return attempt((/** @type {Context} */ c) => {
     if (spaces(c) === FAIL) return FAIL;
-    const marker = option([1, DefaultStyle, DefaultDelim], markerSpec)(c);
+    const marker = option(
+      /** @type {ListAttributes} */ ([1, DefaultStyle, DefaultDelim]),
+      markerSpec,
+    )(c);
     if (marker === FAIL || spaces(c) === FAIL) return FAIL;
     if (itemindent(c) === FAIL || spaces(c) === FAIL) return FAIL;
     const first = setcounter(c);
@@ -4728,6 +4787,7 @@ const ctrlSeqBlock = alt(
 export function block(ctx) {
   const tk = peekTok(ctx);
   if (tk === FAIL) return FAIL;
+  /** @type {Parser<Blocks>} */
   let first;
   switch (tk.type) {
     case 'Newline':
@@ -4747,7 +4807,8 @@ export function block(ctx) {
   return alt(
     first,
     paragraph,
-    (c) => (closedGroupAhead(c) === FAIL ? FAIL : groupedBlocks(c)),
+    (/** @type {Context} */ c) =>
+      closedGroupAhead(c) === FAIL ? FAIL : groupedBlocks(c),
     unmatchedGroupDelimiter,
   )(ctx);
 }

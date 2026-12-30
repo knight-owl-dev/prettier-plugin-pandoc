@@ -374,7 +374,9 @@ export function evalFpeval(t0) {
     return [Number(ds + expt), j];
   };
   // Comma-separated arguments to `)`.
+  /** @returns {[number[], number] | null} */
   const fnArgs = (i) => {
+    /** @type {number[]} */
     const xs = [];
     for (let j = i; ; ) {
       const r = expr(j);

@@ -179,7 +179,8 @@ export function attempt(p) {
  * @see [Text.Parsec.Prim.<|>]
  * @template {unknown[]} Ts
  * @template {Cursor} [C=Context]
- * @param {{[K in keyof Ts]: Parser<Ts[K], C>}} ps
+ * @param {{[K in keyof Ts]: Parser<Ts[K], C>} & Parser<unknown, C>[]} ps The
+ *   second type is where TypeScript finds `C`: a mapped one gives none.
  * @returns {Parser<Ts[number], C>}
  */
 export function alt(...ps) {

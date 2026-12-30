@@ -129,10 +129,12 @@ const foreignlanguage = (tok) => (ctx, start) => {
 export const inlineLanguageCommands = (tok) =>
   new Map([
     ['foreignlanguage', foreignlanguage(tok)],
-    ...[...POLYGLOSSIA].map(([name, f]) => [
-      `text${name}`,
-      inlineLanguage(tok, f),
-    ]),
+    ...[...POLYGLOSSIA].map(
+      /** @returns {[string, Command]} */ ([name, f]) => [
+        `text${name}`,
+        inlineLanguage(tok, f),
+      ],
+    ),
   ]);
 
 /**
@@ -365,7 +367,12 @@ export const POLYGLOSSIA = new Map([
     ['ukrainian', 'uk'],
     ['urdu', 'ur'],
     ['vietnamese', 'vi'],
-  ].map(([name, code]) => [name, () => simpleLang(code)]),
+  ].map(
+    /** @returns {[string, (o: string) => Lang]} */ ([name, code]) => [
+      name,
+      () => simpleLang(code),
+    ],
+  ),
 ]);
 
 /**

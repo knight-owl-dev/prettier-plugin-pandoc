@@ -34,6 +34,9 @@ import { addMetaField, strip, uniqueIdent } from '../shared.js';
 import { evalFpeval, evalInteval } from './eval.js';
 
 /** @typedef {import('../tex.js').Tok} Tok */
+/** @typedef {import('../tex.js').CtrlSeqTok} CtrlSeqTok */
+/** @typedef {import('../ast/nodes.js').Caption} Caption */
+/** @typedef {import('../metadata.js').MetaValue} MetaValue */
 /** @template T @typedef {import('../core.js').Parser<T>} TextParser */
 /** @typedef {import('../common-state.js').CommonState} CommonState */
 /** @typedef {import('../options.js').ReaderOptions} ReaderOptions */
@@ -444,7 +447,7 @@ export function incrementDottedNum(level, ns) {
  * @see Text.Pandoc.Readers.LaTeX.Parsing.LaTeXState
  * @typedef {object} LaTeXState
  * @property {ReaderOptions} options
- * @property {Record<string, {t: string, c: unknown}>} meta
+ * @property {Record<string, MetaValue>} meta
  * @property {'NoQuote' | 'InSingleQuote' | 'InDoubleQuote'} quoteContext
  * @property {Map<string, Macro>[]} macros A table per open group, innermost
  *   first.
@@ -452,8 +455,7 @@ export function incrementDottedNum(level, ns) {
  * @property {Set<string>} identifiers Those headings have taken.
  * @property {boolean} verbatimMode Whether macros are left unexpanded.
  * @property {boolean} mathMode
- * @property {[Inlines | null, Blocks] | null} caption The last `\caption`: its
- *   short form, null for none, and its text.
+ * @property {Caption | null} caption The last `\caption`.
  * @property {boolean} inListItem
  * @property {boolean} inTableCell
  * @property {number[]} lastHeaderNum
@@ -549,7 +551,7 @@ export const defaultLaTeXState = (options) => ({
  * @property {number} pos How many tokens are read, which is how Parsec tells
  *   consuming from not.
  * @property {LPState} state
- * @property {CommonState} [common] The run's state, which backtracking
+ * @property {CommonState} common The run's state, which backtracking
  *   leaves alone.
  */
 
@@ -572,8 +574,8 @@ const NO_RAW = { rawToks: null, rawCount: 0, rawScopes: 0 };
  * @see Text.Parsec.Prim.runParserT
  * @param {TokList} input
  * @param {LaTeXState} s
- * @param {number} [end]
- * @param {CommonState} [common]
+ * @param {number | undefined} end
+ * @param {CommonState} common
  * @returns {LPContext}
  */
 export function lpContext(input, s, end, common) {
@@ -601,6 +603,7 @@ export function lpContext(input, s, end, common) {
  * @see Text.Parsec.Prim.updateState
  * @param {LPContext} ctx
  * @param {Partial<LaTeXState>} fields
+ * @returns {undefined}
  */
 export function updateLaTeXState(ctx, fields) {
   ctx.state = { ...ctx.state, s: { ...ctx.state.s, ...fields } };
@@ -624,15 +627,16 @@ export const setInput = (ctx, input, expanded) => {
  * the end; the token recorded by every open `withRaw`.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.satisfyTok
- * @param {(tok: Tok) => boolean} f
- * @returns {Parser<Tok>}
+ * @template {Tok} [T=Tok]
+ * @param {((tok: Tok) => tok is T) | ((tok: Tok) => boolean)} f
+ * @returns {Parser<NoInfer<T>>} A plain test tells nothing of the token.
  */
 export function satisfyTok(f) {
   return (ctx) => {
     doMacros(ctx);
     const cell = ctx.state.input;
     if (cell === null || !f(cell.tok)) return FAIL;
-    const tok = cell.tok;
+    const tok = /** @type {T} */ (cell.tok); // `f` holds of it
     const rest = tail(cell);
     const after = rest?.tok;
     const st = ctx.state;
@@ -825,9 +829,10 @@ export const withRaw = (parser) => (ctx) => {
  * nothing there.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.setpos
+ * @template {{type: import('../tex.js').TokType, text: string}} T
  * @param {Place} at
- * @param {Pick<Tok, 'type' | 'text' | 'name' | 'arg'>} tok
- * @returns {Tok}
+ * @param {T} tok
+ * @returns {T & import('../tex.js').TokText}
  */
 const setpos = (at, tok) => ({
   ...tok,
@@ -1268,10 +1273,13 @@ const upTo = (pattern) =>
  * @returns {Parser<Tok[]>}
  */
 const delimitedArg = (pattern) => {
-  const part = alt(rawGroup, (ctx) => {
-    const t = argTok(pattern)(ctx);
-    return t === FAIL ? FAIL : [null, [t]];
-  });
+  const part = alt(
+    rawGroup,
+    /** @type {Parser<[null, Tok[]]>} */ (ctx) => {
+      const t = argTok(pattern)(ctx);
+      return t === FAIL ? FAIL : [null, [t]];
+    },
+  );
   return attempt((ctx) => {
     const parts = manyTill(part, matchPattern(pattern))(ctx);
     if (parts === FAIL) return FAIL;
@@ -1344,7 +1352,7 @@ function getargs(num, argmap, specs) {
           break;
         }
         case 'BoolArg': {
-          const yes = option(false, (c) =>
+          const yes = option(false, (/** @type {LPContext} */ c) =>
             afterSp(spec.skipSp, matchTok(spec.tok))(c) === FAIL ? FAIL : true,
           )(ctx);
           const value = yes ? 'BooleanTrue' : 'BooleanFalse';
@@ -1395,17 +1403,17 @@ function getargs(num, argmap, specs) {
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.getargs
  * @param {[Tok, Tok[] | null][]} embs Each one's token and default.
- * @returns {Parser<Map<number, Tok[]>>}
+ * @returns {(ctx: LPContext) => Map<number, Tok[]>} A parser that never fails.
  */
 function grabEmbellishments(embs) {
   return (ctx) => {
     const seen = new Map();
     while (seen.size < embs.length) {
-      const got = attempt((c) => {
+      const got = attempt((/** @type {LPContext} */ c) => {
         if (sp(c) === FAIL) return FAIL;
         const i = alt(
           ...embs
-            .map(([t], j) => [t, j])
+            .map(/** @returns {[Tok, number]} */ ([t], j) => [t, j])
             .filter(([, j]) => !seen.has(j))
             .map(
               ([t, j]) =>
@@ -1480,6 +1488,7 @@ function trySpecialMacro(ctx, name, rest) {
       const expanded = doMacrosOn(ctx, 1, rest);
       const w = expanded?.tok;
       if (w?.type === 'Word' && isAlphaNum([...w.text][0] ?? '')) {
+        /** @type {Tok} */
         const space = { ...w, type: 'Spaces', text: ' ', end: w.start };
         return { tok: space, next: expanded };
       }
@@ -1611,6 +1620,7 @@ function doIf(ctx, b, rest) {
  * @returns {[Tok[], Tok[], TokList] | typeof FAIL}
  */
 function splitConditional(conditionals, list) {
+  /** @type {Tok[][]} */
   const branches = [[]];
   let depth = 0;
   for (let cell = list; cell !== null; cell = tail(cell)) {
@@ -1796,16 +1806,18 @@ const isBlankArg = (toks) => toks.every(isSpaceLike);
  * @type {Map<string, Parser<TokList>>}
  */
 const XPARSE_IFS = new Map(
-  [
+  /** @type {[string, (toks: Tok[]) => boolean][]} */ ([
     ['NoValue', isNoValueArg],
     ['Value', (ts) => !isNoValueArg(ts)],
     ['Boolean', isBooleanTrueArg],
     ['Blank', isBlankArg],
-  ].flatMap(([kind, test]) => [
-    [`If${kind}TF`, xparseIf(test, true, true)],
-    [`If${kind}T`, xparseIf(test, true, false)],
-    [`If${kind}F`, xparseIf(test, false, true)],
-  ]),
+  ]).flatMap(
+    /** @returns {[string, Parser<TokList>][]} */ ([kind, test]) => [
+      [`If${kind}TF`, xparseIf(test, true, true)],
+      [`If${kind}T`, xparseIf(test, true, false)],
+      [`If${kind}F`, xparseIf(test, false, true)],
+    ],
+  ),
 );
 
 /**
@@ -1979,7 +1991,7 @@ function handleEval(ctx, evaluator, rest) {
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.isCtrlSeq
  * @param {Tok} t
- * @returns {boolean}
+ * @returns {t is CtrlSeqTok}
  */
 const isCtrlSeq = (t) => t.type === 'CtrlSeq';
 
@@ -2015,7 +2027,7 @@ export const isWordTok = (t) => t.type === 'Word';
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.isArgTok
  * @param {Tok} t
- * @returns {boolean}
+ * @returns {t is import('../tex.js').ArgTok & {type: 'Arg'}}
  */
 export const isArgTok = (t) => t.type === 'Arg';
 
@@ -2041,7 +2053,7 @@ const isCommentTok = (t) => t.type === 'Comment';
  * Any control sequence.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.anyControlSeq
- * @type {Parser<Tok>}
+ * @type {Parser<CtrlSeqTok>}
  */
 export const anyControlSeq = satisfyTok(isCtrlSeq);
 
@@ -2097,7 +2109,7 @@ export const spaces1 = skipMany1(spaceLike);
 /**
  * The parsers `controlSeq` has made, by name.
  *
- * @type {Map<string, Parser<Tok>>}
+ * @type {Map<string, Parser<CtrlSeqTok>>}
  */
 const controlSeqs = new Map();
 
@@ -2106,12 +2118,15 @@ const controlSeqs = new Map();
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.controlSeq
  * @param {string} name
- * @returns {Parser<Tok>}
+ * @returns {Parser<CtrlSeqTok>}
  */
 export function controlSeq(name) {
   let p = controlSeqs.get(name);
   if (p === undefined) {
-    p = satisfyTok((t) => t.type === 'CtrlSeq' && t.name === name);
+    p = satisfyTok(
+      /** @returns {t is CtrlSeqTok} */ (t) =>
+        t.type === 'CtrlSeq' && t.name === name,
+    );
     controlSeqs.set(name, p);
   }
   return p;
@@ -2248,9 +2263,9 @@ const spacesOrComments = skipMany(alt(whitespace, comment));
  */
 export const sp = (ctx) => {
   if (optional(spacesOrComments)(ctx) === FAIL) return FAIL;
-  return optional((c) => (endline(c) === FAIL ? FAIL : spacesOrComments(c)))(
-    ctx,
-  );
+  return optional((/** @type {LPContext} */ c) =>
+    endline(c) === FAIL ? FAIL : spacesOrComments(c),
+  )(ctx);
 };
 
 /**
@@ -2285,7 +2300,9 @@ export const singleChar = alt(singleCharTok, (ctx) => {
   if (t === FAIL) return FAIL;
   const first = characterAt(t.text, 0);
   const split = t.start + first.length;
+  /** @type {Tok} */
   const head = { ...t, text: first, end: split };
+  /** @type {Tok} */
   const rest = {
     ...t,
     text: t.text.slice(first.length),
@@ -2400,9 +2417,9 @@ export const egroup = (ctx) => {
  */
 export function grouped(parser, mconcat) {
   const body = manyTill(parser, egroup);
-  const self = attempt((ctx) => {
+  const self = attempt((/** @type {LPContext} */ ctx) => {
     if (bgroup(ctx) === FAIL) return FAIL;
-    const inner = attempt((c) => {
+    const inner = attempt((/** @type {LPContext} */ c) => {
       const x = self(c);
       return x === FAIL || egroup(c) === FAIL ? FAIL : x;
     })(ctx);
@@ -2500,6 +2517,7 @@ function retokenizeComment(ctx) {
   const shifted = [
     ...tokenize(t.text, 1, { line: t.line, column: t.column + 1 }),
   ].map((x) => ({ ...x, start: t.start + x.start, end: t.start + x.end }));
+  /** @type {Tok} */
   const percent = { ...t, type: 'Symbol', text: '%', end: t.start + 1 };
   setInput(
     ctx,
@@ -2629,6 +2647,7 @@ export const verbTok = (stopchar) => (ctx) => {
   // A token from an expansion spans nothing; its pieces neither.
   const at = (k) => (t.end === t.start ? t.start : t.start + k);
   const stopAt = at(t1.length);
+  /** @type {Tok} */
   const stop = {
     type: 'Symbol',
     text: stopchar,
@@ -2662,19 +2681,19 @@ function delimitedToks(open, close) {
   const [opening, closing] = [matchTok(open), matchTok(close)];
   // A part and how it moves the depth.
   const part = alt(
-    (ctx) => {
+    /** @type {Parser<[number, Tok[]]>} */ (ctx) => {
       const r = rawGroup(ctx);
       return r === FAIL ? FAIL : [0, r[1]];
     },
-    (ctx) => {
+    /** @type {Parser<[number, Tok[]]>} */ (ctx) => {
       const t = closing(ctx);
       return t === FAIL ? FAIL : [-1, [t]];
     },
-    (ctx) => {
+    /** @type {Parser<[number, Tok[]]>} */ (ctx) => {
       const t = opening(ctx);
       return t === FAIL ? FAIL : [1, [t]];
     },
-    (ctx) => {
+    /** @type {Parser<[number, Tok[]]>} */ (ctx) => {
       const t = anyTok(ctx);
       return t === FAIL ? FAIL : [0, [t]];
     },
@@ -2922,6 +2941,7 @@ const isSym = (t, s) => t.type === 'Symbol' && t.text === s;
  * @returns {Tok[][]}
  */
 function splitToksOn(d, ts) {
+  /** @type {Tok[][]} */
   const out = [[]];
   let depth = 0;
   for (const t of ts) {
@@ -3057,7 +3077,9 @@ const nextTrueUnit = optional(
  */
 export const dimenarg = attempt((ctx) => {
   if (optional(sp)(ctx) === FAIL) return FAIL;
-  const eq = option(false, (c) => (symbol('=')(c) === FAIL ? FAIL : true))(ctx);
+  const eq = option(false, (/** @type {LPContext} */ c) =>
+    symbol('=')(c) === FAIL ? FAIL : true,
+  )(ctx);
   const signed = signs(ctx);
   if (signed === FAIL) return FAIL;
   if (signed.length > 0 && optional(sp)(ctx) === FAIL) return FAIL;
@@ -3067,7 +3089,9 @@ export const dimenarg = attempt((ctx) => {
   const s2 = option('', decimals)(ctx);
   if (eq === FAIL || s1 === FAIL || s2 === FAIL) return FAIL;
   const s = s1 + s2;
-  const [, num, rest] = /^([0-9.]*)(.*)$/s.exec(s);
+  const [, num, rest] = /** @type {RegExpExecArray} */ (
+    /^([0-9.]*)(.*)$/s.exec(s) // matches any text
+  );
   if (num.length === 0) return FAIL;
   if (rest.startsWith('true')) {
     if (trueUnit(ctx, rest.slice(4)) === FAIL) return FAIL;
@@ -3203,7 +3227,7 @@ const valueEnd = lookAhead((ctx) =>
  * @type {Parser<string>}
  */
 const value = alt(
-  attempt((ctx) => {
+  attempt((/** @type {LPContext} */ ctx) => {
     const ts = braced(ctx);
     return ts === FAIL || valueEnd(ctx) === FAIL ? FAIL : untokenize(ts);
   }),
@@ -3232,7 +3256,7 @@ const keyval = attempt((ctx) => {
   if (sp(ctx) === FAIL) return FAIL;
   const key = keyToks(ctx);
   if (key === FAIL || sp(ctx) === FAIL) return FAIL;
-  const val = option('', (c) => {
+  const val = option('', (/** @type {LPContext} */ c) => {
     if (symbol('=')(c) === FAIL || sp(c) === FAIL) return FAIL;
     return value(c);
   })(ctx);
@@ -3404,30 +3428,32 @@ const untilBraced = (ctx) => {
  * @see Text.Pandoc.Readers.LaTeX.Parsing.getRawCommand
  * @type {Map<string, (ctx: LPContext, txt: string) => unknown>}
  */
-const RAW_ARGS = new Map([
-  [
-    'write',
-    // The stream: a number, or a register such as `\@auxout`.
-    (ctx) => {
-      if (optional(sp)(ctx) === FAIL) return FAIL;
-      if (alt(anyControlSeq, skipMany(digitsTok))(ctx) === FAIL) return FAIL;
-      return braced(ctx);
-    },
-  ],
-  [
-    'titleformat',
-    // titlesec: `\titleformat*{cmd}{format}`, or
-    // `\titleformat{cmd}[shape]{format}{label}{sep}{before}[after]`.
-    (ctx, txt) => {
-      if (txt.endsWith('*')) return count(2, braced)(ctx);
-      if (braced(ctx) === FAIL || skipopts(ctx) === FAIL) return FAIL;
-      return count(4, braced)(ctx) === FAIL ? FAIL : skipopts(ctx);
-    },
-  ],
-  ['pagebreak', (ctx) => skipopts(ctx)],
-  ['def', untilBraced],
-  ['vadjust', alt(untilBraced, preTok)],
-]);
+const RAW_ARGS = new Map(
+  /** @type {[string, (ctx: LPContext, txt: string) => unknown][]} */ ([
+    [
+      'write',
+      // The stream: a number, or a register such as `\@auxout`.
+      (ctx) => {
+        if (optional(sp)(ctx) === FAIL) return FAIL;
+        if (alt(anyControlSeq, skipMany(digitsTok))(ctx) === FAIL) return FAIL;
+        return braced(ctx);
+      },
+    ],
+    [
+      'titleformat',
+      // titlesec: `\titleformat*{cmd}{format}`, or
+      // `\titleformat{cmd}[shape]{format}{label}{sep}{before}[after]`.
+      (ctx, txt) => {
+        if (txt.endsWith('*')) return count(2, braced)(ctx);
+        if (braced(ctx) === FAIL || skipopts(ctx) === FAIL) return FAIL;
+        return count(4, braced)(ctx) === FAIL ? FAIL : skipopts(ctx);
+      },
+    ],
+    ['pagebreak', (ctx) => skipopts(ctx)],
+    ['def', untilBraced],
+    ['vadjust', alt(untilBraced, preTok)],
+  ]),
+);
 const NO_ARGS = new Set([
   'hfil',
   'hfill',
@@ -3548,7 +3574,7 @@ export const skipopts = skipMany(alt(overlaySpecification, rawopt));
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.getNextNumber
  * @param {(s: LaTeXState) => number[]} current The last number given.
- * @returns {Parser<number[]>}
+ * @returns {(ctx: LPContext) => number[]} A parser that never fails.
  */
 export const getNextNumber = (current) => (ctx) => {
   const s = ctx.state.s;
@@ -3607,7 +3633,7 @@ export const env = (name, p) => {
  * @see Text.Pandoc.Readers.LaTeX.Parsing.addMeta
  * @param {LPContext} ctx
  * @param {string} field
- * @param {{t: string, c: unknown}} val
+ * @param {MetaValue} val
  */
 export function addMeta(ctx, field, val) {
   updateLaTeXState(ctx, { meta: addMetaField(field, val, ctx.state.s.meta) });
@@ -3627,17 +3653,20 @@ export function setCaption(block, inline) {
   const ofInlines = tokWith(inline);
   const ofBlocks = grouped(block, (xs) => xs.flat());
   const long = alt(
-    (ctx) => {
+    (/** @type {LPContext} */ ctx) => {
       const from = ctx.state.at;
       const ils = ofInlines(ctx);
       if (ils === FAIL) return FAIL;
       // Pandoc's `Plain` itself, not the builder's: a plain of nothing too.
       return [new Node('Plain', ils, from, ctx.state.at)];
     },
-    (ctx) => (spaces(ctx) === FAIL ? FAIL : ofBlocks(ctx)),
+    (/** @type {LPContext} */ ctx) =>
+      spaces(ctx) === FAIL ? FAIL : ofBlocks(ctx),
   );
   const trailingLabel = optional(
-    attempt((ctx) => (spaces(ctx) === FAIL ? FAIL : label(ctx))),
+    attempt((/** @type {LPContext} */ ctx) =>
+      spaces(ctx) === FAIL ? FAIL : label(ctx),
+    ),
   );
   return attempt((ctx) => {
     const mbshort = short(ctx);
@@ -3693,9 +3722,9 @@ export const resetCaption = (ctx) =>
 export function tokWith(inlineParser) {
   const argument = alt(
     grouped(inlineParser, B.concat),
-    (ctx) =>
+    (/** @type {LPContext} */ ctx) =>
       lookAhead(anyControlSeq)(ctx) === FAIL ? FAIL : inlineParser(ctx),
-    (ctx) => {
+    (/** @type {LPContext} */ ctx) => {
       const t = singleChar(ctx);
       return t === FAIL ? FAIL : B.str(t.text, t.start, t.end);
     },
@@ -3716,7 +3745,7 @@ const isSpaceOrSoftBreak = (x) => x.t === 'Space' || x.t === 'SoftBreak';
  * `value` without the spans labeled `lbl`, nor the spaces after them.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.removeLabel
- * @template T
+ * @template {Node | Node[]} T
  * @param {string} lbl
  * @param {T} value
  * @returns {T}
@@ -3750,7 +3779,7 @@ export function removeLabel(lbl, value) {
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.getInputTokens
  * @see Text.Pandoc.Readers.LaTeX.Parsing.tokenizeSources
- * @param {{text: string, pos: number, state: {sources?: import('../parsing/state.js').Sources | null}}} ctx
+ * @param {import('../core.js').Context} ctx
  * @returns {TokList}
  */
 export function getInputTokens(ctx) {
@@ -3875,6 +3904,6 @@ export function applyMacros(ctx, s) {
     s.length,
     commonState(),
   );
-  const toks = many(anyTok)(math);
+  const toks = /** @type {Tok[]} */ (many(anyTok)(math)); // never fails
   return untokenize(toks);
 }

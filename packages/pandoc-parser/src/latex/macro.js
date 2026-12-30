@@ -45,6 +45,8 @@ import {
 /** @typedef {import('./parsing.js').LPContext} Context */
 /** @template T @typedef {import('./parsing.js').Parser<T>} Parser */
 /** @typedef {import('../tex.js').Tok} Tok */
+/** @typedef {import('../tex.js').CtrlSeqTok} CtrlSeqTok */
+/** @typedef {import('../tex.js').ArgTok} ArgTok */
 /** @typedef {import('./parsing.js').Macro} Macro */
 /** @typedef {import('./parsing.js').ArgSpec} ArgSpec */
 
@@ -246,16 +248,18 @@ const makeMacro = (scope, expansionPoint, argspecs, optarg, body) => ({
  * @param {string} [name] A control sequence's.
  * @returns {Tok}
  */
-const tokAt = (at, type, text, name) => ({
-  type,
-  text,
-  ...(name !== undefined && { name }),
-  ...(at.source !== undefined && { source: at.source }),
-  line: at.line,
-  column: at.column,
-  start: at.start,
-  end: at.end,
-});
+const tokAt = (at, type, text, name) =>
+  // `name` comes with a control sequence alone.
+  /** @type {Tok} */ ({
+    type,
+    text,
+    ...(name !== undefined && { name }),
+    ...(at.source !== undefined && { source: at.source }),
+    line: at.line,
+    column: at.column,
+    start: at.start,
+    end: at.end,
+  });
 
 /**
  * A control sequence made at `at`'s position.
@@ -298,13 +302,15 @@ const activeName = alt(activeChar, (ctx) => {
  * @type {Map<string, Parser<Tok | Tok[]>>}
  */
 const characterDefs = new Map([
-  ...['def', 'gdef', 'edef', 'xdef'].map((name) => [
-    name,
-    (ctx) => {
-      if (activeChar(ctx) === FAIL || paramText(ctx) === FAIL) return FAIL;
-      return braced(ctx);
-    },
-  ]),
+  ...['def', 'gdef', 'edef', 'xdef'].map(
+    /** @returns {[string, Parser<Tok | Tok[]>]} */ (name) => [
+      name,
+      (ctx) => {
+        if (activeChar(ctx) === FAIL || paramText(ctx) === FAIL) return FAIL;
+        return braced(ctx);
+      },
+    ],
+  ),
   [
     'let',
     (ctx) => {
@@ -312,14 +318,16 @@ const characterDefs = new Map([
       return sp(ctx) === FAIL ? FAIL : anyControlSeq(ctx);
     },
   ],
-  ...['newcommand', 'renewcommand', 'providecommand'].map((name) => [
-    name,
-    (ctx) => {
-      if (star(ctx) === FAIL || sp(ctx) === FAIL) return FAIL;
-      if (activeName(ctx) === FAIL || numArgs(ctx) === FAIL) return FAIL;
-      return optArg(ctx) === FAIL ? FAIL : braced(ctx);
-    },
-  ]),
+  ...['newcommand', 'renewcommand', 'providecommand'].map(
+    /** @returns {[string, Parser<Tok | Tok[]>]} */ (name) => [
+      name,
+      (ctx) => {
+        if (star(ctx) === FAIL || sp(ctx) === FAIL) return FAIL;
+        if (activeName(ctx) === FAIL || numArgs(ctx) === FAIL) return FAIL;
+        return optArg(ctx) === FAIL ? FAIL : braced(ctx);
+      },
+    ],
+  ),
 ]);
 
 /**
@@ -363,20 +371,22 @@ const letTarget = alt(anyControlSeq, singleChar);
  */
 function letmacro(ctx) {
   if (controlSeq('let')(ctx) === FAIL) return FAIL;
-  return withVerbatimMode((c) => {
-    const cs = anyControlSeq(c);
-    if (cs === FAIL || equalsSign(c) === FAIL || sp(c) === FAIL) return FAIL;
-    const target = letTarget(c);
-    if (target === FAIL) return FAIL;
-    const m =
-      target.type === 'CtrlSeq' ? lookupMacro(c, target.name) : undefined;
-    return [
-      [
-        cs.name,
-        m ?? makeMacro('GroupScope', 'ExpandWhenDefined', [], null, [target]),
-      ],
-    ];
-  })(ctx);
+  return withVerbatimMode(
+    /** @returns {NamedMacro[] | typeof FAIL} */ (c) => {
+      const cs = anyControlSeq(c);
+      if (cs === FAIL || equalsSign(c) === FAIL || sp(c) === FAIL) return FAIL;
+      const target = letTarget(c);
+      if (target === FAIL) return FAIL;
+      const m =
+        target.type === 'CtrlSeq' ? lookupMacro(c, target.name) : undefined;
+      return [
+        [
+          cs.name,
+          m ?? makeMacro('GroupScope', 'ExpandWhenDefined', [], null, [target]),
+        ],
+      ];
+    },
+  )(ctx);
 }
 
 /**
@@ -392,7 +402,12 @@ function checkGlobal(p) {
       if (controlSeq('global')(ctx) === FAIL) return FAIL;
       const pairs = p(ctx);
       if (pairs === FAIL) return FAIL;
-      return pairs.map(([n, m]) => [n, { ...m, scope: 'GlobalScope' }]);
+      return pairs.map(
+        /** @returns {NamedMacro} */ ([n, m]) => [
+          n,
+          { ...m, scope: 'GlobalScope' },
+        ],
+      );
     }),
     p,
   );
@@ -403,7 +418,7 @@ function checkGlobal(p) {
  * in TeX; a line end after a control word is no parameter text.
  *
  * @see Text.Pandoc.Readers.LaTeX.Macro.macroName
- * @type {Parser<Tok>}
+ * @type {Parser<CtrlSeqTok>}
  */
 function macroName(ctx) {
   if (sp(ctx) === FAIL) return FAIL;
@@ -452,12 +467,14 @@ const allToks = many(anyTok);
 function edefmacro(ctx) {
   const scope = edefScope(ctx);
   if (scope === FAIL) return FAIL;
-  const def = withVerbatimMode((c) => {
-    const cs = macroName(c);
-    if (cs === FAIL) return FAIL;
-    const contents = bracedOrToken(c);
-    return contents === FAIL ? FAIL : [cs.name, contents];
-  })(ctx);
+  const def = withVerbatimMode(
+    /** @returns {[string, Tok[]] | typeof FAIL} */ (c) => {
+      const cs = macroName(c);
+      if (cs === FAIL) return FAIL;
+      const contents = bracedOrToken(c);
+      return contents === FAIL ? FAIL : [cs.name, contents];
+    },
+  )(ctx);
   if (def === FAIL) return FAIL;
   const [name, contents] = def;
   const body = parseFromToks(allToks, contents)(ctx);
@@ -500,7 +517,7 @@ const bodyAhead = lookAhead(symbol('{'));
  * @type {Parser<ArgSpec[]>}
  */
 const argspecs = alt(
-  attempt((ctx) => {
+  attempt((/** @type {Context} */ ctx) => {
     const specs = paramText(ctx);
     return specs === FAIL || bodyAhead(ctx) === FAIL ? FAIL : specs;
   }),
@@ -526,18 +543,20 @@ const isEmptyPattern = (spec) =>
 function defmacro(ctx) {
   const scope = defScope(ctx);
   if (scope === FAIL) return FAIL;
-  return withVerbatimMode((c) => {
-    const cs = macroName(c);
-    if (cs === FAIL) return FAIL;
-    const read = argspecs(c);
-    if (read === FAIL) return FAIL;
-    const specs = read.filter((spec) => !isEmptyPattern(spec));
-    const contents = bracedOrToken(c);
-    if (contents === FAIL) return FAIL;
-    return [
-      [cs.name, makeMacro(scope, 'ExpandWhenUsed', specs, null, contents)],
-    ];
-  })(ctx);
+  return withVerbatimMode(
+    /** @returns {NamedMacro[] | typeof FAIL} */ (c) => {
+      const cs = macroName(c);
+      if (cs === FAIL) return FAIL;
+      const read = argspecs(c);
+      if (read === FAIL) return FAIL;
+      const specs = read.filter((spec) => !isEmptyPattern(spec));
+      const contents = bracedOrToken(c);
+      if (contents === FAIL) return FAIL;
+      return [
+        [cs.name, makeMacro(scope, 'ExpandWhenUsed', specs, null, contents)],
+      ];
+    },
+  )(ctx);
 }
 
 /**
@@ -581,7 +600,7 @@ const newif = attempt((ctx) => {
  * A parameter's token, `#1`.
  *
  * @see Text.Pandoc.Readers.LaTeX.Macro.argspecArg
- * @type {Parser<Tok>}
+ * @type {Parser<ArgTok>}
  */
 const argTok = satisfyTok(isArgTok);
 
@@ -616,7 +635,7 @@ function argspecPattern(full) {
     null,
     satisfyTok((t) => t.type === 'Newline'),
   );
-  const delimToks = many1((ctx) => {
+  const delimToks = many1((/** @type {Context} */ ctx) => {
     const t = delimTok(ctx);
     if (t === FAIL || t.type !== 'Comment') return t === FAIL ? FAIL : [t];
     const eol = lineEnd(ctx);
@@ -640,6 +659,7 @@ function argspecPattern(full) {
  */
 function normalizeDelims(ts) {
   const isWhite = (t) => t?.type === 'Spaces' || t?.type === 'Newline';
+  /** @type {Tok[]} */
   const out = [];
   for (let k = 0; k < ts.length; ) {
     const t = ts[k++];
@@ -662,7 +682,7 @@ function normalizeDelims(ts) {
  * `\newcommand` or one of its kin.
  *
  * @see Text.Pandoc.Readers.LaTeX.Macro.newcommand
- * @type {Parser<Tok>}
+ * @type {Parser<CtrlSeqTok>}
  */
 const newcommandSeq = alt(
   controlSeq('newcommand'),
@@ -707,7 +727,7 @@ const inNameBraces = (p) => (ctx) => {
  *
  * @see Text.Pandoc.Readers.LaTeX.Macro.newDocumentCommand
  * @see Text.Pandoc.Readers.LaTeX.Macro.commandCopy
- * @type {Parser<Tok>}
+ * @type {Parser<CtrlSeqTok>}
  */
 const commandName = alt(anyControlSeq, inNameBraces(anyControlSeq));
 
@@ -740,12 +760,12 @@ const moreNameToks = many(
  * tokens after it in them.
  *
  * @see Text.Pandoc.Readers.LaTeX.Macro.bracedName
- * @type {Parser<[Tok, Tok[]]>}
+ * @type {Parser<[CtrlSeqTok, Tok[]]>}
  */
 const bracedName = inNameBraces(
   alt(
     (ctx) => bracedName(ctx),
-    (ctx) => {
+    /** @type {Parser<[CtrlSeqTok, Tok[]]>} */ (ctx) => {
       const cs = anyControlSeq(ctx);
       if (cs === FAIL) return FAIL;
       const extra = moreNameToks(ctx);
@@ -810,56 +830,66 @@ function newcommand(ctx) {
   if (pos === FAIL) return FAIL;
   // algpseudocode's `\algnewcommand` is `\newcommand`.
   const mtype = pos.name.replace(/^alg/, '');
-  return withVerbatimMode((c) => {
-    if (star(c) === FAIL || sp(c) === FAIL) return FAIL;
-    const named = alt((d) => {
-      const t = anyControlSeq(d);
-      return t === FAIL ? FAIL : [t, []];
-    }, bracedName)(c);
-    if (named === FAIL) return FAIL;
-    const [cs, extra] = named;
-    // Tokens after the name, `\DeclareMathOperator{\Pol2}`, delimit what
-    // `\DeclareRobustCommand` defines; `\newcommand` reads `[n]` there.
-    const delimited =
-      extra.length > 0 &&
-      (mtype === 'DeclareMathOperator' || mtype === 'DeclareRobustCommand');
-    const numargs =
-      extra.length === 0 || delimited ? numArgs(c) : bracketedNumIn(extra);
-    if (numargs === FAIL) return FAIL;
-    const optarg = optArg(c);
-    if (optarg === FAIL || sp(c) === FAIL) return FAIL;
-    const contents = bracedOrToken(c);
-    if (contents === FAIL) return FAIL;
-    const body =
-      mtype === 'DeclareMathOperator'
-        ? [
-            ctrlSeqAt(pos, 'mathop'),
-            tokAt(pos, 'Symbol', '{'),
-            ctrlSeqAt(pos, 'mathrm'),
-            tokAt(pos, 'Symbol', '{'),
-            ...contents,
-            tokAt(pos, 'Symbol', '}'),
-            tokAt(pos, 'Symbol', '}'),
-          ]
-        : contents;
-    const m = makeMacro(
-      'GroupScope',
-      'ExpandWhenUsed',
-      [
-        ...(delimited ? [{ kind: 'Pattern', toks: extra }] : []),
-        ...numbered(numargs),
-      ],
-      optarg,
-      body,
-    );
-    if (lookupMacro(c, cs.name) === undefined) return [[cs.name, m]];
-    if (mtype === 'renewcommand') return [[cs.name, m]];
-    if (mtype !== 'providecommand') {
-      const fields = { name: cs.text };
-      report(c, message('MacroAlreadyDefined', pos.start, c.state.at, fields));
-    }
-    return [];
-  })(ctx);
+  return withVerbatimMode(
+    /** @returns {NamedMacro[] | typeof FAIL} */ (c) => {
+      if (star(c) === FAIL || sp(c) === FAIL) return FAIL;
+      const named = alt(
+        /** @type {Parser<[CtrlSeqTok, Tok[]]>} */ (d) => {
+          const t = anyControlSeq(d);
+          return t === FAIL ? FAIL : [t, []];
+        },
+        bracedName,
+      )(c);
+      if (named === FAIL) return FAIL;
+      const [cs, extra] = named;
+      // Tokens after the name, `\DeclareMathOperator{\Pol2}`, delimit what
+      // `\DeclareRobustCommand` defines; `\newcommand` reads `[n]` there.
+      const delimited =
+        extra.length > 0 &&
+        (mtype === 'DeclareMathOperator' || mtype === 'DeclareRobustCommand');
+      const numargs =
+        extra.length === 0 || delimited ? numArgs(c) : bracketedNumIn(extra);
+      if (numargs === FAIL) return FAIL;
+      const optarg = optArg(c);
+      if (optarg === FAIL || sp(c) === FAIL) return FAIL;
+      const contents = bracedOrToken(c);
+      if (contents === FAIL) return FAIL;
+      const body =
+        mtype === 'DeclareMathOperator'
+          ? [
+              ctrlSeqAt(pos, 'mathop'),
+              tokAt(pos, 'Symbol', '{'),
+              ctrlSeqAt(pos, 'mathrm'),
+              tokAt(pos, 'Symbol', '{'),
+              ...contents,
+              tokAt(pos, 'Symbol', '}'),
+              tokAt(pos, 'Symbol', '}'),
+            ]
+          : contents;
+      const m = makeMacro(
+        'GroupScope',
+        'ExpandWhenUsed',
+        [
+          ...(delimited
+            ? [/** @type {ArgSpec} */ ({ kind: 'Pattern', toks: extra })]
+            : []),
+          ...numbered(numargs),
+        ],
+        optarg,
+        body,
+      );
+      if (lookupMacro(c, cs.name) === undefined) return [[cs.name, m]];
+      if (mtype === 'renewcommand') return [[cs.name, m]];
+      if (mtype !== 'providecommand') {
+        const fields = { name: cs.text };
+        report(
+          c,
+          message('MacroAlreadyDefined', pos.start, c.state.at, fields),
+        );
+      }
+      return [];
+    },
+  )(ctx);
 }
 
 /**
@@ -900,7 +930,7 @@ function redefine(ctx, pos, mtype, name, result, fields) {
  * @see Text.Pandoc.Readers.LaTeX.Macro.commandCopy
  * @see Text.Pandoc.Readers.LaTeX.Macro.environmentCopy
  * @param {string[]} names
- * @returns {Parser<Tok>}
+ * @returns {Parser<CtrlSeqTok>}
  */
 const seqOf = (names) => alt(...names.map(controlSeq));
 
@@ -908,7 +938,7 @@ const seqOf = (names) => alt(...names.map(controlSeq));
  * `\NewDocumentCommand` or one of its kin.
  *
  * @see Text.Pandoc.Readers.LaTeX.Macro.newDocumentCommand
- * @type {Parser<Tok>}
+ * @type {Parser<CtrlSeqTok>}
  */
 const documentCommandSeq = seqOf(
   ['', 'Expandable'].flatMap((x) =>
@@ -923,7 +953,7 @@ const documentCommandSeq = seqOf(
  *
  * @see Text.Pandoc.Readers.LaTeX.Macro.newDocumentCommand
  * @see Text.Pandoc.Readers.LaTeX.Macro.commandCopy
- * @type {Parser<Tok>}
+ * @type {Parser<CtrlSeqTok>}
  */
 const spacedCommandName = (ctx) => (sp(ctx) === FAIL ? FAIL : commandName(ctx));
 
@@ -961,7 +991,7 @@ const newDocumentCommand = attempt((ctx) => {
  * `\NewDocumentEnvironment` or one of its kin.
  *
  * @see Text.Pandoc.Readers.LaTeX.Macro.newDocumentEnvironment
- * @type {Parser<Tok>}
+ * @type {Parser<CtrlSeqTok>}
  */
 const documentEnvironmentSeq = seqOf(
   ['New', 'Renew', 'Provide', 'Declare'].map((y) => `${y}DocumentEnvironment`),
@@ -1014,6 +1044,7 @@ const newDocumentEnvironment = attempt((ctx) => {
     ];
     const macro = (specs_, body) =>
       makeMacro('GroupScope', 'ExpandWhenUsed', specs_, null, body);
+    /** @type {NamedMacro[]} */
     const result = usesBody
       ? [
           [
@@ -1039,7 +1070,7 @@ const newDocumentEnvironment = attempt((ctx) => {
  * `\NewCommandCopy` or one of its kin.
  *
  * @see Text.Pandoc.Readers.LaTeX.Macro.commandCopy
- * @type {Parser<Tok>}
+ * @type {Parser<CtrlSeqTok>}
  */
 const commandCopySeq = seqOf(
   ['New', 'Renew', 'Declare'].map((y) => `${y}CommandCopy`),
@@ -1073,7 +1104,7 @@ const commandCopy = attempt((ctx) => {
  * `\NewEnvironmentCopy` or one of its kin.
  *
  * @see Text.Pandoc.Readers.LaTeX.Macro.environmentCopy
- * @type {Parser<Tok>}
+ * @type {Parser<CtrlSeqTok>}
  */
 const environmentCopySeq = seqOf(
   ['New', 'Renew', 'Declare'].map((y) => `${y}EnvironmentCopy`),
@@ -1105,6 +1136,7 @@ const environmentCopy = attempt((ctx) => {
     if (name === FAIL) return FAIL;
     const target = bracedText(c);
     if (target === FAIL) return FAIL;
+    /** @returns {NamedMacro} */
     const copyOne = (to, from, fallback) => [
       to,
       lookupMacro(c, from) ??
@@ -1259,7 +1291,8 @@ const xparseArgSpec = (allowBody, n) => (ctx) => {
   for (;;) {
     const t = singleChar(ctx);
     if (t === FAIL) return FAIL;
-    const plain = (spec) =>
+    /** @returns {[ArgSpec, boolean]} */
+    const plain = (/** @type {ArgSpec} */ spec) =>
       procs.length === 0
         ? [spec, false]
         : [{ kind: 'ProcessedArg', procs, spec }, false];
@@ -1317,13 +1350,19 @@ const xparseArgSpec = (allowBody, n) => (ctx) => {
       case 'E': {
         const embtoks = spacedBraced(ctx);
         if (embtoks === FAIL) return FAIL;
+        /** @type {Tok[][] | typeof FAIL} */
         let defaults = [];
         if (t.text === 'E') {
           if (spaces(ctx) === FAIL) return FAIL;
           defaults = embDefaults(ctx);
           if (defaults === FAIL) return FAIL;
         }
-        const embs = embTokens(embtoks).map((e, k) => [e, defaults[k] ?? null]);
+        const embs = embTokens(embtoks).map(
+          /** @returns {[Tok, Tok[] | null]} */ (e, k) => [
+            e,
+            defaults[k] ?? null,
+          ],
+        );
         return plain({ kind: 'EmbellishArg', embs });
       }
       case 'b':
@@ -1376,7 +1415,7 @@ const commandDefs = alt(
  * `\newenvironment` or one of its kin.
  *
  * @see Text.Pandoc.Readers.LaTeX.Macro.newenvironment
- * @type {Parser<Tok>}
+ * @type {Parser<CtrlSeqTok>}
  */
 const newenvironmentSeq = alt(
   controlSeq('newenvironment'),
@@ -1414,6 +1453,7 @@ function newenvironment(ctx) {
     if (endcontents === FAIL) return FAIL;
     const bg = ctrlSeqAt(pos, 'bgroup', '\\bgroup ');
     const eg = ctrlSeqAt(pos, 'egroup', '\\egroup ');
+    /** @type {[string, Macro, Macro]} */
     const result = [
       name,
       makeMacro('GroupScope', 'ExpandWhenUsed', numbered(numargs), optarg, [
