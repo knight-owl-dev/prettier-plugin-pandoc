@@ -14,7 +14,7 @@ DOCKER_TTY ?= $(if $(IS_TTY),-t)
 .PHONY: resolve test test-image lint lint-fix lint-actions lint-docker lint-js \
 	lint-js-fix lint-md lint-md-fix lint-md-fmt lint-md-fmt-fix lint-sh lint-spell help \
 	fuzz-print fuzz-parser shrink probe snapshots-diff snapshots-write bench \
-	bench-compare pandoc-drift pandoc-cases tables citations comments-only pandoc-lint \
+	bench-compare pandoc-drift pandoc-restamp pandoc-cases tables citations comments-only pandoc-lint \
 	bun-check release lint-docs lint-types
 
 # Node, npm and Pandoc come from the compose services (docker-compose.yaml),
@@ -77,9 +77,15 @@ bench: test-image node_modules/.package-lock.json
 	@$(RUN) env COMMIT=$$(git rev-parse --short HEAD) \
 		node tools/bench/run.mjs $(WHAT) HEAD $(RUNS)
 
-# In the `fetch` service: it reads Hackage.
-pandoc-drift: test-image
-	@$(COMPOSE) run --rm -T fetch node tools/drift.mjs
+# In the `fetch` service: it reads Hackage. FROM's record is taken here: the
+# service has no Git.
+DRIFT_RECORD = .scratch/upstream-from.json
+pandoc-drift: test-image node_modules/.package-lock.json
+	@$(if $(FROM),mkdir -p .scratch && git show '$(FROM):packages/pandoc-parser/upstream.json' > $(DRIFT_RECORD))
+	@$(COMPOSE) run --rm -T fetch node tools/drift.mjs '$(if $(FROM),$(DRIFT_RECORD))'
+
+pandoc-restamp: test-image node_modules/.package-lock.json
+	@$(RUN) node tools/restamp.mjs
 
 # In the `fetch` service: Pandoc's cases come from its sdist.
 pandoc-cases: test-image node_modules/.package-lock.json
@@ -227,7 +233,8 @@ help:
 	@echo "  make snapshots-write   Make the plugin's output its snapshots [KEYS]"
 	@echo "  make bench             Benchmark the parser and plugin [WHAT RUNS]"
 	@echo "  make bench-compare     Benchmark against REF (default main) [WHAT RUNS]"
-	@echo "  make pandoc-drift      What moved upstream since the Pandoc the port was reviewed on"
+	@echo "  make pandoc-drift      What moved upstream since the Pandoc the port was reviewed on [FROM]"
+	@echo "  make pandoc-restamp    Mark the port reviewed on the oracle's Pandoc, once every change has a verdict"
 	@echo "  make pandoc-cases      Read Pandoc's own test cases with both [MATCH SHOW]"
 	@echo "  make tables            Generate the tables taken from upstream data again"
 	@echo "  make citations         Check each @see names what its Haskell module defines [SHOW]"

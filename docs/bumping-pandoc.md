@@ -25,10 +25,10 @@ A Pandoc release arrives as a Renovate PR moving `PANDOC_AMD64` and
 in `upstream.test.js`, which names the release and each library that moved, and
 wherever the port now reads a document differently from Pandoc.
 
-The review lands on that branch, and its log goes in a comment on the PR, since
-Renovate owns the body. Main's oracle stays on the old release until the PR
-merges, so a port of new behavior would fail there; only a speed-up can land on
-main first.
+The review lands on that branch, and its log is attached to a comment on the PR,
+since Renovate owns the body. Main's oracle stays on the old release until the
+PR merges, so a port of new behavior would fail there; only a speed-up can land
+on main first.
 
 ## 1. Measure
 
@@ -48,6 +48,14 @@ Pandoc's own cases).
 
 `pandoc-drift` writes `.scratch/pandoc-<release>/`:
 
+- `review.yaml`: the review log. An entry for each definition that changed
+  beyond comments, by module, with where the port's `@see` names it; one for
+  each module's changed imports, each data file and each library. Run again,
+  `pandoc-drift` adds what is missing and leaves what the reviewer wrote. Where
+  the branch already records a library's new version in `upstream.json`, run it
+  with `FROM=origin/main`, or that library gets no entry.
+- `definitions/`: by module, each of those definitions whole, its changes
+  marked.
 - `README.md`: each ported module, data file and library that changed, with its
   diff; Pandoc's dependencies added and dropped.
 - `changelog.md`: Pandoc's changelog since the reviewed release.
@@ -64,45 +72,66 @@ git -C .scratch/pandoc show <commit>
 ## 2. Review
 
 Read `changelog.md` first: it names in Pandoc's words what changed for users.
-Then each row of the drift README is a review item, and each hunk of its diff
-gets one verdict:
+Then each entry of `review.yaml` gets one verdict, by reading the whole
+definition in `definitions/` beside its port:
 
-| Verdict   | The hunk                                                    | Then                                                 |
+| Verdict   | The change                                                  | Then                                                 |
 | --------- | ----------------------------------------------------------- | ---------------------------------------------------- |
 | behavior  | changes what a document reads as, logs or fails with        | port it                                              |
 | unreached | changes a function or branch the port has no counterpart of | nothing                                              |
 | speed     | changes cost alone                                          | port it when the port's structure maps it; benchmark |
 | refactor  | moves or renames, behavior kept                             | follow the rename where the port names it (`@see`)   |
 
-`git grep 'Text.Pandoc.Readers.Markdown.bracketedSpan'` finds a function's port.
-Where it finds none, the hunk is unreached, and a probe of its input
-(`make probe`) confirms that Pandoc and the port read it alike.
+The note says what bears the verdict out. "Speed" or "unreached" on a definition
+that reads input takes a probe of that input (`make probe`): a check moved ahead
+of a read changes what is logged, and an entry with no port may be a function
+the port folded into another.
 
-Beyond Pandoc's own modules:
+The entries that are no definition's:
 
-- **A library that moved** is reviewed the same way, through its diff.
+- **A module's imports** change what its definitions do where a name comes from
+  another module: at 3.13, the Markdown reader's `isURI`.
+- **A library that moved**: what its definitions' entries leave out of its diff,
+  its data and the modules `upstream.json` doesn't list.
 - **A dependency Pandoc adds** in place of one the port follows (yamlet for
   yaml) is ported from its source.
 - **A generated table** is generated again once its source is restamped:
   `make tables` (playbook § Generate the tables again).
 - **GHC** moving means checking `data-char.js` against its Unicode version.
 
-Each verdict goes into the review log, one row per change:
+Three entries, judged; the last is a divergence kept on purpose:
 
-```markdown
-| Upstream                       | Change                  | Verdict  | Port                |
-| ------------------------------ | ----------------------- | -------- | ------------------- |
-| `Text.Pandoc.Readers.Markdown` | span keeps inner spaces | behavior | `markdown/links.js` |
-| `Text.Pandoc.Readers.Markdown` | more `takeWhile1P`      | speed    | —                   |
-| yaml → yamlet                  | `yes`, `no` are strings | behavior | `yamlet/schema.js`  |
+```yaml
+Text.Pandoc.Readers.Markdown:
+  bracketedSpan:
+    change: changed
+    port: [markdown/links.js:798]
+    verdict: behavior
+    note: keeps inner spaces
+  str:
+    change: changed
+    port: [markdown/inlines.js:612]
+    verdict: speed
+    note: "probed: letters, digits"
+Text.Pandoc.MetaFields:
+  MetaFields:
+    change: added
+    port: []
+    verdict: diverges
+    note: metadata in the order written
+    decision:
+      "Whole-number keys come first, as a JavaScript object holds them; the
+      values are the same (Owl, #230)."
 ```
 
-A divergence kept on purpose gets a row too, its verdict `diverges` and its
-reason.
+Where there was a choice to make, the entry gains a `decision`: what was
+settled, why and by whom, with its issue. A divergence kept on purpose is
+`diverges`, and takes one. Cite the issue, not the port's commit: a rebase-merge
+changes its hash.
 
 ## 3. Port
 
-For each behavior row:
+For each behavior entry:
 
 1. Probe the input that shows it (`make probe`), at more than one tab stop where
    indentation is involved.
@@ -128,10 +157,15 @@ set aside goes in a commit.
 
 ## 4. Restamp
 
-In `upstream.json`:
+`make pandoc-restamp` writes the new release and its sha256 into
+`upstream.json`. It refuses while an entry has no verdict, or a divergence no
+decision. It also packs the review's folder as
+`.scratch/pandoc-<release>-review.tgz`: attach that to the PR on the web page,
+since `gh` attaches images and videos alone. A past bump's PR holds its own. A
+verdict corrected later takes another run. The rest of `upstream.json` is by
+hand:
 
-- `pandoc`: the new release, with the sha256 the drift README gives.
-- `modules`, `data`: the new release where a behavior row was ported into it;
+- `modules`, `data`: the new release where a behavior entry was ported into it;
   the rest stay. A module is added or dropped as the `@see` names change.
 - `libraries`: each at the version `upstream.test.js` names, with the sha256 the
   drift README gives; one added or dropped with its port.
