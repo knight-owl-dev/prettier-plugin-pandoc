@@ -62,6 +62,9 @@ export function yamlBsToMeta(readBlocks, text, at, place) {
 /**
  * A mapping as metadata, in its order: keys ending in `_` left out.
  *
+ * Differs from Pandoc on purpose (prettier-plugin-pandoc#230): keys that are
+ * whole numbers come first, as a JavaScript object holds them.
+ *
  * @see Text.Pandoc.Readers.Metadata.orderedYamlMap
  * @param {ReadBlocks} readBlocks
  * @param {Map<string, unknown>} o
