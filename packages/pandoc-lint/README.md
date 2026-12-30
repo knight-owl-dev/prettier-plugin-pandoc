@@ -83,15 +83,15 @@ Templates are read at `--tab-stop`, as files are.
 
 The file itself draws errors of its own:
 
-| Rule                     | What it finds                                                    |
-| ------------------------ | ---------------------------------------------------------------- |
-| `yaml-syntax`            | Invalid YAML                                                     |
-| `shortcut-file`          | More than one document, or anything but a map of shortcuts       |
-| `shortcut-null`          | A null anywhere, at the key that holds it or the list item it is |
-| `shortcut-duplicate-key` | A key written again in its map                                   |
-| `shortcut-complex-key`   | A list or map used as a key                                      |
-| `shortcut-body`          | A `body` that is neither text nor null                           |
-| `shortcut-span`          | A `span` that is neither text nor null                           |
+| Rule                     | What it finds                                                      |
+| ------------------------ | ------------------------------------------------------------------ |
+| `yaml-syntax`            | Invalid YAML, or text that is not UTF-8 after the opening comments |
+| `shortcut-file`          | More than one document, or anything but a map of shortcuts         |
+| `shortcut-null`          | A null anywhere, at the key that holds it or the list item it is   |
+| `shortcut-duplicate-key` | A key written again in its map                                     |
+| `shortcut-complex-key`   | A list or map used as a key                                        |
+| `shortcut-body`          | A `body` that is neither text nor null                             |
+| `shortcut-span`          | A `span` that is neither text nor null                             |
 
 A layer
 [only overrides](https://keystone.knight-owl.dev/shortcuts/writing-shortcuts/#shadowing-a-system-shortcut),
@@ -143,8 +143,9 @@ Diagnostics are ordered by file, as given, then by where they start.
 `undefined-note` find misreads Pandoc gives no warning for.
 `metadata-in-markdown` holds a project to keeping metadata out of its Markdown.
 The rest are Pandoc's own messages, in kebab case; `pandoc-parse-error`, where
-Pandoc stops reading, is reported alone. A shortcut reference `[text]` nothing
-defines goes unreported, since prose writes `[sic]` that way.
+Pandoc stops reading, is reported alone, but for `not-utf8-encoded`. A shortcut
+reference `[text]` nothing defines goes unreported, since prose writes `[sic]`
+that way.
 
 | Rule                        | Severity | What it finds                                                                             |
 | --------------------------- | -------- | ----------------------------------------------------------------------------------------- |
@@ -154,6 +155,7 @@ defines goes unreported, since prose writes `[sic]` that way.
 | `undefined-note`            | warn     | A note reference whose label nothing defines                                              |
 | `metadata-in-markdown`      | error    | A YAML metadata block or title block; with `--no-metadata` only                           |
 | `pandoc-parse-error`        | error    | A YAML metadata block Pandoc cannot read                                                  |
+| `not-utf8-encoded`          | warn     | A file Pandoc reads as Latin-1, at its first byte that is not UTF-8                       |
 | `unclosed-div`              | warn     | A div closed only by the document's end                                                   |
 | `duplicate-link-reference`  | warn     | A reference defined again                                                                 |
 | `duplicate-note-reference`  | warn     | A note defined again                                                                      |
@@ -174,6 +176,9 @@ defines goes unreported, since prose writes `[sic]` that way.
 | `formatText`, `formatJson`, `formatGithub`                | Print diagnostics in the CLI's formats                           |
 
 `options` takes `tabStop`, `info` and `noMetadata`, the CLI's flags.
+
+For text decoded as Latin-1, `notUtf8` on the file, or among `lintShortcuts`'
+options, is the offset of its first byte that is not UTF-8.
 
 ## License
 
