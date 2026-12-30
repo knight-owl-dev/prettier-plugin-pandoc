@@ -292,7 +292,7 @@ function hasSections(envname, list) {
  */
 function tableSection(block, inline, row) {
   const setSectionCaption = setCaption(block, inline);
-  const captionLine = attempt((ctx) => {
+  const captionLine = attempt((/** @type {Context} */ ctx) => {
     if (spaces(ctx) === FAIL || controlSeq('caption')(ctx) === FAIL) {
       return FAIL;
     }
@@ -300,10 +300,10 @@ function tableSection(block, inline, row) {
     if (optionalLabel(ctx) === FAIL || spaces(ctx) === FAIL) return FAIL;
     return optionalLbreak(ctx);
   });
-  const emptyLine = attempt((ctx) =>
+  const emptyLine = attempt((/** @type {Context} */ ctx) =>
     spaces(ctx) === FAIL ? FAIL : lbreak(ctx),
   );
-  const rowLine = attempt((ctx) => {
+  const rowLine = attempt((/** @type {Context} */ ctx) => {
     if (spaces(ctx) === FAIL || notSectionEnd(ctx) === FAIL) return FAIL;
     const r = row(ctx);
     return r === FAIL || lbreak(ctx) === FAIL ? FAIL : r;
@@ -439,8 +439,10 @@ const maybeBar = skipMany(
   attempt((ctx) => {
     if (sp(ctx) === FAIL) return FAIL;
     return alt(
-      (c) => (symbol('|')(c) === FAIL ? FAIL : undefined),
-      (c) => (symbol('@')(c) === FAIL || braced(c) === FAIL ? FAIL : undefined),
+      (/** @type {Context} */ c) =>
+        symbol('|')(c) === FAIL ? FAIL : undefined,
+      (/** @type {Context} */ c) =>
+        symbol('@')(c) === FAIL || braced(c) === FAIL ? FAIL : undefined,
     )(ctx);
   }),
 );
@@ -646,10 +648,10 @@ const setposAt = (ctx) => (t) => ({
  * @returns {Parser<Row>}
  */
 function parseTableRow(block, inline, envname, prefsufs) {
-  const atEnd = notFollowedBy((ctx) =>
+  const atEnd = notFollowedBy((/** @type {Context} */ ctx) =>
     spaces(ctx) === FAIL ? FAIL : end_(envname)(ctx),
   );
-  const ahead = (p) => lookAhead(p);
+  const ahead = (/** @type {Parser<unknown>} */ p) => lookAhead(p);
   const embedded = withRaw(
     alt(
       (ctx) => (ahead(controlSeq('parbox'))(ctx) === FAIL ? FAIL : block(ctx)), // #5711
@@ -667,11 +669,12 @@ function parseTableRow(block, inline, envname, prefsufs) {
     ),
   );
   const piece = alt(
-    (ctx) => {
+    (/** @type {Context} */ ctx) => {
       const r = embedded(ctx);
       return r === FAIL ? FAIL : r[1];
     },
-    (ctx) => (stop(ctx) === FAIL ? FAIL : count(1, anyTok)(ctx)),
+    (/** @type {Context} */ ctx) =>
+      stop(ctx) === FAIL ? FAIL : count(1, anyTok)(ctx),
   );
   const contentsOf = many(piece);
   const celltoks =
@@ -1078,7 +1081,7 @@ function simpTable(block, inline, envname, hasWidthParameter) {
   const caption = optionalCaption(block, inline);
   const atEnd = lookAhead(controlSeq('end')); // make sure we're at end
   return (ctx, start) =>
-    attempt((c) => {
+    attempt((/** @type {Context} */ c) => {
       if (hasWidthParameter && width(c) === FAIL) return FAIL;
       if (skipopts(c) === FAIL) return FAIL;
       const colspecs = parseAligns(c);
@@ -1118,7 +1121,7 @@ function simpTable(block, inline, envname, hasWidthParameter) {
       if (spaces(c) === FAIL) return FAIL;
       const firstRow = option(
         [],
-        attempt((d) => {
+        attempt((/** @type {Context} */ d) => {
           const r = row(d);
           if (r === FAIL || lbreak(d) === FAIL || ruleRows(d) === FAIL) {
             return FAIL;
@@ -1133,7 +1136,9 @@ function simpTable(block, inline, envname, hasWidthParameter) {
       if (rows === FAIL) return FAIL;
       for (const p of [spaces, ...tail]) if (p(c) === FAIL) return FAIL;
       if (atEnd(c) === FAIL) return FAIL;
-      const specs = colspecs.map(([a, w]) => [a, w]);
+      const specs = colspecs.map(
+        /** @returns {import('../ast/nodes.js').ColSpec} */ ([a, w]) => [a, w],
+      );
       return compactifyTable(
         B.tableWith(
           nullAttr,

@@ -527,7 +527,7 @@ function siUnit(options, tok) {
   const siInfix = (u1) =>
     attempt(
       alt(
-        (ctx) => {
+        (/** @type {Context} */ ctx) => {
           if (controlSeq('per')(ctx) === FAIL) return FAIL;
           const u2 = siUnitPart(ctx);
           if (u2 === FAIL) return FAIL;
@@ -535,13 +535,14 @@ function siUnit(options, tok) {
             ? B.concat([u1, str('/'), u2])
             : B.concat([u1, str(NBSP), negateExponent(u2)]);
         },
-        (ctx) => {
+        (/** @type {Context} */ ctx) => {
           if (symbol('/')(ctx) === FAIL) return FAIL;
           const u2 = siUnitPart(ctx);
           return u2 === FAIL ? FAIL : B.concat([u1, str('/'), u2]);
         },
       ),
     );
+  /** @type {Parser<Inlines>} */
   const siUnitPart = attempt((ctx) => {
     if (separator(ctx) === FAIL) return FAIL;
     const x = alt(prefixed, suffixed)(ctx);
@@ -581,7 +582,7 @@ function negateExponent(ils) {
  * @type {Parser<Inlines>}
  */
 const siBase = alt(
-  attempt((ctx) => {
+  attempt((/** @type {Context} */ ctx) => {
     const cs = anyControlSeq(ctx);
     if (cs === FAIL) return FAIL;
     const modifier = SI_UNIT_MODIFIERS.get(cs.name);
@@ -748,7 +749,12 @@ const SI_UNITS = new Map([
     ['barn', 'b'],
     ['becquerel', 'Bq'],
     ['bel', 'B'],
-  ].map(([name, t]) => [name, () => str(t)]),
+  ].map(
+    /** @returns {[string, () => Inlines]} */ ([name, t]) => [
+      name,
+      () => str(t),
+    ],
+  ),
   ['bohr', subscripted('a', '0')],
   ['candela', () => str('cd')],
   ['celsius', () => str('°C')],
@@ -760,7 +766,12 @@ const SI_UNITS = new Map([
     ['decibel', 'db'],
     ['degreeCelsius', '°C'],
     ['degree', '°'],
-  ].map(([name, t]) => [name, () => str(t)]),
+  ].map(
+    /** @returns {[string, () => Inlines]} */ ([name, t]) => [
+      name,
+      () => str(t),
+    ],
+  ),
   ['electronmass', subscripted('m', 'e')],
   ['electronvolt', () => str('eV')],
   ['elementarycharge', () => B.emph(str('e'))],
@@ -794,7 +805,12 @@ const SI_UNITS = new Map([
     ['Pa', 'Pa'],
     ['pascal', 'Pa'],
     ['percent', '%'],
-  ].map(([name, t]) => [name, () => str(t)]),
+  ].map(
+    /** @returns {[string, () => Inlines]} */ ([name, t]) => [
+      name,
+      () => str(t),
+    ],
+  ),
   ['planckbar', () => B.emph(str('ℏ'))],
   ...[
     ['radian', 'rad'],
@@ -807,5 +823,10 @@ const SI_UNITS = new Map([
     ['volt', 'V'],
     ['watt', 'W'],
     ['weber', 'Wb'],
-  ].map(([name, t]) => [name, () => str(t)]),
+  ].map(
+    /** @returns {[string, () => Inlines]} */ ([name, t]) => [
+      name,
+      () => str(t),
+    ],
+  ),
 ]);

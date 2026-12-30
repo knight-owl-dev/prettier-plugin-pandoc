@@ -97,7 +97,7 @@ export function dollarsMath(ctx) {
   return withMathMode((m) => {
     const isDisplay = display(m);
     return alt(
-      (c) => {
+      (/** @type {Context} */ c) => {
         const toks = dollarsContents(c);
         if (toks === FAIL) return FAIL;
         const contents = untokenize(toks);
@@ -105,7 +105,8 @@ export function dollarsMath(ctx) {
         if (dollar(c) === FAIL) return FAIL;
         return mathDisplay(contents, start, c.state.at);
       },
-      (c) => (isDisplay ? mathInline('', start, c.state.at) : FAIL),
+      (/** @type {Context} */ c) =>
+        isDisplay ? mathInline('', start, c.state.at) : FAIL,
     )(m);
   })(ctx);
 }

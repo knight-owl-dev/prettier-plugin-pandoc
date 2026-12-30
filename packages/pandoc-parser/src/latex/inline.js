@@ -43,6 +43,7 @@ import {
 /** @template T @typedef {import('./parsing.js').Parser<T>} Parser */
 /** @typedef {import('../tex.js').Tok} Tok */
 /** @typedef {import('../ast/builder.js').Inlines} Inlines */
+/** @typedef {import('../ast/nodes.js').Attr} Attr */
 
 /**
  * What reads a command after its name, which is at `start`.
@@ -103,6 +104,7 @@ const doref = (cls) => (ctx, start) => {
   if (v === FAIL) return FAIL;
   const refstr = untokenize(v);
   const end = ctx.state.at;
+  /** @type {Attr} */
   const attr = [
     '',
     [],
@@ -419,6 +421,11 @@ export const miscCommands = new Map(
  * @returns {Map<string, Command>}
  */
 export const accentCommands = (tok) => {
+  /**
+   * @param {string} c
+   * @param {string | null} [fallBack]
+   * @returns {Command}
+   */
   const accent = (c, fallBack = null) => accentWith(tok, c, fallBack);
   return new Map([
     ['aa', lit('å')],
@@ -760,6 +767,7 @@ const acronym = (form, suffix) => (ctx, start) => {
   if (acro === FAIL) return FAIL;
   const label = untokenize(acro);
   const end = ctx.state.at;
+  /** @type {Attr} */
   const attr = [
     '',
     [],

@@ -47,7 +47,7 @@
  * blocks.
  *
  * @see Text.Pandoc.Definition.Caption
- * @typedef {[Node[] | null, Node[]]} Caption
+ * @typedef {readonly [Node[] | null, Node[]]} Caption
  */
 
 /**

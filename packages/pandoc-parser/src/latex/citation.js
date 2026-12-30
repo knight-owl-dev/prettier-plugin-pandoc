@@ -82,7 +82,7 @@ export function citationCommands(inline) {
   const footnoted = (name, mode, multi) => inNote(citation(name, mode, multi));
   const tok = (ctx) => (spaces(ctx) === FAIL ? FAIL : groupedInline(ctx));
   const groupedInline = grouped(inline, B.concat);
-  const citetextAhead = attempt((ctx) => {
+  const citetextAhead = attempt((/** @type {Context} */ ctx) => {
     if (tok(ctx) === FAIL || sp(ctx) === FAIL) return FAIL;
     return controlSeq('citetext')(ctx);
   });
@@ -243,11 +243,11 @@ const keyTok = satisfyTok(
  */
 const keyParts = many1(
   alt(
-    (ctx) => {
+    /** @type {Parser<[string, boolean]>} */ (ctx) => {
       const toks = attempt(bracedNoSp)(ctx);
       return toks === FAIL ? FAIL : [untokenize(toks), true];
     },
-    (ctx) => {
+    /** @type {Parser<[string, boolean]>} */ (ctx) => {
       const t = keyTok(ctx);
       return t === FAIL ? FAIL : [untokenize([t]), false];
     },
@@ -308,6 +308,7 @@ function simpleCiteArgs(inline) {
     if (second === FAIL) return FAIL;
     const ks = keys(ctx);
     if (ks === FAIL) return FAIL;
+    /** @type {[Inlines, Inlines]} */
     let [pre, suf] = [[], []];
     if (angled !== null) [pre, suf] = [angled, first ?? []];
     else if (first !== null && second === null) suf = first;
@@ -360,6 +361,7 @@ export function cites(inline, mode, multi) {
       if (multiprenote === FAIL) return FAIL;
       const multipostnote = paropt(ctx);
       if (multipostnote === FAIL) return FAIL;
+      /** @type {[Inlines, Inlines]} */
       let [pre, suf] = [[], []];
       if (multiprenote !== null && multipostnote === null) suf = multiprenote;
       else if (multiprenote === null && multipostnote !== null) {
@@ -472,7 +474,9 @@ function handleCitationPart(ils) {
 function complexNatbibCitation(inline, mode) {
   const semicolon = symbol(';');
   const notSemicolon = notFollowedBy(semicolon);
-  const part = many1((c) => (notSemicolon(c) === FAIL ? FAIL : inline(c)));
+  const part = many1((/** @type {Context} */ c) =>
+    notSemicolon(c) === FAIL ? FAIL : inline(c),
+  );
   const parts = sepBy1(part, semicolon);
   const read = withRaw((ctx) => {
     if (bgroup(ctx) === FAIL) return FAIL;
@@ -484,7 +488,7 @@ function complexNatbibCitation(inline, mode) {
     return items.flat().flatMap(handleCitationPart);
   });
   return (ctx, start) =>
-    attempt((c) => {
+    attempt((/** @type {Context} */ c) => {
       const r = read(c);
       if (r === FAIL) return FAIL;
       const [cs, raw] = r;
