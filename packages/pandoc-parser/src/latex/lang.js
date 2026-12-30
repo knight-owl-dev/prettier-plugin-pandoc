@@ -211,8 +211,10 @@ const simpleLang = (code) => lang(code);
  * @param {Lang} fallback
  * @returns {(o: string) => Lang}
  */
-const byOption = (choices, fallback) => (o) =>
-  choices[o.replaceAll(' ', '')] ?? fallback;
+const byOption = (choices, fallback) => (o) => {
+  const option = o.replaceAll(' ', '');
+  return Object.hasOwn(choices, option) ? choices[option] : fallback;
+};
 
 /**
  * Polyglossia's languages, each a function of its options.
