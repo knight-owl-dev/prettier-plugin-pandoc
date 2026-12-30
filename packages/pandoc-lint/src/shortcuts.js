@@ -5,6 +5,7 @@
 //
 // @see https://keystone.knight-owl.dev/shortcuts/writing-shortcuts/
 
+import { isUtf8 } from 'node:buffer';
 import {
   isAlias,
   isMap,
@@ -37,17 +38,37 @@ const TEMPLATES = [
   },
 ];
 
+// What `yq` reads past before it parses: comments, blank lines, document markers and
+// the YAML directive.
+const OPENING = /^(?:[ \t]*(?:#.*|%YAML.*|---[ \t]*(?:#.*)?)?(?:\r?\n|$))*/;
+
 /**
- * The diagnostics of a shortcuts file: what is no YAML, what keystone
- * refuses in it, a template that is some other non-text, and each
- * template's Markdown as `lintSnippet` finds it.
+ * The diagnostics of a shortcuts file: bytes that are no UTF-8, where
+ * keystone's `yq` refuses them; what is no YAML; what keystone refuses in
+ * it; a template that is some other non-text; and each template's Markdown
+ * as `lintSnippet` finds it.
  *
  * @param {string} path
  * @param {string} text
- * @param {import('./index.js').Options} [options]
+ * @param {import('./index.js').Options & {notUtf8?: number}} [options]
+ *   `notUtf8` as a manuscript's `File` has it.
  * @returns {Diagnostic[]}
  */
 export function lintShortcuts(path, text, options = {}) {
+  const { notUtf8 } = options;
+  if (notUtf8 !== undefined) {
+    const [opening] = OPENING.exec(text);
+    const rest = Buffer.from(text.slice(opening.length), 'latin1');
+    if (isUtf8(rest)) {
+      const read = opening + rest.toString('utf8');
+      return lintShortcuts(path, read, { ...options, notUtf8: undefined });
+    }
+    const callouts = {
+      problem: 'file is not UTF-8',
+      remedy: 'Save it as UTF-8.',
+    };
+    return [error(path, text, 'yaml-syntax', callouts, notUtf8, notUtf8 + 1)];
+  }
   const parse = { uniqueKeys: false, prettyErrors: false };
   const docs = parseAllDocuments(text, parse);
   const fail = (rule, problem, [start, end]) =>

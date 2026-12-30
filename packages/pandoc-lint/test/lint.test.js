@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { pandocFiles } from '../../pandoc-parser/test/helpers/oracle.js';
+import { decode } from '../src/encoding.js';
 import {
   formatGithub,
   formatJson,
@@ -245,4 +246,51 @@ test('raw TeX into the same file read again: why Pandoc fails', () => {
   assert.deepEqual([d.source, d.line, d.column], ['ch1.md', 3, 1]);
   assert.equal(d.callouts.problem, 'raw TeX runs on into ch1.md again');
   assert.equal(d.callouts.remedy, 'End the TeX in ch1.md.');
+});
+
+test('a file that is not UTF-8: once for each, at its first such byte', () => {
+  const files = [
+    { path: 'a.md', text: Buffer.from('ok\n\na \xe9 \xe8\n', 'latin1') },
+    { path: 'b.md', text: Buffer.from('caf\xe9\n') },
+    { path: 'c.md', text: Buffer.from('\xff', 'latin1') },
+  ];
+  const ours = lint(files.map((f) => ({ path: f.path, ...decode(f.text) })));
+  assert.deepEqual(
+    ours.map((d) => [d.rule, d.severity, d.source, d.line, d.column]),
+    [
+      ['not-utf8-encoded', 'warn', 'a.md', 3, 3],
+      ['not-utf8-encoded', 'warn', 'c.md', 1, 1],
+    ],
+  );
+  assert.deepEqual(ours[0].callouts.verbatim, ['3 | a \xe9 \xe8', '  |   ^']);
+  assert.deepEqual(
+    pandocFiles(files).log.map((m) => [m.type, m.verbosity, m.source]),
+    [
+      ['NotUTF8Encoded', 'WARNING', 'a.md'],
+      ['NotUTF8Encoded', 'WARNING', 'c.md'],
+    ],
+  );
+});
+
+test('a file that is not UTF-8, and a parse error: both, as Pandoc has it', () => {
+  const files = [
+    { path: 'a.md', text: Buffer.from('caf\xe9\n', 'latin1') },
+    {
+      path: 'b.md',
+      text: Buffer.from('---\ntitle: \x93A\x94\n---\n', 'latin1'),
+    },
+  ];
+  const ours = lint(files.map((f) => ({ path: f.path, ...decode(f.text) })));
+  assert.deepEqual(
+    ours.map((d) => [d.rule, d.source, d.line, d.column]),
+    [
+      ['not-utf8-encoded', 'a.md', 1, 4],
+      ['not-utf8-encoded', 'b.md', 2, 8],
+      ['pandoc-parse-error', 'b.md', 2, 8],
+    ],
+  );
+  assert.throws(
+    () => pandocFiles(files),
+    /a\.md is not UTF-8[\s\S]*b\.md is not UTF-8[\s\S]*U\+0093/,
+  );
 });

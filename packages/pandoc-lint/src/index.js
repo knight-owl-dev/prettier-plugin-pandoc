@@ -48,6 +48,16 @@ export { lintShortcuts } from './shortcuts.js';
  */
 
 /**
+ * A file of a manuscript: its path and text, and where its bytes stop being
+ * UTF-8, for text that is their Latin-1.
+ *
+ * @typedef {object} File
+ * @property {string} path
+ * @property {string} text
+ * @property {number} [notUtf8]
+ */
+
+/**
  * @typedef {object} Options
  * @property {number} [tabStop]
  * @property {boolean} [info] Report Pandoc's INFO messages too.
@@ -72,7 +82,7 @@ export { lintShortcuts } from './shortcuts.js';
  * The diagnostics of `files`, read as one manuscript: by file in the order
  * given, then by where each starts.
  *
- * @param {{path: string, text: string}[]} files
+ * @param {File[]} files
  * @param {Options} [options]
  * @returns {Diagnostic[]}
  */
@@ -84,7 +94,11 @@ export function lint(files, options = {}) {
     const { path, offset: at } = locate(offset);
     return { path, offset: at, ...lineAndColumn(texts.get(path), at) };
   };
-  const out = diagnose(text, place, { ...options, sources });
+  const out = diagnose(text, place, {
+    ...options,
+    sources,
+    encodings: files.flatMap(notUtf8Encoded(sources)),
+  });
   return out.sort(
     (a, b) => order.get(a.source) - order.get(b.source) || a.start - b.start,
   );
@@ -207,6 +221,14 @@ export function formatText(diagnostics) {
 
 const SEVERITY = { warn: 'WARN', info: 'INFO', error: 'ERROR' };
 
+// What Pandoc's CLI logs of a file that is not UTF-8, before its reader runs,
+// at the first byte that isn't.
+const notUtf8Encoded = (sources) => (file, k) => {
+  if (file.notUtf8 === undefined) return [];
+  const start = sources[k].at + file.notUtf8;
+  return [{ type: 'NotUTF8Encoded', start, end: start + 1 }];
+};
+
 // The diagnostics of the read of `text`, `place` giving where an offset in
 // it is: one per message, a message Pandoc logs twice once.
 function diagnose(
@@ -221,6 +243,7 @@ function diagnose(
     doubleQuoted = false,
     info = false,
     noMetadata = false,
+    encodings = [],
   },
 ) {
   const how = { template, pinned };
@@ -232,10 +255,13 @@ function diagnose(
     doc = readMarkdown(text, { ...reader, sources });
   } catch (e) {
     if (!(e instanceof PandocParseError)) throw e;
-    // Pandoc reads nothing: its failure is all there is to report.
+    // Pandoc reads nothing: its failure is all there is to report, beside
+    // what its CLI logs first.
     const { message, start, end, detail } = e;
     const msg = { type: 'PandocParseError', message, start, end, ...detail };
-    return [diagnostic(RULES.PandocParseError, msg, null, place, text, how)];
+    return [...encodings, msg].map((m) =>
+      diagnostic(RULES[m.type], m, null, place, text, how),
+    );
   }
   const where = (offset) => {
     const p = place(offset);
@@ -254,6 +280,7 @@ function diagnose(
   const seen = new Set();
   const out = [];
   const messages = [
+    ...encodings,
     ...doc.log,
     ...misreads(doc, text, reader),
     ...undefinedReferences(doc),

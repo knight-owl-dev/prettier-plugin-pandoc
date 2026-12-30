@@ -36,7 +36,9 @@ function run(argv) {
   const diagnostics = [
     ...shortcuts
       .map(read)
-      .flatMap((f) => lintShortcuts(f.path, f.text, options)),
+      .flatMap(({ path, text, notUtf8 }) =>
+        lintShortcuts(path, text, { ...options, notUtf8 }),
+      ),
     ...lint(paths.map(read), options),
   ];
   process.stdout.write(print(diagnostics));
@@ -46,7 +48,7 @@ function run(argv) {
 
 function read(path) {
   try {
-    return { path, text: decode(readFileSync(path)) };
+    return { path, ...decode(readFileSync(path)) };
   } catch (e) {
     throw new CliError(`cannot read ${path}: ${e.code ?? e.message}`);
   }

@@ -50,6 +50,15 @@ const offender = (read, { start, end }) =>
 
 /** @type {Record<string, Rule>} */
 export const RULES = {
+  NotUTF8Encoded: {
+    rule: 'not-utf8-encoded',
+    severity: 'warn',
+    callouts: () => ({
+      problem: 'file is not UTF-8',
+      effect: 'Pandoc reads it as Latin-1, a character for each byte.',
+      remedy: 'Save it as UTF-8.',
+    }),
+  },
   UnclosedDiv: {
     rule: 'unclosed-div',
     severity: 'warn',
