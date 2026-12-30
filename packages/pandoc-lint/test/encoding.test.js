@@ -1,7 +1,5 @@
 // A file's bytes as text: UTF-8, or Latin-1 from the first byte that isn't.
 
-// @ts-nocheck
-
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { decode } from '../src/encoding.js';

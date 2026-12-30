@@ -3,8 +3,6 @@
 // module a port names (`@see`) listed. A Pandoc bump fails here until the
 // port is reviewed on it: docs/bumping-pandoc.md.
 
-// @ts-nocheck
-
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';

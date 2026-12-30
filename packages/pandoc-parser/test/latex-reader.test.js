@@ -1,8 +1,6 @@
 // LaTeX read as Pandoc's LaTeX reader reads it, with raw TeX off and on and
 // macros on and off; spans in order, each within its parent's.
 
-// @ts-nocheck
-
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readLaTeX, withoutSpans } from '../src/index.js';

@@ -8,8 +8,6 @@
 // or on any warning with `--strict`; 2 where it cannot lint. `--tree` writes
 // the manuscript as it was read, Pandoc's JSON with source positions.
 
-// @ts-nocheck
-
 import { PANDOC_RELEASE } from '@knight-owl-llc/pandoc-parser/upstream';
 import manifest from '../package.json' with { type: 'json' };
 import { parse } from './cli/args.js';

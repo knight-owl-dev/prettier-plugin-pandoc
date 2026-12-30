@@ -1,8 +1,6 @@
 // Hackage packages' sources, each unpacked once into `.scratch/hackage/`,
 // its sdist's sha256 kept beside it.
 
-// @ts-nocheck
-
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {

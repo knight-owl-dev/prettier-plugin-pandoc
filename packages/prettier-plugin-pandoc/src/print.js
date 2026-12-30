@@ -2,8 +2,6 @@
 // Source between blocks that is no node prints as written, its blank lines
 // at either end dropped: metadata, and a definition its printer leaves.
 
-// @ts-nocheck
-
 import { doc } from 'prettier';
 import {
   columnAfter,

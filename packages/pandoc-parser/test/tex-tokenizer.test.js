@@ -2,8 +2,6 @@
 // `totoks`, its position drifts included. Pandoc maps raw TeX's end back
 // by these positions; raw TeX in markdown checks them end to end.
 
-// @ts-nocheck
-
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { tokenize, untokenize } from '../src/latex/parsing.js';

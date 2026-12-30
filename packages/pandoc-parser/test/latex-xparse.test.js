@@ -2,8 +2,6 @@
 // LaTeX3's document commands and their kin, read as Pandoc reads them: the
 // inputs of Pandoc's own tests of them, `test/command/latex3-*.md`.
 
-// @ts-nocheck
-
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readLaTeX, withoutSpans } from '../src/index.js';

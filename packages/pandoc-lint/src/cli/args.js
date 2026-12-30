@@ -1,7 +1,5 @@
 // The command line: its options, each checked, and its files.
 
-// @ts-nocheck
-
 import { parseArgs } from 'node:util';
 import { formatGithub, formatJson, formatText } from '../index.js';
 import { CliError } from './error.js';

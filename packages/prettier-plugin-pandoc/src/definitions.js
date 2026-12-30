@@ -2,8 +2,6 @@
 // blocks to the printer, spliced in printed wherever they stand, at the top
 // level or in a container's contents.
 
-// @ts-nocheck
-
 import { definitionsOf, printDefinition } from './notes.js';
 import { printReference } from './references.js';
 

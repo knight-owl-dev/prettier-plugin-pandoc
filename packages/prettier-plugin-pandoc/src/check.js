@@ -3,8 +3,6 @@
 // change. Where it reads differently, those blocks print as written; if it
 // still does, the source is the output.
 
-// @ts-nocheck
-
 import {
   PandocParseError,
   readMarkdown,

@@ -1,7 +1,5 @@
 // The command line: what each option asks for, and what is refused.
 
-// @ts-nocheck
-
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parse } from '../src/cli/args.js';

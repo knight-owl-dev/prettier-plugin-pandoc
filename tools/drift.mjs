@@ -7,8 +7,6 @@
 //
 //   node tools/drift.mjs
 
-// @ts-nocheck
-
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';

@@ -1,8 +1,6 @@
 // What every tool shares: seeded randomness, the repo it runs against, and
 // where failures go for `shrink.mjs` to take.
 
-// @ts-nocheck
-
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 

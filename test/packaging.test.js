@@ -3,8 +3,6 @@
 // each package's notices the root's, its tarball only its notices, manifest,
 // README and sources, its entry points among them.
 
-// @ts-nocheck
-
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';

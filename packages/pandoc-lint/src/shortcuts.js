@@ -5,8 +5,6 @@
 //
 // @see https://keystone.knight-owl.dev/shortcuts/writing-shortcuts/
 
-// @ts-nocheck
-
 import { isUtf8 } from 'node:buffer';
 import {
   isAlias,

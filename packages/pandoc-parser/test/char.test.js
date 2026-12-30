@@ -1,8 +1,6 @@
 // Character parsers, which read a code point at a time, and the Data.Char
 // predicates they test with, as GHC defines them.
 
-// @ts-nocheck
-
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {

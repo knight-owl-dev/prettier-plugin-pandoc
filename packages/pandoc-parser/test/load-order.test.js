@@ -1,8 +1,6 @@
 // Every module loads first without the others: the reader's modules import
 // each other, and none may read an import before that module has run.
 
-// @ts-nocheck
-
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';

@@ -2,8 +2,6 @@
 // where it ends, tokenizer drifts included, and macros defined and
 // applied.
 
-// @ts-nocheck
-
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readMarkdown, withoutSpans } from '../src/index.js';
