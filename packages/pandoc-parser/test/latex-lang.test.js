@@ -22,6 +22,8 @@ const CASES = {
     '\\begin{german}\\proofname\\end{german}\n\n\\begin{otherlanguage}{french}Bonjour.\\end{otherlanguage}\n\n\\begin{otherlanguage}[x]{klingon}Q\\end{otherlanguage}',
   'inline languages':
     '\\foreignlanguage{french}{oui} \\foreignlanguage{klingon}{x} \\textfrench{ bonjour } \\textgerman[variant=swiss]{hoi} \\textarabic[locale = algeria]{x} \\textgreek[variant=poly]{y}',
+  'options named as what every object inherits':
+    '\\textgerman[constructor]{x} \\setdefaultlanguage[toString]{german}\\proofname',
   quotes:
     '\\enquote{a \\enquote{b} c} \\enquote*{d} \\foreignquote{french}{e} \\hyphenquote*{german}{f} \\enquote[x]{g}',
 };
