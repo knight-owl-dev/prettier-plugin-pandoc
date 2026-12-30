@@ -56,6 +56,12 @@ const CASES = {
   'values read as Markdown': yaml(
     'title: A *title* with `code`\nmulti: a long\n  plain value\nnote: Text[^1]\nlink: "[x](u)"',
   ).replace('Body.', 'Body.\n\n[^1]: The note.'),
+  'control characters in quotes, and a next line anywhere': yaml(
+    'a: "\x7f\x80\ufeff\uffff"\nb: \'\x93c\x94\'\n? "\x9f"\n: d\ne: f\x85g # \x85',
+  ),
+  'a byte order mark before comments alone': yaml(
+    '\ufeff# a\u2028\n\n\ufeff\ufeff # b\n\ufeff',
+  ),
   'blocks later in the document':
     'First.\n\n---\na: 1\n---\n\nMiddle.\n\n---\na: 2\nb: 3\n...\n\nEnd.',
   'a title block and YAML':
@@ -175,6 +181,19 @@ const DECODING = {
   'a sequence closed too far left': 'a:\n  - [b,\n  ]',
   'an explicit key closed too far left': '? [a,\n]\n: b',
   'a failure in the second document': 'a: 1\n--- *x',
+  'a C0 control, even quoted, before all else': '"a\x7f": [\nb: "\x01"',
+  'a delete': 'a: x\x7fy',
+  'a C1 control in a plain scalar': 'a: \x93b\x94',
+  'a C1 control in a comment': 'a: b # c\x80',
+  'a C1 control in a tag': 'a: !x\x80 "1"',
+  'a C1 control in a block scalar': 'a: |\n  b\x9f',
+  'a C1 control in a key': 'a: 1\nb\x80: 2',
+  'a C1 control after a quoted scalar': 'a: "\x80"\x80',
+  'a C1 control after a quoted one': '- "\x80"\n- b\x80',
+  'a C1 control before an undefined alias': 'a: b\x80\nc: *x',
+  'a noncharacter': 'a: b\uffff',
+  'a byte order mark in a comment, after a line separator': '# a\u2028\ufeffb',
+  'a byte order mark in a plain scalar': 'a: x\ufeff\x80',
 };
 
 for (const [name, body] of Object.entries(DECODING)) {

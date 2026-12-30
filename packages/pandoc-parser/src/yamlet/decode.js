@@ -3,8 +3,9 @@
 // scalar the text it was written as; yamlet's checks, resolution and
 // conversion apply on top.
 //
-// Ported from yamlet's `Yamlet` and `Yamlet.Error`, and the check of a flow
-// collection's closing bracket of its `Yamlet.Internal.Parser`.
+// Ported from yamlet's `Yamlet` and `Yamlet.Error`, and of its
+// `Yamlet.Internal.Parser` the checks of a stream's characters and of a flow
+// collection's closing bracket.
 
 import { isAlias, isMap, isScalar, isSeq, parseAllDocuments } from 'yaml';
 import { isSpace } from '../data-char.js';
@@ -46,7 +47,14 @@ export class YamlError extends Error {
  * @returns {Value[]}
  */
 export function decodeAll(text) {
-  const docs = parseAllDocuments(text, {
+  const control = text.search(CONTROL);
+  if (control !== -1) throw invalidCharacter(text, control);
+  // The `yaml` package reads a mark before a comment as a scalar's first
+  // character, and yamlet as nothing: a space, to it, in the mark's place.
+  const read = NO_CONTENT.test(text)
+    ? text.replace(LEADING_MARKS, (marks) => ' '.repeat(marks.length))
+    : text;
+  const docs = parseAllDocuments(read, {
     schema: 'failsafe',
     uniqueKeys: false,
     merge: false,
@@ -57,10 +65,13 @@ export function decodeAll(text) {
   if (!Array.isArray(docs)) return [];
   const roots = docs.map((doc) => {
     if (doc.errors.length > 0) {
-      throw new YamlError(doc.errors[0].message, doc.errors[0].pos);
+      const [{ message, pos }] = doc.errors;
+      if (QUOTED_ONLY.test(text[pos[0]])) throw invalidCharacter(text, pos[0]);
+      throw new YamlError(message, pos);
     }
     return syntax(doc.contents, text, -1, doc.range[0]);
   });
+  restricted(read, roots);
   const limit = aliasLimit(roots);
   let added = 0;
   return roots.map((root) => {
@@ -75,6 +86,64 @@ export function decodeAll(text) {
       throw new YamlError(message, [e.offset, e.offset]);
     }
   });
+}
+
+// What no YAML holds: the C0 controls but the tab and the line breaks.
+// biome-ignore lint/suspicious/noControlCharactersInRegex: the characters it finds
+const CONTROL = /[\0-\x08\x0b\x0c\x0e-\x1f]/;
+
+// What only a quoted scalar holds: DEL, the C1 controls but NEL, U+FFFE and
+// U+FFFF.
+const QUOTED_ONLY = /[\x7f-\x84\x86-\x9f\ufffe\uffff]/;
+
+const BOM = '\ufeff';
+
+const LEADING_MARKS = /(?<=^|\n)\ufeff+/g;
+
+// A block of comments and blank lines alone, byte order marks before them.
+const NO_CONTENT = /^---\n(?:\ufeff*[ \t]*(?:#[^\n]*)?\n)*\.\.\.\n$/;
+
+/**
+ * Fail at the first character of `text` that only a quoted scalar holds,
+ * where none of `roots` does. A byte order mark may also start a line
+ * outside a scalar.
+ *
+ * @see Yamlet.Internal.Parser.parseStream
+ * @param {string} text
+ * @param {Node[]} roots
+ */
+function restricted(text, roots) {
+  const found = new RegExp(`${QUOTED_ONLY.source}|${BOM}`, 'g');
+  if (text.startsWith(BOM)) found.lastIndex = BOM.length;
+  let scalars;
+  for (let m = found.exec(text); m !== null; m = found.exec(text)) {
+    scalars ??= roots.flatMap(scalarsOf);
+    const at = m.index;
+    const scalar = scalars.find((n) => n.offset <= at && at < n.end);
+    if (scalar?.quoted) continue;
+    if (m[0] !== BOM) throw invalidCharacter(text, at);
+    if (scalar || !startsLine(text, at)) {
+      throw new YamlError('unexpected byte order mark', [at, at + 1]);
+    }
+  }
+}
+
+/** @returns {Node[]} */
+const scalarsOf = (n) =>
+  n.kind === 'scalar'
+    ? [n]
+    : [...(n.items ?? []), ...(n.pairs ?? []).flat()].flatMap(scalarsOf);
+
+// Whether only byte order marks are before `at` on its line.
+function startsLine(text, at) {
+  let from = at;
+  while (text[from - 1] === BOM) from -= 1;
+  return from === 0 || '\r\n'.includes(text[from - 1]);
+}
+
+function invalidCharacter(text, at) {
+  const hex = text.charCodeAt(at).toString(16).toUpperCase().padStart(4, '0');
+  return new YamlError(`invalid character U+${hex}`, [at, at + 1]);
 }
 
 /**
@@ -105,7 +174,8 @@ function syntax(node, text, indent, at) {
   if (isScalar(node)) {
     // The text before a tag the package knows, `!!binary`, resolves it.
     const plain = node.type === 'PLAIN';
-    return { ...base, kind: 'scalar', plain, text: node.source };
+    const quoted = node.type.startsWith('QUOTE_');
+    return { ...base, kind: 'scalar', plain, quoted, text: node.source };
   }
   const token = node.srcToken;
   if (token?.type === 'flow-collection') closing(token, text, indent);
