@@ -33,6 +33,7 @@ import {
  * @property {string | null} anchor
  * @property {string | null} tag
  * @property {boolean} [plain]
+ * @property {boolean} [quoted]
  * @property {string} [text]
  * @property {Node[]} [items]
  * @property {[Node, Node][]} [pairs]
