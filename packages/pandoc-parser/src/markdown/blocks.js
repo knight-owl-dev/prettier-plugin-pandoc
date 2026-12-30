@@ -17,7 +17,7 @@ import {
   manyTill,
 } from '../core.js';
 import { blanklines, blockEnd, notAhead } from '../parsing/general.js';
-import { enabled, whenEnabled } from '../parsing/state.js';
+import { enabled, fileAt, filesOf, whenEnabled } from '../parsing/state.js';
 import { blockQuote } from './blockquote.js';
 import { codeBlockFenced, codeBlockIndented } from './code.js';
 import { definitionList } from './definition-lists.js';
@@ -120,6 +120,28 @@ export const plain = (ctx) => {
   return B.plain(ils, start, blockEnd(ctx.text, start, ctx.pos, ils));
 };
 
+const BRACKET = /[ \t]*\[/y;
+
+/**
+ * A reference key's definition, looked for only where the line's first character
+ * is `[`: it reads a citation first, to rule one out. Where a file has just
+ * ended, Pandoc sees no first character in what is left of it, and looks.
+ *
+ * Pandoc guards most of its block parsers so, for speed. The others need no
+ * guard here: they log nothing before they fail.
+ *
+ * @see Text.Pandoc.Readers.Markdown.block
+ * @see Text.Pandoc.Readers.Markdown.lineStart
+ * @type {import('../core.js').Parser<Blocks>}
+ */
+const referenceKeyAtBracket = (ctx) => {
+  const { pos, text } = ctx;
+  BRACKET.lastIndex = pos;
+  const mayStart =
+    BRACKET.test(text) || (pos > 0 && fileAt(filesOf(ctx), pos).at === pos);
+  return mayStart ? referenceKey(ctx) : FAIL;
+};
+
 /**
  * One block, by the first of Pandoc's block parsers to read one.
  *
@@ -149,7 +171,7 @@ export function block(ctx) {
     orderedList,
     definitionList,
     noteBlock,
-    referenceKey,
+    referenceKeyAtBracket,
     // abbrevKey,
     para,
     plain,

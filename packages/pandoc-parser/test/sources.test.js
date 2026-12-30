@@ -54,6 +54,29 @@ for (const [name, texts] of Object.entries(CASES)) {
   });
 }
 
+// Pandoc tries every block parser where a file has just ended, and logs what
+// each reads on the way.
+const CITED = '@a [\\newcommand{\\a}{x}]\n';
+const LOGGED = {
+  'a citation opens a file': ['x\n', CITED],
+  'a citation opens a file, indented': ['x', ` ${CITED}`],
+  'a citation after a blank line': ['x\n', `\n${CITED}`],
+  'a citation opens the file after an empty one': ['', CITED],
+  'a citation opens each file': [CITED, CITED, CITED],
+};
+
+for (const [name, texts] of Object.entries(LOGGED)) {
+  test(`${name}: what is logged`, () => {
+    const files = texts.map((text, k) => ({ path: `f${k}.md`, text }));
+    const { text, sources } = toSources(files);
+    const { log } = readMarkdown(text, { sources });
+    assert.deepEqual(
+      log.map(({ type }) => type),
+      pandocFiles(files).log.map(({ type }) => type),
+    );
+  });
+}
+
 test('raw TeX into a file whose name sorts first', () => {
   const files = [
     { path: 'ch9.md', text: '\\begin{foo}\na\nb\n' },

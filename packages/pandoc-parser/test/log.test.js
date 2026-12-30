@@ -50,6 +50,8 @@ const CASES = {
     'p [\\newcommand{\\a}{x}]{.a} ![\\newcommand{\\a}{x}](u)\n',
   'a macro defined again over a mixed underline':
     '\\newcommand{\\a}{x}\\newcommand{\\a}{y}\n=-\n',
+  'a macro defined in brackets after an opening citation':
+    '@a [\\newcommand{\\a}{x}\\a]\n\n  -@a [\\newcommand{\\b}{x}]\n\n \t[k]: /u\n [k]: /v\n',
   'tabs before': '-\t::: d\n\n\t\n[a]:\t/a\n[a]:\t/b {#x}\n\n\t# H {#x}\n',
 };
 
