@@ -20,9 +20,23 @@ import { parseBlocks } from './blocks.js';
 import { skipNonindentSpaces } from './common.js';
 import { endline } from './inlines.js';
 
+/** @typedef {import('../ast/builder.js').Blocks} Blocks */
 /** @typedef {import('../core.js').Context} Context */
 
+/**
+ * The character a quote's lines are marked by.
+ *
+ * @see Text.Pandoc.Readers.Markdown.emailBlockQuoteStart
+ * @type {import('../core.js').Parser<string>}
+ */
 const marker = char('>');
+
+/**
+ * The space a marker takes with it, if there is one.
+ *
+ * @see Text.Pandoc.Readers.Markdown.emailBlockQuoteStart
+ * @type {import('../core.js').Parser<undefined>}
+ */
 const markerSpace = optional(char(' '));
 
 /**
@@ -30,6 +44,7 @@ const markerSpace = optional(char(' '));
  * space after it.
  *
  * @see Text.Pandoc.Readers.Markdown.emailBlockQuoteStart
+ * @type {import('../core.js').Parser<undefined>}
  */
 export const emailBlockQuoteStart = attempt((ctx) =>
   skipNonindentSpaces(ctx) === FAIL || marker(ctx) === FAIL
@@ -37,13 +52,32 @@ export const emailBlockQuoteStart = attempt((ctx) =>
     : markerSpace(ctx),
 );
 
+/**
+ * No quote's marker here.
+ *
+ * @see Text.Pandoc.Readers.Markdown.emailBlockQuote
+ * @type {import('../core.js').Parser<undefined>}
+ */
 const notQuoteStart = notFollowedBy(emailBlockQuoteStart);
+
+/**
+ * The line break before a lazy line, one with no marker.
+ *
+ * @see Text.Pandoc.Readers.Markdown.emailBlockQuote
+ * @type {import('../core.js').Parser<undefined>}
+ */
 const lazyBreak = attempt((ctx) =>
   endline(ctx) === FAIL ? FAIL : notQuoteStart(ctx),
 );
 
-// A quote's line, with the lazy lines after it: each joined by a newline
-// standing for the line break and the spaces after it.
+/**
+ * A quote's line, with the lazy lines after it: each joined by a newline
+ * standing for the line break and the spaces after it.
+ *
+ * @see Text.Pandoc.Readers.Markdown.emailLine
+ * @param {Context} ctx
+ * @returns {SourceText}
+ */
 function emailLine(ctx) {
   const parts = [];
   let run = ctx.pos;
@@ -63,9 +97,22 @@ function emailLine(ctx) {
   return SourceText.concat(parts);
 }
 
+/**
+ * The line break before a quote's next marked line, and its marker.
+ *
+ * @see Text.Pandoc.Readers.Markdown.emailBlockQuote
+ * @type {import('../core.js').Parser<undefined>}
+ */
 const separator = attempt((ctx) =>
   newline(ctx) === FAIL ? FAIL : emailBlockQuoteStart(ctx),
 );
+
+/**
+ * What a quote's last line ends at.
+ *
+ * @see Text.Pandoc.Readers.Markdown.emailBlockQuote
+ * @type {import('../core.js').Parser<string | undefined>}
+ */
 const lineEnd = alt(newline, eof);
 
 /**
@@ -98,6 +145,7 @@ export const emailBlockQuote = attempt((ctx) => {
  *
  * @see Text.Pandoc.Readers.Markdown.blockQuote
  * @param {Context} ctx
+ * @returns {Blocks | typeof FAIL}
  */
 export function blockQuote(ctx) {
   const start = ctx.pos;

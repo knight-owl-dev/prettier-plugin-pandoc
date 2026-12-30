@@ -13,6 +13,15 @@ import { attributes } from './attributes.js';
 import { escapedCharacter, unescaped } from './common.js';
 import { inlines } from './inlines.js';
 
+/** @template T @typedef {import('../core.js').Parser<T>} Parser */
+/** @typedef {import('../ast/builder.js').Inlines} Inlines */
+
+/**
+ * Any character but a space, a tab or a line break.
+ *
+ * @see Text.Pandoc.Readers.Markdown.litCharNoSpace
+ * @type {Parser<string>}
+ */
 const noSpaceChar = noneOf('\n \r\t');
 
 /**
@@ -21,7 +30,7 @@ const noSpaceChar = noneOf('\n \r\t');
  * decoded; attributes as written; any but a space or line break.
  *
  * @see Text.Pandoc.Readers.Markdown.litCharNoSpace
- * @type {import('../core.js').Parser<SourceText>}
+ * @type {Parser<SourceText>}
  */
 function litCharNoSpace(ctx) {
   const start = ctx.pos;
@@ -42,6 +51,7 @@ function litCharNoSpace(ctx) {
  *
  * @see Text.Pandoc.Readers.Markdown.litBetweenNoSpace
  * @param {string} delimiter
+ * @returns {Parser<SourceText>}
  */
 function litBetweenNoSpace(delimiter) {
   const mark = char(delimiter);
@@ -53,8 +63,18 @@ function litBetweenNoSpace(delimiter) {
   });
 }
 
-// Inlines between `delimiter`s, built by `build`, where `extension` is on.
-// Not ported yet: `short_subsuperscripts`, off by default.
+/**
+ * Inlines between `delimiter`s, built by `build`, where `extension` is on.
+ *
+ * Not ported yet: `short_subsuperscripts`, off by default.
+ *
+ * @see Text.Pandoc.Readers.Markdown.superscript
+ * @see Text.Pandoc.Readers.Markdown.subscript
+ * @param {string} delimiter
+ * @param {string} extension
+ * @param {(ils: Inlines, start: number, end: number) => Inlines} build
+ * @returns {Parser<Inlines>}
+ */
 function script(delimiter, extension, build) {
   const text = litBetweenNoSpace(delimiter);
   return whenEnabled(extension, (ctx) => {
@@ -70,6 +90,7 @@ function script(delimiter, extension, build) {
  * Text between `^`s, superscript.
  *
  * @see Text.Pandoc.Readers.Markdown.superscript
+ * @type {Parser<Inlines>}
  */
 export const superscript = script('^', 'superscript', B.superscript);
 
@@ -77,5 +98,6 @@ export const superscript = script('^', 'superscript', B.superscript);
  * Text between `~`s, subscript.
  *
  * @see Text.Pandoc.Readers.Markdown.subscript
+ * @type {Parser<Inlines>}
  */
 export const subscript = script('~', 'subscript', B.subscript);

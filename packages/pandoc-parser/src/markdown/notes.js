@@ -40,7 +40,17 @@ import {
 } from './references.js';
 
 /** @typedef {import('../core.js').Context} Context */
+/** @template T @typedef {import('../core.js').Parser<T>} Parser */
+/** @typedef {import('../ast/builder.js').Blocks} Blocks */
+/** @typedef {import('../ast/builder.js').Inlines} Inlines */
 
+/**
+ * Count a note's reference: the citations in the note take its number.
+ *
+ * @see Text.Pandoc.Readers.Markdown.note
+ * @param {Context} ctx
+ * @returns {void}
+ */
 const countNote = (ctx) =>
   updateState(ctx, { noteNumber: ctx.state.noteNumber + 1 });
 
@@ -50,11 +60,18 @@ const countNote = (ctx) =>
  *
  * @see Text.Pandoc.Readers.Markdown.note
  * @param {Context} ctx
+ * @returns {Inlines | typeof FAIL}
  */
 export function note(ctx) {
   return enabled(ctx, 'footnotes') ? noteAt(ctx) : FAIL;
 }
 
+/**
+ * What `note` runs where notes are on.
+ *
+ * @see Text.Pandoc.Readers.Markdown.note
+ * @type {Parser<Inlines>}
+ */
 const noteAt = attempt((ctx) => {
   const start = ctx.pos;
   const label = noteMarker(ctx);
@@ -70,8 +87,28 @@ const noteAt = attempt((ctx) => {
   return [new Node('Note', pending, start, ctx.pos)];
 });
 
+/**
+ * What an inline note opens with.
+ *
+ * @see Text.Pandoc.Readers.Markdown.inlineNote
+ * @type {Parser<string>}
+ */
 const caret = char('^');
+
+/**
+ * An inline note's contents, the quotes around the note no part of them.
+ *
+ * @see Text.Pandoc.Readers.Markdown.inlineNote
+ * @type {Parser<Inlines>}
+ */
 const contentsInBrackets = withQuoteContext('NoQuote', inBalancedBrackets);
+
+/**
+ * No target, reference or attributes here: `^[a](b)^` is a superscript link.
+ *
+ * @see Text.Pandoc.Readers.Markdown.inlineNote
+ * @type {Parser<undefined>}
+ */
 const noLinkAfter = notFollowedBy(
   alt(char('('), char('['), (ctx) => attributes(ctx)),
 );
@@ -82,11 +119,18 @@ const noLinkAfter = notFollowedBy(
  *
  * @see Text.Pandoc.Readers.Markdown.inlineNote
  * @param {Context} ctx
+ * @returns {Inlines | typeof FAIL}
  */
 export function inlineNote(ctx) {
   return inlineNoteAt(ctx);
 }
 
+/**
+ * What `inlineNote` runs, built once.
+ *
+ * @see Text.Pandoc.Readers.Markdown.inlineNote
+ * @type {Parser<Inlines>}
+ */
 const inlineNoteAt = whenEnabled(
   'inline_notes',
   attempt((ctx) => {
@@ -102,12 +146,34 @@ const inlineNoteAt = whenEnabled(
   }),
 );
 
+/**
+ * No blank line here.
+ *
+ * @see Text.Pandoc.Readers.Markdown.rawLine
+ * @type {Parser<undefined>}
+ */
 const noBlankline = notFollowedBy(blankline);
+
+/**
+ * No note's marker here, indented less than a tab stop: another note's
+ * definition.
+ *
+ * @see Text.Pandoc.Readers.Markdown.rawLine
+ * @type {Parser<undefined>}
+ */
 const noMarker = notAhead(
   attempt((ctx) =>
     skipNonindentSpaces(ctx) === FAIL ? FAIL : noteMarker(ctx),
   ),
 );
+
+/**
+ * A tab stop of indentation, or nothing.
+ *
+ * @see Text.Pandoc.Readers.Markdown.rawLine
+ * @see Text.Pandoc.Readers.Markdown.noteBlock
+ * @type {Parser<undefined>}
+ */
 const maybeIndent = optional(indentSpaces);
 
 /**
@@ -116,6 +182,7 @@ const maybeIndent = optional(indentSpaces);
  * newline kept.
  *
  * @see Text.Pandoc.Readers.Markdown.rawLine
+ * @type {Parser<SourceText>}
  */
 const rawLine = attempt((ctx) => {
   if (noBlankline(ctx) === FAIL || notFollowedByDivCloser(ctx) === FAIL) {
@@ -125,9 +192,23 @@ const rawLine = attempt((ctx) => {
   maybeIndent(ctx);
   return lineRead(ctx);
 });
+
+/**
+ * The lines after a line of a note, up to a blank one.
+ *
+ * @see Text.Pandoc.Readers.Markdown.rawLines
+ * @type {Parser<SourceText[]>}
+ */
 const rawLineRest = many(rawLine);
 
-// A line read, its newline kept, as extracted text.
+/**
+ * A line read, its newline kept, as extracted text.
+ *
+ * @see Text.Pandoc.Readers.Markdown.rawLine
+ * @see Text.Pandoc.Readers.Markdown.rawLines
+ * @param {Context} ctx
+ * @returns {SourceText | typeof FAIL}
+ */
 function lineRead(ctx) {
   const from = ctx.pos;
   return anyLine(ctx) === FAIL
@@ -139,6 +220,7 @@ function lineRead(ctx) {
  * A line, and the lines after it up to a blank line.
  *
  * @see Text.Pandoc.Readers.Markdown.rawLines
+ * @param {Context} ctx
  * @returns {SourceText | typeof FAIL}
  */
 function rawLines(ctx) {
@@ -148,9 +230,36 @@ function rawLines(ctx) {
   return rest === FAIL ? FAIL : SourceText.concat([first, ...rest]);
 }
 
+/**
+ * What follows the marker of a note's definition.
+ *
+ * @see Text.Pandoc.Readers.Markdown.noteBlock
+ * @type {Parser<string>}
+ */
 const colon = char(':');
+
+/**
+ * A blank line, or nothing: a definition may start on its marker's next line.
+ *
+ * @see Text.Pandoc.Readers.Markdown.noteBlock
+ * @type {Parser<undefined>}
+ */
 const maybeBlankline = optional(blankline);
+
+/**
+ * The blank lines after a definition, or nothing.
+ *
+ * @see Text.Pandoc.Readers.Markdown.noteBlock
+ * @type {Parser<undefined>}
+ */
 const maybeBlanklines = optional(blanklines);
+
+/**
+ * The rest of a definition: each chunk of lines indented after blank lines.
+ *
+ * @see Text.Pandoc.Readers.Markdown.noteBlock
+ * @type {Parser<SourceText[]>}
+ */
 const moreLines = many(
   attempt((ctx) =>
     blanklines(ctx) === FAIL || indentSpaces(ctx) === FAIL
@@ -159,8 +268,14 @@ const moreLines = many(
   ),
 );
 
-// Each of `chunks`, a newline after it where the blank lines after it
-// were: Haskell's `T.unlines`.
+/**
+ * Each of `chunks`, a newline after it where the blank lines after it were:
+ * Haskell's `T.unlines`.
+ *
+ * @see Text.Pandoc.Readers.Markdown.noteBlock
+ * @param {SourceText[]} chunks
+ * @returns {SourceText}
+ */
 const unlined = (chunks) =>
   SourceText.concat(
     chunks.flatMap((chunk) => {
@@ -177,11 +292,18 @@ const unlined = (chunks) =>
  *
  * @see Text.Pandoc.Readers.Markdown.noteBlock
  * @param {Context} ctx
+ * @returns {Blocks | typeof FAIL}
  */
 export function noteBlock(ctx) {
   return enabled(ctx, 'footnotes') ? noteBlockAt(ctx) : FAIL;
 }
 
+/**
+ * What `noteBlock` runs where notes are on.
+ *
+ * @see Text.Pandoc.Readers.Markdown.noteBlock
+ * @type {Parser<Blocks>}
+ */
 const noteBlockAt = attempt((ctx) => {
   const pos = ctx.pos;
   if (skipNonindentSpaces(ctx) === FAIL) return FAIL;
@@ -244,4 +366,12 @@ export function checkNotes(ctx) {
   }
 }
 
+/**
+ * Orders definitions by their labels, as Haskell's `Map` does.
+ *
+ * @see Text.Pandoc.Readers.Markdown.checkNotes
+ * @param {{key: string}} a
+ * @param {{key: string}} b
+ * @returns {number}
+ */
 const byLabel = (a, b) => byCodePoint(a.key, b.key);

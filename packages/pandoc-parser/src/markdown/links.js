@@ -1,10 +1,11 @@
 // Links, images and spans: text in brackets read again as inlines, then a
 // target in parentheses, or attributes in braces.
 //
-// Ported from Pandoc's `Text.Pandoc.Readers.Markdown`. `inlines.js`
-// imports this module and this one `inlines.js`: what it imports from here
-// is a function declaration, and what this reads from it, it reads when
-// called.
+// Ported from Pandoc's `Text.Pandoc.Readers.Markdown`, with `combineAttr` of
+// `Text.Pandoc.Shared` and `extractIdClass` of `Text.Pandoc.Parsing.General`.
+// `inlines.js` imports this module and this one `inlines.js`: what it imports
+// from here is a function declaration, and what this reads from it, it reads
+// when called.
 
 import * as B from '../ast/builder.js';
 import { nullAttr } from '../ast/nodes.js';
@@ -60,6 +61,7 @@ import { lookupTables, unresolved } from './references.js';
 
 /** @typedef {import('../core.js').Context} Context */
 /** @template T @typedef {import('../core.js').Parser<T>} Parser */
+/** @typedef {import('../ast/builder.js').Blocks} Blocks */
 /** @typedef {import('../ast/builder.js').Inlines} Inlines */
 /** @typedef {[string, string[], [string, string][]]} Attr */
 /**
@@ -68,19 +70,51 @@ import { lookupTables, unresolved } from './references.js';
  * @typedef {{label: Inlines, raw: string, from: number, to: number}} Reference
  */
 
-// Text split at its spaces and joined by single ones: Haskell's
-// `T.unwords . T.words`.
+/**
+ * Text split at its spaces and joined by single ones: Haskell's
+ * `T.unwords . T.words`.
+ *
+ * @see Data.Text.unwords
+ * @see Data.Text.words
+ * @param {string} text
+ * @returns {string}
+ */
 const unwords = (text) => words(text).join(' ');
 
-// What Haskell's `trimr` drops: spaces, tabs and line breaks at the end.
+/**
+ * Text without the spaces, tabs and line breaks at its end.
+ *
+ * @see Text.Pandoc.Shared.trimr
+ * @param {string} text
+ * @returns {string}
+ */
 const trimEnd = (text) => text.replace(/[ \t\r\n]+$/, '');
 
+/**
+ * What a note's marker opens with.
+ *
+ * @see Text.Pandoc.Readers.Markdown.noteMarker
+ * @type {Parser<string>}
+ */
 const noteOpen = string('[^');
+
+/**
+ * A note's label and the `]` after it: the label's characters.
+ *
+ * @see Text.Pandoc.Readers.Markdown.noteMarker
+ * @type {Parser<string[]>}
+ */
 const noteLabel = many1Till(
   satisfy((c) => !'\r\n\t ^[]'.includes(c)),
   char(']'),
 );
 
+/**
+ * What `noteMarker` runs, built once.
+ *
+ * @see Text.Pandoc.Readers.Markdown.noteMarker
+ * @type {Parser<string>}
+ */
 const noteMarkerAt = attempt((ctx) => {
   if (noteOpen(ctx) === FAIL) return FAIL;
   const label = noteLabel(ctx);
@@ -97,10 +131,22 @@ const noteMarkerAt = attempt((ctx) => {
 export function noteMarker(ctx) {
   return noteMarkerAt(ctx);
 }
+
+/**
+ * No note's marker here: brackets that open with one are a note's.
+ *
+ * @see Text.Pandoc.Readers.Markdown.reference
+ * @see Text.Pandoc.Readers.Markdown.bracketedSpan
+ * @type {Parser<undefined>}
+ */
 const noNoteAhead = notAhead(noteMarker);
 
-// In brackets, what `inBalancedBrackets` reads past whole: a bracket in it
-// is no bracket.
+/**
+ * In brackets, what is read past whole: a bracket in it is no bracket.
+ *
+ * @see Text.Pandoc.Readers.Markdown.inBalancedBracketsFollowedBy
+ * @type {Parser<Inlines>}
+ */
 const bracketSkip = alt(
   escapedChar,
   (ctx) => code(ctx),
@@ -109,6 +155,15 @@ const bracketSkip = alt(
   (ctx) => rawHtmlInline(ctx),
   (ctx) => rawLaTeXInlinePrime(ctx),
 );
+
+/**
+ * The bracket that opens a link's text, and that a definition's URL may not
+ * open with.
+ *
+ * @see Text.Pandoc.Readers.Markdown.inBalancedBracketsFollowedBy
+ * @see Text.Pandoc.Readers.Markdown.referenceKey
+ * @type {Parser<string>}
+ */
 const openBracket = char('[');
 
 /**
@@ -123,6 +178,12 @@ export function inBalancedBrackets(ctx) {
   return inBalancedBracketsAt(ctx);
 }
 
+/**
+ * What `inBalancedBrackets` runs, built once.
+ *
+ * @see Text.Pandoc.Readers.Markdown.inBalancedBracketsFollowedBy
+ * @type {Parser<Inlines>}
+ */
 const inBalancedBracketsAt = attempt((ctx) => {
   if (openBracket(ctx) === FAIL) return FAIL;
   const from = ctx.pos;
@@ -174,6 +235,11 @@ function litBetween(open, close) {
   });
 }
 
+/**
+ * The parsers `quotedTitle` made, by their quote.
+ *
+ * @type {Map<string, Parser<string>>}
+ */
 const quotedTitles = new Map();
 
 /**
@@ -212,26 +278,87 @@ export function quotedTitle(c) {
  * A title in double or single quotes.
  *
  * @see Text.Pandoc.Readers.Markdown.linkTitle
+ * @type {Parser<string>}
  */
 const linkTitle = alt(quotedTitle('"'), quotedTitle("'"));
+
+/**
+ * A title and the space before it, at most one line break in it.
+ *
+ * @see Text.Pandoc.Readers.Markdown.source
+ * @type {Parser<string>}
+ */
 const titleAfter = attempt((ctx) =>
   spnl(ctx) === FAIL ? FAIL : linkTitle(ctx),
 );
 
+/**
+ * Text in balanced parentheses, the outer ones dropped.
+ *
+ * @see Text.Pandoc.Readers.Markdown.source
+ * @see Text.Pandoc.Readers.Markdown.referenceTitle
+ * @type {Parser<string>}
+ */
 const inParentheses = charsInBalanced('(', ')', litChar);
+
+/**
+ * Text in balanced parentheses, all kept: a part of a URL.
+ *
+ * @see Text.Pandoc.Readers.Markdown.source
+ * @type {Parser<string>}
+ */
 const parenthesized = attempt((ctx) => {
   const inner = inParentheses(ctx);
   return inner === FAIL ? FAIL : `(${inner})`;
 });
+
+/**
+ * No space, line break or `)` here, which may end a URL.
+ *
+ * @see Text.Pandoc.Readers.Markdown.source
+ * @type {Parser<undefined>}
+ */
 const notURLEnd = notFollowedBy(oneOf('\n\r )'));
+
+/**
+ * A line break here, not read.
+ *
+ * @see Text.Pandoc.Readers.Markdown.source
+ * @type {Parser<string>}
+ */
 const lineBreakAhead = lookAhead(oneOf('\n\r'));
+
+/**
+ * No title here, after spaces or not.
+ *
+ * @see Text.Pandoc.Readers.Markdown.source
+ * @type {Parser<undefined>}
+ */
 const noTitleAhead = notFollowedBy(titleAfter);
+
+/**
+ * No quote, which may open a title, and no `)` here.
+ *
+ * @see Text.Pandoc.Readers.Markdown.source
+ * @type {Parser<undefined>}
+ */
 const notQuoteAhead = notFollowedBy(oneOf(`"')`));
+
+/**
+ * One or more spaces or tabs.
+ *
+ * @see Text.Pandoc.Readers.Markdown.source
+ * @type {Parser<string>}
+ */
 const spaceRun = textOf(many1(spaceChar));
 
-// A piece of a target's URL: text in balanced parentheses, a character
-// but a space or `)`, a line break before no title, or spaces before no
-// title's quote or the closing parenthesis.
+/**
+ * A piece of a target's URL: text in balanced parentheses, a character but a
+ * space or `)`, a line break before no title, or spaces before no quote or `)`.
+ *
+ * @see Text.Pandoc.Readers.Markdown.source
+ * @type {Parser<string>}
+ */
 const urlChunk = alt(
   parenthesized,
   (ctx) => (notURLEnd(ctx) === FAIL ? FAIL : litChar(ctx)),
@@ -244,7 +371,21 @@ const urlChunk = alt(
     return run === FAIL || notQuoteAhead(ctx) === FAIL ? FAIL : run;
   }),
 );
+
+/**
+ * The pieces of a target's URL; none for an empty one.
+ *
+ * @see Text.Pandoc.Readers.Markdown.source
+ * @type {Parser<string[]>}
+ */
 const urlChunks = many(urlChunk);
+
+/**
+ * A target's URL with no angle brackets around it, its spaces collapsed.
+ *
+ * @see Text.Pandoc.Readers.Markdown.source
+ * @type {Parser<string>}
+ */
 const sourceURL = (ctx) => {
   const read = urlChunks(ctx);
   return read === FAIL ? FAIL : unwords(read.join(''));
@@ -264,9 +405,37 @@ function base64DataURI(ctx) {
   return uri;
 }
 
+/**
+ * What a target opens with.
+ *
+ * @see Text.Pandoc.Readers.Markdown.source
+ * @type {Parser<string>}
+ */
 const openParen = char('(');
+
+/**
+ * What a target closes with.
+ *
+ * @see Text.Pandoc.Readers.Markdown.source
+ * @type {Parser<string>}
+ */
 const closeParen = char(')');
+
+/**
+ * A target's URL, before it is escaped: in angle brackets, a base64 data URI,
+ * or bare.
+ *
+ * @see Text.Pandoc.Readers.Markdown.source
+ * @type {Parser<string>}
+ */
 const url = alt(litBetween('<', '>'), base64DataURI, sourceURL);
+
+/**
+ * A target's title, empty where it has none.
+ *
+ * @see Text.Pandoc.Readers.Markdown.source
+ * @type {Parser<string>}
+ */
 const maybeTitle = option('', titleAfter);
 
 /**
@@ -287,6 +456,14 @@ export function source(ctx) {
   return { url: escapeURI(trimEnd(src)), title };
 }
 
+/**
+ * The attributes after a target or a reference, with `link_attributes`; empty
+ * ones where there are none.
+ *
+ * @see Text.Pandoc.Readers.Markdown.regLink
+ * @see Text.Pandoc.Readers.Markdown.referenceLink
+ * @type {Parser<Attr>}
+ */
 const linkAttributes = option(
   nullAttr,
   whenEnabled('link_attributes', attributes),
@@ -311,11 +488,19 @@ const regLink = attempt((ctx) => {
  *
  * @see Text.Pandoc.Readers.Markdown.link
  * @param {Context} ctx
+ * @returns {Inlines | typeof FAIL}
  */
 export function link(ctx) {
   return ctx.state.allowLinks ? linkAt(ctx) : FAIL;
 }
 
+/**
+ * What `link` runs where links are allowed. The state is put back once the text
+ * is read, as Pandoc puts it back.
+ *
+ * @see Text.Pandoc.Readers.Markdown.link
+ * @type {Parser<Inlines>}
+ */
 const linkAt = attempt((ctx) => {
   const start = ctx.pos;
   const before = ctx.state;
@@ -331,7 +516,8 @@ const linkAt = attempt((ctx) => {
 
 /**
  * Attributes on a reference combined with its definition's: the first's
- * identifier where it has one, the classes of both, and a key's first value.
+ * identifier where it has one, the classes of both, and the first's value of a
+ * key both have.
  *
  * @see Text.Pandoc.Shared.combineAttr
  * @param {Attr} attr
@@ -351,10 +537,22 @@ function combineAttr([id1, classes1, kvs1], [id2, classes2, kvs2]) {
   ];
 }
 
-// Spaces before the second brackets where `spaced_reference_links` allows.
+/**
+ * Spaces before the second brackets where `spaced_reference_links` allows.
+ *
+ * @see Text.Pandoc.Readers.Markdown.referenceLink
+ * @type {Parser<undefined>}
+ */
 const spacing = (ctx) =>
   enabled(ctx, 'spaced_reference_links') ? spnl(ctx) : undefined;
-// Citations in the second brackets: none read, a shortcut reference.
+
+/**
+ * Citations in the second brackets: none read, and the reference a shortcut
+ * one.
+ *
+ * @see Text.Pandoc.Readers.Markdown.referenceLink
+ * @type {Parser<null>}
+ */
 const citationsAhead = lookAhead(
   attempt(
     whenEnabled('citations', (ctx) =>
@@ -362,6 +560,13 @@ const citationsAhead = lookAhead(
     ),
   ),
 );
+
+/**
+ * The second brackets, null where there are none or citations are in them.
+ *
+ * @see Text.Pandoc.Readers.Markdown.referenceLink
+ * @type {Parser<Reference | null>}
+ */
 const secondReference = option(
   null,
   alt(
@@ -370,7 +575,15 @@ const secondReference = option(
   ),
 );
 
-// Text the reader extracts: `text` from `from` to `to`.
+/**
+ * The text from `from` to `to`, to parse again.
+ *
+ * @see none: offsets are the port's own
+ * @param {Context} ctx
+ * @param {number} from
+ * @param {number} to
+ * @returns {SourceText}
+ */
 const slice = (ctx, from, to) => SourceText.slice(ctx.text, from, to);
 
 /**
@@ -384,6 +597,7 @@ const slice = (ctx, from, to) => SourceText.slice(ctx.text, from, to);
  * @param {typeof B.linkWith} build `B.linkWith` or `B.imageWith`.
  * @param {Reference} ref
  * @param {number} start Where the link starts: its `[`, an image's `!`.
+ * @returns {Inlines | typeof FAIL}
  */
 export function referenceLink(ctx, build, ref, start) {
   const spaceAfter = ctx.text[ctx.pos] === ' ';
@@ -447,9 +661,37 @@ export function referenceLink(ctx, build, ref, start) {
   ]);
 }
 
+/**
+ * What an autolink opens with.
+ *
+ * @see Text.Pandoc.Readers.Markdown.autoLink
+ * @type {Parser<string>}
+ */
 const lessThan = char('<');
+
+/**
+ * What an autolink closes with.
+ *
+ * @see Text.Pandoc.Readers.Markdown.autoLink
+ * @type {Parser<string>}
+ */
 const greaterThan = char('>');
+
+/**
+ * What the URI parser left before the `>`, and the `>`: its characters.
+ *
+ * @see Text.Pandoc.Readers.Markdown.autoLink
+ * @type {Parser<string[]>}
+ */
 const extraChars = manyTill(nonspaceChar, greaterThan);
+
+/**
+ * What an autolink links to: as written, as a URI, and the class it gives the
+ * link.
+ *
+ * @see Text.Pandoc.Readers.Markdown.autoLink
+ * @type {Parser<{orig: string, src: string, cls: 'uri' | 'email'}>}
+ */
 const target = alt(
   (ctx) => {
     const u = uri(ctx);
@@ -460,6 +702,13 @@ const target = alt(
     return e === FAIL ? FAIL : { ...e, cls: 'email' };
   },
 );
+
+/**
+ * The attributes after an autolink, which replace its class.
+ *
+ * @see Text.Pandoc.Readers.Markdown.autoLink
+ * @type {Parser<Attr>}
+ */
 const autoLinkAttributes = attempt(whenEnabled('link_attributes', attributes));
 
 /**
@@ -469,11 +718,18 @@ const autoLinkAttributes = attempt(whenEnabled('link_attributes', attributes));
  *
  * @see Text.Pandoc.Readers.Markdown.autoLink
  * @param {Context} ctx
+ * @returns {Inlines | typeof FAIL}
  */
 export function autoLink(ctx) {
   return ctx.state.allowLinks ? autoLinkAt(ctx) : FAIL;
 }
 
+/**
+ * What `autoLink` runs where links are allowed.
+ *
+ * @see Text.Pandoc.Readers.Markdown.autoLink
+ * @type {Parser<Inlines>}
+ */
 const autoLinkAt = attempt((ctx) => {
   const start = ctx.pos;
   if (lessThan(ctx) === FAIL) return FAIL;
@@ -490,6 +746,12 @@ const autoLinkAt = attempt((ctx) => {
   return B.linkWith(attr, href, '', text, start, ctx.pos);
 });
 
+/**
+ * What an image opens with.
+ *
+ * @see Text.Pandoc.Readers.Markdown.image
+ * @type {Parser<string>}
+ */
 const bang = char('!');
 
 /**
@@ -500,11 +762,19 @@ const bang = char('!');
  * Not ported yet: wikilinks, off by default.
  *
  * @see Text.Pandoc.Readers.Markdown.image
+ * @param {Context} ctx
+ * @returns {Inlines | typeof FAIL}
  */
 export function image(ctx) {
   return imageAt(ctx);
 }
 
+/**
+ * What `image` runs, built once.
+ *
+ * @see Text.Pandoc.Readers.Markdown.image
+ * @type {Parser<Inlines>}
+ */
 const imageAt = attempt((ctx) => {
   const start = ctx.pos;
   if (bang(ctx) === FAIL) return FAIL;
@@ -520,11 +790,19 @@ const imageAt = attempt((ctx) => {
  * Inlines in brackets, then attributes: a span.
  *
  * @see Text.Pandoc.Readers.Markdown.bracketedSpan
+ * @param {Context} ctx
+ * @returns {Inlines | typeof FAIL}
  */
 export function bracketedSpan(ctx) {
   return bracketedSpanAt(ctx);
 }
 
+/**
+ * What `bracketedSpan` runs, built once.
+ *
+ * @see Text.Pandoc.Readers.Markdown.bracketedSpan
+ * @type {Parser<Inlines>}
+ */
 const bracketedSpanAt = whenEnabled(
   'bracketed_spans',
   attempt((ctx) => {
@@ -538,10 +816,22 @@ const bracketedSpanAt = whenEnabled(
   }),
 );
 
-// A `style` that is `font-variant: small-caps` alone, spaces and `;` aside.
+/**
+ * Whether a `style` is `font-variant: small-caps` alone, spaces and `;` aside.
+ *
+ * @see Text.Pandoc.Readers.Markdown.isSmallCapsFontVariant
+ * @param {string} style
+ * @returns {boolean}
+ */
 const isSmallCapsFontVariant = (style) =>
   toLower(style.replace(/[ \t;]/g, '')) === 'font-variant:small-caps';
 
+/**
+ * The element each class of a span names.
+ *
+ * @see Text.Pandoc.Readers.Markdown.wrapSpan
+ * @type {Map<string, (ils: Inlines, start: number, end: number) => Inlines>}
+ */
 const WRAPPERS = new Map([
   ['smallcaps', B.smallcaps],
   ['ul', B.underline],
@@ -558,6 +848,7 @@ const WRAPPERS = new Map([
  * @param {Inlines} ils
  * @param {number} start
  * @param {number} end
+ * @returns {Inlines}
  */
 export function wrapSpan([ident, classes, kvs], ils, start, end) {
   const style = kvs.find(([k]) => k === 'style')?.[1];
@@ -577,14 +868,15 @@ export function wrapSpan([ident, classes, kvs], ils, start, end) {
 }
 
 /**
- * A paragraph's inlines as a figure where they are an image alone with a
- * description: its description the caption, an `alt` attribute the
- * image's description instead, `latex-placement` the figure's.
+ * A paragraph's one image as a figure: the image's description the caption, its
+ * identifier the figure's; an `alt` attribute the image's description instead,
+ * `latex-placement` the figure's.
  *
  * @see Text.Pandoc.Readers.Markdown.implicitFigure
- * @param {import('../ast/nodes.js').Node} img
+ * @param {import('../ast/nodes.js').Node} img An image with a description.
  * @param {number} start
  * @param {number} end
+ * @returns {Blocks}
  */
 export function implicitFigure(img, start, end) {
   const [[ident, classes, kvs], capt, [src, title]] = img.c;
@@ -637,9 +929,22 @@ function extractIdClass([ident, classes, kvs]) {
   ];
 }
 
+/**
+ * A line break, null where there is none.
+ *
+ * @see Text.Pandoc.Readers.Markdown.referenceKey
+ * @see Text.Pandoc.Readers.Markdown.referenceTitle
+ * @type {Parser<string | null>}
+ */
 const optionalNewline = option(null, char('\n'));
 
-// Spaces, a line break, and spaces: where a definition's parts may break.
+/**
+ * Spaces, a line break, and spaces: where a definition's parts may break.
+ *
+ * @see Text.Pandoc.Readers.Markdown.referenceKey
+ * @see Text.Pandoc.Readers.Markdown.referenceTitle
+ * @type {Parser<undefined>}
+ */
 const lineSpace = (ctx) => {
   skipSpaces(ctx);
   optionalNewline(ctx);
@@ -650,21 +955,61 @@ const lineSpace = (ctx) => {
  * A definition's title: in double or single quotes, or in parentheses.
  *
  * @see Text.Pandoc.Readers.Markdown.referenceTitle
+ * @type {Parser<string>}
  */
 const referenceTitle = attempt((ctx) => {
   lineSpace(ctx);
   return alt(quotedTitle('"'), quotedTitle("'"), inParentheses)(ctx);
 });
 
+/**
+ * No title here, which ends a definition's URL.
+ *
+ * @see Text.Pandoc.Readers.Markdown.referenceKey
+ * @type {Parser<undefined>}
+ */
 const noTitle = notAhead(referenceTitle);
+
+/**
+ * No attributes here, which end a definition's URL, with `link_attributes`.
+ *
+ * @see Text.Pandoc.Readers.Markdown.referenceKey
+ * @type {Parser<undefined>}
+ */
 const noAttributes = notAhead(whenEnabled('link_attributes', attributes));
+
+/**
+ * No brackets here, which end a definition's URL.
+ *
+ * @see Text.Pandoc.Readers.Markdown.referenceKey
+ * @type {Parser<undefined>}
+ */
 const noReference = notAhead(reference);
+
+/**
+ * No space or line break here.
+ *
+ * @see Text.Pandoc.Readers.Markdown.referenceKey
+ * @type {Parser<undefined>}
+ */
 const notSpace = notFollowedBy(satisfy(isSpace));
+
+/**
+ * Characters up to a space or line break.
+ *
+ * @see Text.Pandoc.Readers.Markdown.referenceKey
+ * @type {Parser<string[]>}
+ */
 const wordChars = many1((ctx) =>
   notSpace(ctx) === FAIL ? FAIL : litChar(ctx),
 );
 
-// A word of a definition's URL: not its title, attributes, or a reference.
+/**
+ * A word of a definition's URL: not its title, attributes, or a reference.
+ *
+ * @see Text.Pandoc.Readers.Markdown.referenceKey
+ * @type {Parser<string>}
+ */
 const urlWord = attempt((ctx) => {
   skipSpaces(ctx);
   if (noTitle(ctx) === FAIL || noAttributes(ctx) === FAIL) return FAIL;
@@ -672,12 +1017,42 @@ const urlWord = attempt((ctx) => {
   const chars = wordChars(ctx);
   return chars === FAIL ? FAIL : chars.join('');
 });
+
+/**
+ * The words of a definition's URL; none for an empty one.
+ *
+ * @see Text.Pandoc.Readers.Markdown.referenceKey
+ * @type {Parser<string[]>}
+ */
 const urlWords = many(urlWord);
+
+/**
+ * A definition's URL, before it is escaped: in angle brackets, or bare, its
+ * words joined by single spaces.
+ *
+ * @see Text.Pandoc.Readers.Markdown.referenceKey
+ * @type {Parser<string>}
+ */
 const definitionURL = alt(litBetween('<', '>'), (ctx) => {
   const read = urlWords(ctx);
   return read === FAIL ? FAIL : read.join(' ');
 });
+
+/**
+ * A definition's title, empty where it has none.
+ *
+ * @see Text.Pandoc.Readers.Markdown.referenceKey
+ * @type {Parser<string>}
+ */
 const maybeReferenceTitle = option('', referenceTitle);
+
+/**
+ * A definition's attributes, with `link_attributes`; empty ones where there are
+ * none.
+ *
+ * @see Text.Pandoc.Readers.Markdown.referenceKey
+ * @type {Parser<Attr>}
+ */
 const definitionAttributes = option(
   nullAttr,
   attempt(
@@ -687,7 +1062,21 @@ const definitionAttributes = option(
     }),
   ),
 );
+
+/**
+ * What follows a definition's key.
+ *
+ * @see Text.Pandoc.Readers.Markdown.referenceKey
+ * @type {Parser<string>}
+ */
 const colon = char(':');
+
+/**
+ * No `[` here: a definition's URL does not open with one.
+ *
+ * @see Text.Pandoc.Readers.Markdown.referenceKey
+ * @type {Parser<undefined>}
+ */
 const noBracket = notFollowedBy(openBracket);
 
 /**
@@ -697,13 +1086,26 @@ const noBracket = notFollowedBy(openBracket);
  *
  * @see Text.Pandoc.Readers.Markdown.referenceKey
  * @param {Context} ctx
+ * @returns {Blocks | typeof FAIL}
  */
 export function referenceKey(ctx) {
   return referenceKeyAt(ctx);
 }
 
+/**
+ * No citation here: its brackets are no definition's key.
+ *
+ * @see Text.Pandoc.Readers.Markdown.referenceKey
+ * @type {Parser<undefined>}
+ */
 const noCitation = notFollowedBy((ctx) => cite(ctx));
 
+/**
+ * What `referenceKey` runs, built once.
+ *
+ * @see Text.Pandoc.Readers.Markdown.referenceKey
+ * @type {Parser<Blocks>}
+ */
 const referenceKeyAt = attempt((ctx) => {
   const pos = ctx.pos;
   if (skipNonindentSpaces(ctx) === FAIL || noCitation(ctx) === FAIL) {
@@ -752,7 +1154,15 @@ const referenceKeyAt = attempt((ctx) => {
   return [];
 });
 
-// The span from `from` to `to` without the whitespace at either end.
+/**
+ * The span from `from` to `to` without the whitespace at either end.
+ *
+ * @see none: offsets are the port's own
+ * @param {string} text
+ * @param {number} from
+ * @param {number} to
+ * @returns {[number, number]}
+ */
 function spanOf(text, from, to) {
   let [a, b] = [from, to];
   while (a < b && /\s/.test(text[a])) a++;

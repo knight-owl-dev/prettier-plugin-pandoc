@@ -33,9 +33,22 @@ import { table } from './tables.js';
 
 /** @typedef {import('../core.js').Context} Context */
 /** @typedef {import('../ast/nodes.js').Node} Node */
+/** @template T @typedef {import('../core.js').Parser<T>} Parser */
 
-// The definitions of a term, by whether the four-space rule holds.
+/**
+ * What `definitions` built, by whether the four-space rule holds.
+ *
+ * @type {Map<boolean, Parser<Node[][]>>}
+ */
 const definitionsOf = new Map();
+
+/**
+ * A term's definitions, each its blocks.
+ *
+ * @see Text.Pandoc.Readers.Markdown.definitionListItem
+ * @param {boolean} fourSpaceRule
+ * @returns {Parser<Node[][]>}
+ */
 function definitions(fourSpaceRule) {
   let parser = definitionsOf.get(fourSpaceRule);
   if (parser === undefined) {
@@ -50,7 +63,7 @@ function definitions(fourSpaceRule) {
  * paragraphs plain where no blank line follows the term.
  *
  * @see Text.Pandoc.Readers.Markdown.definitionListItem
- * @type {import('../core.js').Parser<[Node[], Node[][]]>}
+ * @type {Parser<[Node[], Node[][]]>}
  */
 const definitionListItem = attempt((ctx) => {
   const from = ctx.pos;
@@ -68,12 +81,39 @@ const definitionListItem = attempt((ctx) => {
   return [B.trimInlines(term), defs];
 });
 
+/**
+ * Terms, each with its definitions.
+ *
+ * @see Text.Pandoc.Readers.Markdown.definitionList
+ * @type {Parser<[Node[], Node[][]][]>}
+ */
 const definitionItems = many1(definitionListItem);
+
+/**
+ * No table here.
+ *
+ * @see Text.Pandoc.Readers.Markdown.definitionList
+ * @type {Parser<undefined>}
+ */
 const notTable = notFollowedBy(table);
-// A blank line, then no table: the marker would be a caption's, before it.
+
+/**
+ * A blank line or none, no table after one: the marker would be a caption's,
+ * before it.
+ *
+ * @see Text.Pandoc.Readers.Markdown.definitionList
+ * @type {Parser<undefined>}
+ */
 const maybeBlankline = optional((ctx) =>
   blankline(ctx) === FAIL ? FAIL : notTable(ctx),
 );
+
+/**
+ * A term's line and its first definition's marker ahead.
+ *
+ * @see Text.Pandoc.Readers.Markdown.definitionList
+ * @type {Parser<undefined>}
+ */
 const opens = lookAhead((ctx) =>
   anyLine(ctx) === FAIL || maybeBlankline(ctx) === FAIL
     ? FAIL
@@ -87,11 +127,18 @@ const opens = lookAhead((ctx) =>
  *
  * @see Text.Pandoc.Readers.Markdown.definitionList
  * @param {Context} ctx
+ * @returns {Node[] | typeof FAIL}
  */
 export function definitionList(ctx) {
   return definitionListAt(ctx);
 }
 
+/**
+ * The parser `definitionList` runs.
+ *
+ * @see Text.Pandoc.Readers.Markdown.definitionList
+ * @type {Parser<Node[]>}
+ */
 const definitionListAt = attempt((ctx) => {
   if (!enabled(ctx, 'definition_lists')) return FAIL;
   const start = ctx.pos;

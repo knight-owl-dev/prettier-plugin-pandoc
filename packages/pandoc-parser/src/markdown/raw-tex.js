@@ -12,13 +12,14 @@ import { notAhead, spaceChar, textOf } from '../parsing/general.js';
 import { whenEnabled } from '../parsing/state.js';
 import { trim } from '../shared.js';
 
-/** @typedef {import('../parsing/general.js').Context} Context */
+/** @template T @typedef {import('../core.js').Parser<T>} Parser */
 
 /**
  * Spaces, and a newline with spaces after it where no blank line follows:
  * as written.
  *
  * @see Text.Pandoc.Readers.Markdown.spnl'
+ * @type {Parser<string>}
  */
 const spnlText = attempt((ctx) => {
   const xs = textOf(many(spaceChar))(ctx);
@@ -38,7 +39,8 @@ const spnlText = attempt((ctx) => {
  * `parser`'s characters in brackets, as written.
  *
  * @see Text.Pandoc.Readers.Markdown.inBrackets
- * @param {import('../core.js').Parser<string>} parser
+ * @param {Parser<string>} parser
+ * @returns {Parser<string>}
  */
 const inBrackets = (parser) => (ctx) => {
   if (char('[')(ctx) === FAIL) return FAIL;
@@ -47,6 +49,12 @@ const inBrackets = (parser) => (ctx) => {
   return `[${contents.join('')}]`;
 };
 
+/**
+ * The name after `\start`: letters, or letters, digits and spaces in brackets.
+ *
+ * @see Text.Pandoc.Readers.Markdown.rawConTeXtEnvironment
+ * @type {Parser<string>}
+ */
 const completionOf = alt(inBrackets(alt(letter, digit, spaceChar)), (ctx) => {
   const cs = many1(letter)(ctx);
   return cs === FAIL ? FAIL : cs.join('');
@@ -57,7 +65,7 @@ const completionOf = alt(inBrackets(alt(letter, digit, spaceChar)), (ctx) => {
  * written.
  *
  * @see Text.Pandoc.Readers.Markdown.rawConTeXtEnvironment
- * @type {import('../core.js').Parser<string>}
+ * @type {Parser<string>}
  */
 export const rawConTeXtEnvironment = attempt((ctx) => {
   if (string('\\start')(ctx) === FAIL) return FAIL;
@@ -71,8 +79,14 @@ export const rawConTeXtEnvironment = attempt((ctx) => {
   return `\\start${completion}${contents.join('')}\\stop${completion}`;
 });
 
-// Raw blocks of one kind, each with the space after it, and where the
-// last of them ends.
+/**
+ * Raw blocks of one kind, each with the space after it, and where the last of
+ * them ends.
+ *
+ * @see Text.Pandoc.Readers.Markdown.rawTeXBlock
+ * @param {Parser<string>} p
+ * @returns {Parser<[string, number]>}
+ */
 const chunks = (p) => (ctx) => {
   let end = ctx.pos;
   const one = (c) => {
@@ -91,7 +105,7 @@ const chunks = (p) => (ctx) => {
  * definitions read with `latex_macros`, which leave only space.
  *
  * @see Text.Pandoc.Readers.Markdown.rawTeXBlock
- * @type {import('../core.js').Parser<B.Blocks>}
+ * @type {Parser<B.Blocks>}
  */
 export const rawTeXBlock = whenEnabled('raw_tex', (ctx) => {
   const start = ctx.pos;
@@ -104,13 +118,19 @@ export const rawTeXBlock = whenEnabled('raw_tex', (ctx) => {
   return B.rawBlock('tex', cs, start, end);
 });
 
+/**
+ * No ConTeXt environment here: a block's, not an inline's.
+ *
+ * @see Text.Pandoc.Readers.Markdown.rawLaTeXInline'
+ * @type {Parser<undefined>}
+ */
 const noConTeXt = notAhead(rawConTeXtEnvironment);
 
 /**
  * A raw LaTeX inline; "tex", as it might be ConTeXt.
  *
  * @see Text.Pandoc.Readers.Markdown.rawLaTeXInline'
- * @type {import('../core.js').Parser<B.Inlines>}
+ * @type {Parser<B.Inlines>}
  */
 export const rawLaTeXInlinePrime = whenEnabled('raw_tex', (ctx) => {
   const start = ctx.pos;

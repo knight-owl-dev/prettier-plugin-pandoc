@@ -18,7 +18,33 @@ import { titleBlock } from './metadata.js';
 import { checkNotes } from './notes.js';
 import { readResolved } from './references.js';
 
-// `f`'s value; a parse error it throws spanning the source.
+/** @typedef {import('../logging.js').LogMessage} LogMessage */
+/** @typedef {import('../parsing/state.js').Definition} Definition */
+/** @typedef {import('../parsing/state.js').Unresolved} Unresolved */
+
+/**
+ * What a read gives past Pandoc's document, none of it in the document's
+ * JSON.
+ *
+ * @typedef {object} Reading
+ * @property {Definition[]} definitions The reference definitions.
+ * @property {LogMessage[]} log What Pandoc would log, in its order.
+ * @property {Unresolved[]} unresolved The references and notes not found.
+ * @property {{kind: 'yaml' | 'title', start: number, end: number}[]}
+ *   metadataBlocks
+ * @property {{key: string, start: number, end: number}[]} notes The note
+ *   definitions.
+ */
+
+/**
+ * `f`'s value; a parse error it throws spanning the source.
+ *
+ * @see none: source offsets are the port's own
+ * @template T
+ * @param {(offset: number) => number} toSource
+ * @param {() => T} f
+ * @returns {T}
+ */
 function inSource(toSource, f) {
   try {
     return f();
@@ -32,7 +58,6 @@ function inSource(toSource, f) {
  * null for a single file.
  *
  * @see Text.Pandoc.Sources.toSources
- *
  * @param {{path: string, at: number}[] | undefined} sources
  * @param {string} text
  * @param {import('../source-text.js').SourceText} input
@@ -60,6 +85,7 @@ function joined(sources, text, input) {
  * @param {string} source
  * @param {{tabStop?: number, extensions?: string[], sources?: {path: string, at: number}[]}} [options]
  *   `sources` are the files `source` joins, as `toSources` gives them.
+ * @returns {ReturnType<typeof doc> & Reading}
  */
 export function readMarkdown(source, options) {
   const opts = readerOptions(options);
@@ -124,7 +150,14 @@ export function readMarkdown(source, options) {
   return result;
 }
 
-// A list the last first, as an array in order.
+/**
+ * A list the last first, as an array in order.
+ *
+ * @see Text.Pandoc.Parsing.State.getLogMessages
+ * @template T
+ * @param {import('../parsing/state.js').Held<T> | null} list
+ * @returns {T[]}
+ */
 function inOrder(list) {
   const out = [];
   for (let at = list; at !== null; at = at.next) out.push(at.item);
@@ -142,6 +175,7 @@ function inOrder(list) {
  * @see Text.Pandoc.Readers.Markdown.inlines1
  * @param {string} next
  * @param {{tabStop?: number, inListItem?: boolean, divLevel?: number, inHtmlBlock?: string | null}} [options]
+ * @returns {boolean}
  */
 export function continuesParagraph(next, options = {}) {
   const opts = readerOptions(options);
