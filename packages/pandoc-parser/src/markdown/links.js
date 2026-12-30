@@ -179,27 +179,41 @@ export function inBalancedBrackets(ctx) {
 }
 
 /**
- * What `inBalancedBrackets` runs, built once.
+ * `inBalancedBrackets` where `follow` reads what comes after the brackets,
+ * looked for before their contents are read.
  *
  * @see Text.Pandoc.Readers.Markdown.inBalancedBracketsFollowedBy
+ * @param {Parser<unknown>} follow
+ * @returns {Parser<Inlines>}
+ */
+function inBalancedBracketsFollowedBy(follow) {
+  const ahead = lookAhead(follow);
+  return attempt((ctx) => {
+    if (openBracket(ctx) === FAIL) return FAIL;
+    const from = ctx.pos;
+    for (let depth = 1; depth > 0; ) {
+      const at = ctx.pos;
+      if (bracketSkip(ctx) !== FAIL) continue;
+      if (ctx.pos !== at) return FAIL;
+      const c = ctx.text[at];
+      if (c === undefined || c === '\n') return FAIL;
+      if (c === ']') depth--;
+      else if (c === '[') depth++;
+      ctx.pos += codePointLength(ctx.text, at);
+    }
+    if (ahead(ctx) === FAIL) return FAIL;
+    const label = SourceText.slice(ctx.text, from, ctx.pos - 1);
+    return parseFromString(ctx, inlines, label);
+  });
+}
+
+/**
+ * What `inBalancedBrackets` runs, built once.
+ *
+ * @see Text.Pandoc.Readers.Markdown.inBalancedBrackets
  * @type {Parser<Inlines>}
  */
-const inBalancedBracketsAt = attempt((ctx) => {
-  if (openBracket(ctx) === FAIL) return FAIL;
-  const from = ctx.pos;
-  for (let depth = 1; depth > 0; ) {
-    const at = ctx.pos;
-    if (bracketSkip(ctx) !== FAIL) continue;
-    if (ctx.pos !== at) return FAIL;
-    const c = ctx.text[at];
-    if (c === undefined || c === '\n') return FAIL;
-    if (c === ']') depth--;
-    else if (c === '[') depth++;
-    ctx.pos += codePointLength(ctx.text, at);
-  }
-  const label = SourceText.slice(ctx.text, from, ctx.pos - 1);
-  return parseFromString(ctx, inlines, label);
-});
+const inBalancedBracketsAt = inBalancedBracketsFollowedBy(() => undefined);
 
 /**
  * Inlines in brackets, and the text read, brackets and all: a link's text,
@@ -800,6 +814,14 @@ export function bracketedSpan(ctx) {
 }
 
 /**
+ * A span's contents, in brackets with attributes after them.
+ *
+ * @see Text.Pandoc.Readers.Markdown.bracketedSpan
+ * @type {Parser<Inlines>}
+ */
+const spanContents = inBalancedBracketsFollowedBy(char('{'));
+
+/**
  * What `bracketedSpan` runs, built once.
  *
  * @see Text.Pandoc.Readers.Markdown.bracketedSpan
@@ -810,7 +832,7 @@ const bracketedSpanAt = whenEnabled(
   attempt((ctx) => {
     const start = ctx.pos;
     if (enabled(ctx, 'footnotes') && noNoteAhead(ctx) === FAIL) return FAIL;
-    const label = inBalancedBrackets(ctx);
+    const label = spanContents(ctx);
     if (label === FAIL) return FAIL;
     const attr = attributes(ctx);
     if (attr === FAIL) return FAIL;

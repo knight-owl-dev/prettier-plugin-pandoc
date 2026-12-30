@@ -43,6 +43,11 @@ const CASES = {
   'an enumerate marker skipped':
     '\\begin{enumerate}[zz]\n\\setcounter{enumi}{x}\n\\item a\n\\end{enumerate}\n',
   'raw TeX in a list item': '- \\newcommand{\\b}{x}\n- \\newcommand{\\b}{y}\n',
+  "a macro defined in a link's text, read again":
+    '[r]: /r\n\np [\\newcommand{\\a}{x}] and\n[\\newcommand{\\a}{x}](u) and [\\newcommand{\\a}{x}][r]\n',
+  'a macro defined in nested brackets': 'p [[\\newcommand{\\a}{x}]]\n',
+  "a macro defined in a span's text and an image's":
+    'p [\\newcommand{\\a}{x}]{.a} ![\\newcommand{\\a}{x}](u)\n',
   'tabs before': '-\t::: d\n\n\t\n[a]:\t/a\n[a]:\t/b {#x}\n\n\t# H {#x}\n',
 };
 
