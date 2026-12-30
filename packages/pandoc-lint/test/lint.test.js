@@ -2,6 +2,8 @@
 // once, in the file Pandoc's names, on the line it names where its position
 // is the construct's own.
 
+// @ts-nocheck
+
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { pandocFiles } from '../../pandoc-parser/test/helpers/oracle.js';

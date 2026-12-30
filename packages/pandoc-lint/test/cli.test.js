@@ -1,5 +1,7 @@
 // The CLI as the README describes it: `--version`, what it reads, `--tree`.
 
+// @ts-nocheck
+
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import {

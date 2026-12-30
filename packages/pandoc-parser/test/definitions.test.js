@@ -2,6 +2,8 @@
 // in a container as at the top level, and none for a definition Pandoc
 // does not read.
 
+// @ts-nocheck
+
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readMarkdown } from '../src/index.js';

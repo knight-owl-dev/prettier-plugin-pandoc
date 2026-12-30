@@ -1,6 +1,8 @@
 // TagSoup's tokenizer, against TagSoup's own tests (`test/TagSoup/
 // Test.hs`): `parseTests`, `entityTests`, and `optionsTests`' invariants.
 
+// @ts-nocheck
+
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {

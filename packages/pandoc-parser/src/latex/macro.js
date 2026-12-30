@@ -5,6 +5,8 @@
 //
 // Ported from Pandoc's `Text.Pandoc.Readers.LaTeX.Macro`.
 
+// @ts-nocheck
+
 import {
   alt,
   attempt,

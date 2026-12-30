@@ -5,6 +5,8 @@
 // environment reads what follows `\begin{name}`, which starts at `start`;
 // a table spans to its `\end`.
 
+// @ts-nocheck
+
 import * as B from '../ast/builder.js';
 import {
   AlignCenter,

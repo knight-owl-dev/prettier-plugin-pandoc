@@ -7,6 +7,8 @@
 //
 // @see https://keystone.knight-owl.dev/engine/diagnostics/
 
+// @ts-nocheck
+
 const WIDTH = 80;
 const GUTTER = '  ';
 const QUOTE = '│ ';

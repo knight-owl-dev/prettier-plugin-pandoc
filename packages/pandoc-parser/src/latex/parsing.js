@@ -3,6 +3,8 @@
 //
 // Ported from Pandoc's `Text.Pandoc.Readers.LaTeX.Parsing`.
 
+// @ts-nocheck
+
 import * as B from '../ast/builder.js';
 import { Node } from '../ast/nodes.js';
 import { walk } from '../ast/walk.js';

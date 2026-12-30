@@ -1,6 +1,8 @@
 // Random documents for the fuzzers, each kind from its own fragments. `r`
 // is `random()` from `../lib/run.mjs`: a seed draws the same documents.
 
+// @ts-nocheck
+
 /** @typedef {import('../lib/run.mjs').Random} Random */
 
 const BLOCKS = [

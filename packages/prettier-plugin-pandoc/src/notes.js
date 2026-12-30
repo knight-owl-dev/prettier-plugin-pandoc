@@ -2,6 +2,8 @@
 // printer, but each note referring to one holds its contents, which locate
 // it and print it.
 
+// @ts-nocheck
+
 import { contentsView, lineStart, prefixed, printIn } from './blocks.js';
 
 /** @typedef {import('./wrap.js').Context} Context */

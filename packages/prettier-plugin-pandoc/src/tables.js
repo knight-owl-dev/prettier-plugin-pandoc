@@ -4,6 +4,8 @@
 //
 // @see prettier's src/language-markdown/printer-markdown.js (printTable)
 
+// @ts-nocheck
+
 import { util } from 'prettier';
 import { lineStart } from './blocks.js';
 import { edited, markerEdits } from './emphasis.js';

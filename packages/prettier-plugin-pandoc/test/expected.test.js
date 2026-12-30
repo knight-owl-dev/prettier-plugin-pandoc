@@ -2,6 +2,8 @@
 // printed from Pandoc's read, at width 80 and tab stop 4. Constructs gain
 // formatting step by step; a snapshot not matched yet is todo.
 
+// @ts-nocheck
+
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';

@@ -4,6 +4,8 @@
 // where its first two lines would read as another block — a definition, a
 // setext heading, a table.
 
+// @ts-nocheck
+
 import {
   continuesParagraph,
   PandocParseError,

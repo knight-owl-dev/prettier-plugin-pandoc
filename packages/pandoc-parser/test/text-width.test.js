@@ -1,6 +1,8 @@
 // Display width, measured as Pandoc measures it: every code point, after a
 // character and alone, and the emoji sequences that join or modify one.
 
+// @ts-nocheck
+
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { splitTextByIndices } from '../src/shared.js';

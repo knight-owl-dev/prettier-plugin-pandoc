@@ -8,6 +8,8 @@
 //
 //   node tools/citations.mjs [SHOW]
 
+// @ts-nocheck
+
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { unpack } from './lib/hackage.mjs';

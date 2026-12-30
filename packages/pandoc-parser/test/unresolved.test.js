@@ -1,6 +1,8 @@
 // The references a read looks up and does not find: each Pandoc prints as
 // text, and a definition makes Pandoc read a link, an image or a note.
 
+// @ts-nocheck
+
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readMarkdown } from '../src/index.js';

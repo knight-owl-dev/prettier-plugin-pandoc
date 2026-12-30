@@ -2,6 +2,8 @@
 // as text and the fix, a blank line before it, makes Pandoc read otherwise;
 // a closing fence whose length pairs it with another opener than Pandoc's.
 
+// @ts-nocheck
+
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {

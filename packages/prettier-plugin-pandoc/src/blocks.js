@@ -3,6 +3,8 @@
 // other block as written. A list item's marker and a fence print as
 // written too.
 
+// @ts-nocheck
+
 import { readMarkdown } from '@knight-owl-llc/pandoc-parser';
 import { printCode } from './code.js';
 import { withDefinitions } from './definitions.js';

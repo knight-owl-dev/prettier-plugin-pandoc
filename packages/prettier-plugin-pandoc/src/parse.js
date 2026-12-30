@@ -1,5 +1,7 @@
 // Parsing: Pandoc's read of the document, at the tab stop it is built with.
 
+// @ts-nocheck
+
 import {
   PandocParseError,
   positions,

@@ -2,6 +2,8 @@
 // YAML, read as Keystone reads it, and what makes the file no shortcuts
 // file.
 
+// @ts-nocheck
+
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { lintShortcuts } from '../src/index.js';

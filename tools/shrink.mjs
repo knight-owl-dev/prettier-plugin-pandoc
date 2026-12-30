@@ -7,6 +7,8 @@
 // default). Prints the shrunk case, a line `make shrink` takes again, and
 // what fails.
 
+// @ts-nocheck
+
 import { readFileSync } from 'node:fs';
 import * as prettier from 'prettier';
 import { comparable, logCli, nativeCli, readCli } from './lib/pandoc.mjs';

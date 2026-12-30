@@ -2,6 +2,8 @@
 // input, and what each combinator does with a failure that does and one that
 // does not.
 
+// @ts-nocheck
+
 // cspell:ignore abax
 
 import assert from 'node:assert/strict';

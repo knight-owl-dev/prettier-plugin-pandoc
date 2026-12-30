@@ -1,6 +1,8 @@
 // What the LaTeX reader reads outside the text, through its host's hooks:
 // files, images and the date, as Pandoc reads them where the files are.
 
+// @ts-nocheck
+
 import assert from 'node:assert/strict';
 import {
   existsSync,

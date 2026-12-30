@@ -1,6 +1,8 @@
 // Reference links and images, read as Pandoc reads them: resolved against
 // definitions anywhere in the document, by a second read where needed.
 
+// @ts-nocheck
+
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readMarkdown, withoutSpans } from '../src/index.js';

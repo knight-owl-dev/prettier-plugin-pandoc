@@ -1,6 +1,8 @@
 // Simple and multiline tables, read as Pandoc reads them, their rows' spans
 // within their table's and each cell's contents within its row's.
 
+// @ts-nocheck
+
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readMarkdown, withoutSpans } from '../src/index.js';

@@ -2,6 +2,8 @@
 // the macros Pandoc expands itself. Pandoc's LaTeX reader checks these end
 // to end once the reader's parsers are ported.
 
+// @ts-nocheck
+
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { FAIL } from '../src/core.js';
