@@ -4,8 +4,26 @@
 //
 // Ported from GHC's `Data.Char` (base).
 
-// ASCII decided by range, the rest by Unicode general category.
+/**
+ * Whether `c` is ASCII, whose classes are decided by range, the rest's by
+ * Unicode general category.
+ *
+ * @see Data.Char.isAscii
+ * @param {string} c
+ * @returns {boolean}
+ */
 const ascii = (c) => c.length === 1 && c.charCodeAt(0) < 0x80;
+/**
+ * Whether `c` is from `lo` to `hi`, both in.
+ *
+ * @see Data.Char.isAsciiLower
+ * @see Data.Char.isAsciiUpper
+ * @see Data.Char.isDigit
+ * @param {string} c
+ * @param {string} lo
+ * @param {string} hi
+ * @returns {boolean}
+ */
 const inRange = (c, lo, hi) => c >= lo && c <= hi;
 
 const LETTER = /^\p{L}$/u;
@@ -20,6 +38,7 @@ const SEPARATOR = /^\p{Zs}$/u;
  *
  * @see Data.Char.isSpace
  * @param {string} c
+ * @returns {boolean}
  */
 export function isSpace(c) {
   const code = c.codePointAt(0);
@@ -34,6 +53,7 @@ export function isSpace(c) {
  *
  * @see Data.Char.isDigit
  * @param {string} c
+ * @returns {boolean}
  */
 export const isDigit = (c) => c.length === 1 && inRange(c, '0', '9');
 
@@ -42,6 +62,7 @@ export const isDigit = (c) => c.length === 1 && inRange(c, '0', '9');
  *
  * @see Data.Char.isUpper
  * @param {string} c
+ * @returns {boolean}
  */
 export const isUpper = (c) => (ascii(c) ? inRange(c, 'A', 'Z') : UPPER.test(c));
 
@@ -50,6 +71,7 @@ export const isUpper = (c) => (ascii(c) ? inRange(c, 'A', 'Z') : UPPER.test(c));
  *
  * @see Data.Char.isLower
  * @param {string} c
+ * @returns {boolean}
  */
 export const isLower = (c) => (ascii(c) ? inRange(c, 'a', 'z') : LOWER.test(c));
 
@@ -58,6 +80,7 @@ export const isLower = (c) => (ascii(c) ? inRange(c, 'a', 'z') : LOWER.test(c));
  *
  * @see Data.Char.isAlpha
  * @param {string} c
+ * @returns {boolean}
  */
 export const isAlpha = (c) =>
   ascii(c) ? inRange(c, 'a', 'z') || inRange(c, 'A', 'Z') : LETTER.test(c);
@@ -67,6 +90,7 @@ export const isAlpha = (c) =>
  *
  * @see Data.Char.isAlphaNum
  * @param {string} c
+ * @returns {boolean}
  */
 export const isAlphaNum = (c) =>
   ascii(c) ? isAlpha(c) || isDigit(c) : LETTER.test(c) || NUMBER.test(c);
@@ -78,6 +102,7 @@ export const isAlphaNum = (c) =>
  *
  * @see Data.Char.toLower
  * @param {string} c
+ * @returns {string}
  */
 export function toLower(c) {
   const full = c.toLowerCase();
@@ -92,6 +117,7 @@ export function toLower(c) {
  *
  * @see Data.Char.toUpper
  * @param {string} c
+ * @returns {string}
  */
 export function toUpper(c) {
   const full = c.toUpperCase();

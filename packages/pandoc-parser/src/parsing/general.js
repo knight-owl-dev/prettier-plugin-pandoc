@@ -25,12 +25,14 @@ import { enabled, updateState } from './state.js';
 
 /** @typedef {import('../core.js').Context} Context */
 /** @template T @typedef {import('../core.js').Parser<T>} Parser */
+/** @typedef {import('./state.js').Attr} Attr */
 
 /**
  * A space, tab, line feed or carriage return.
  *
  * @see Text.Pandoc.Parsing.General.isSpaceChar
  * @param {string} c
+ * @returns {boolean}
  */
 export const isSpaceChar = (c) =>
   c === ' ' || c === '\t' || c === '\n' || c === '\r';
@@ -39,6 +41,7 @@ export const isSpaceChar = (c) =>
  * Any character but a space, tab, line feed or carriage return.
  *
  * @see Text.Pandoc.Parsing.General.nonspaceChar
+ * @type {Parser<string>}
  */
 export const nonspaceChar = satisfy((c) => !isSpaceChar(c));
 
@@ -46,6 +49,7 @@ export const nonspaceChar = satisfy((c) => !isSpaceChar(c));
  * A space or a tab.
  *
  * @see Text.Pandoc.Parsing.General.spaceChar
+ * @type {Parser<string>}
  */
 export const spaceChar = satisfy((c) => c === ' ' || c === '\t');
 
@@ -53,6 +57,7 @@ export const spaceChar = satisfy((c) => c === ' ' || c === '\t');
  * Zero or more spaces or tabs.
  *
  * @see Text.Pandoc.Parsing.General.skipSpaces
+ * @type {Parser<undefined>}
  */
 export const skipSpaces = skipMany(spaceChar);
 
@@ -60,6 +65,7 @@ export const skipSpaces = skipMany(spaceChar);
  * Spaces or tabs, then a newline.
  *
  * @see Text.Pandoc.Parsing.General.blankline
+ * @type {Parser<string>}
  */
 export const blankline = attempt((ctx) =>
   skipSpaces(ctx) === FAIL ? FAIL : newline(ctx),
@@ -69,10 +75,17 @@ export const blankline = attempt((ctx) =>
  * One or more blank lines.
  *
  * @see Text.Pandoc.Parsing.General.blanklines
+ * @type {Parser<string[]>}
  */
 export const blanklines = many1(blankline);
 
-/** Blank lines, or none: Haskell's `optional blanklines`. */
+/**
+ * Blank lines, or none: Haskell's `optional blanklines`.
+ *
+ * @see Text.Pandoc.Parsing.General.blanklines
+ * @see Text.Parsec.Combinator.optional
+ * @type {Parser<undefined>}
+ */
 export const optionalBlanklines = optional(blanklines);
 
 /**
@@ -133,7 +146,14 @@ export function enclosed(start, end, p) {
   );
 }
 
+/**
+ * What a character reference starts with.
+ *
+ * @see Text.Pandoc.Parsing.General.characterReference
+ * @type {Parser<string>}
+ */
 const ampersand = char('&');
+
 /**
  * Text between `open` and `close`, pairs of them inside balanced and kept,
  * each character read by `parser`.
@@ -166,6 +186,12 @@ export function charsInBalanced(open, close, parser) {
   return balanced;
 }
 
+/**
+ * A character reference past its `&`, the `;` read and left out.
+ *
+ * @see Text.Pandoc.Parsing.General.characterReference
+ * @type {Parser<string[]>}
+ */
 const referenceBody = many1Till(nonspaceChar, char(';'));
 
 /**
@@ -185,6 +211,7 @@ export const characterReference = attempt((ctx) => {
  * A character reference, as a `Str` of the text it stands for.
  *
  * @see Text.Pandoc.Parsing.General.charRef
+ * @type {Parser<import('../ast/builder.js').Inlines>}
  */
 export function charRef(ctx) {
   const start = ctx.pos;
@@ -193,10 +220,10 @@ export function charRef(ctx) {
 }
 
 /**
- * The text `p` reads.
+ * The text `p` reads, its value dropped.
  *
- * @template T
- * @param {Parser<T>} p
+ * @see Text.Pandoc.Parsing.General.withRaw
+ * @param {Parser<unknown>} p
  * @returns {Parser<string>}
  */
 export function textOf(p) {
@@ -266,10 +293,22 @@ export function gobbleAtMostSpaces(ctx, n) {
   return k;
 }
 
+/**
+ * What a line block's line starts with.
+ *
+ * @see Text.Pandoc.Parsing.General.lineBlockLine
+ * @see Text.Pandoc.Parsing.General.blankLineBlockLine
+ * @type {Parser<string>}
+ */
 const bar = char('|');
 
-// A line block's continuation: a space, then a line. A space joins it to
-// the line before, standing for the newline and the space.
+/**
+ * A line block's continuation: a space, then a line. A space joins it to
+ * the line before, standing for the newline and the space.
+ *
+ * @see Text.Pandoc.Parsing.General.lineBlockLine
+ * @type {Parser<SourceText>}
+ */
 function continuation(ctx) {
   const at = ctx.pos;
   if (ctx.text[at] !== ' ') return FAIL;
@@ -322,7 +361,20 @@ const blankLineBlockLine = attempt((ctx) =>
     : SourceText.slice(ctx.text, ctx.pos - 1, ctx.pos),
 );
 
+/**
+ * One or more of a line block's lines, blank ones included.
+ *
+ * @see Text.Pandoc.Parsing.General.lineBlockLines
+ * @type {Parser<SourceText[]>}
+ */
 const lineBlockLineOrBlank = many1(alt(lineBlockLine, blankLineBlockLine));
+
+/**
+ * Zero or more blank lines.
+ *
+ * @see Text.Pandoc.Parsing.General.lineBlockLines
+ * @type {Parser<undefined>}
+ */
 const skipBlanklines = skipMany(blankline);
 
 /**
@@ -347,10 +399,10 @@ export const lineBlockLines = (ctx) => {
  *
  * @see Text.Pandoc.Parsing.General.registerHeader
  * @param {Context} ctx
- * @param {import('./state.js').Attr} attr
+ * @param {Attr} attr
  * @param {import('../ast/nodes.js').Node[]} inlines
  * @param {[number, number]} span
- * @returns {import('./state.js').Attr}
+ * @returns {Attr}
  */
 export function registerHeader(ctx, [ident, classes, pairs], inlines, span) {
   const used = ctx.state.identifiers;
@@ -368,8 +420,10 @@ export function registerHeader(ctx, [ident, classes, pairs], inlines, span) {
 /**
  * Where the line holding `pos` ends: its newline, or the text's end.
  *
+ * @see none: offsets are the port's own
  * @param {string} text
  * @param {number} pos
+ * @returns {number}
  */
 export function lineEnd(text, pos) {
   const end = text.indexOf('\n', pos);
@@ -388,7 +442,7 @@ export function lineEnd(text, pos) {
  * @template T
  * @param {Context} ctx
  * @param {Parser<T>} parser
- * @param {import('../source-text.js').SourceText} extracted
+ * @param {SourceText} extracted
  * @returns {T | typeof FAIL}
  */
 export function parseFromString(ctx, parser, extracted) {
@@ -437,7 +491,8 @@ const HELD = [
  * An item with its spans mapped: `start`, `end` and `pos`, and each
  * `[start, end]` pair among its fields.
  *
- * @template {object} T
+ * @see none: spans are the port's own
+ * @template {Record<string, unknown>} T
  * @param {T} item
  * @param {(offset: number) => number} toStart
  * @param {(offset: number) => number} toEnd
@@ -463,6 +518,7 @@ export function mapItemSpans(item, toStart, toEnd) {
  * The items a read of extracted text added to each held list, those before
  * `since`'s, mapped out to the text it was extracted from.
  *
+ * @see none: spans are the port's own
  * @param {Context} ctx
  * @param {Record<string, unknown>} since The state before the read.
  * @param {(offset: number) => number} toStart
@@ -485,8 +541,16 @@ function mapHeld(ctx, since, toStart, toEnd) {
   if (Object.keys(fields).length > 0) updateState(ctx, fields);
 }
 
-// The messages logged since the first `logged`, by a read of extracted
-// text, failed or not, mapped out to the text it was extracted from.
+/**
+ * The messages a read of extracted text logged, failed or not, mapped out to
+ * the text it was extracted from.
+ *
+ * @see none: spans are the port's own
+ * @param {Context} ctx
+ * @param {number} logged How many were logged before the read.
+ * @param {(offset: number) => number} toStart
+ * @param {(offset: number) => number} toEnd
+ */
 function mapLogged(ctx, logged, toStart, toEnd) {
   const log = logOf(ctx);
   for (let k = logged; log && k < log.length; k++) {
@@ -498,13 +562,14 @@ function mapLogged(ctx, logged, toStart, toEnd) {
  * The notes a read of extracted text defined, mapped out to the text it
  * was extracted from, as its blocks are: a note's contents are filled into
  * the document once reading ends, from the state. A note the state no
- * longer holds as defined, the read backtracked from.
+ * longer holds as defined, the read backtracked from: it is passed over.
  *
+ * @see none: spans are the port's own
  * @param {Context} ctx
  * @param {[string, unknown][]} defined Each label and contents defined.
  * @param {(offset: number) => number} toStart
  * @param {(offset: number) => number} toEnd
- * @param {import('../source-text.js').SourceText} source
+ * @param {SourceText} source
  */
 function mapNotes(ctx, defined, toStart, toEnd, source) {
   let { notes } = ctx.state;
@@ -524,7 +589,7 @@ function mapNotes(ctx, defined, toStart, toEnd, source) {
  * @template T
  * @param {Context} ctx
  * @param {Parser<T>} parser
- * @param {import('../source-text.js').SourceText} source
+ * @param {SourceText} source
  * @returns {T | typeof FAIL}
  */
 export function parseFromStringFresh(ctx, parser, source) {
@@ -542,9 +607,11 @@ const BLANK = /^[ \t]*$/;
  * Where what was read from `from` to `to` ends as a block: its last line
  * not blank, the newline left out.
  *
+ * @see none: spans are the port's own
  * @param {string} text
  * @param {number} from
  * @param {number} to
+ * @returns {number}
  */
 export function lastLineEnd(text, from, to) {
   let end = to;
@@ -564,10 +631,12 @@ export function lastLineEnd(text, from, to) {
  * or where its last child does, whichever is later; a line break the block
  * keeps at its end spans the newline.
  *
+ * @see none: spans are the port's own
  * @param {string} text
  * @param {number} from
  * @param {number} to
  * @param {import('../ast/nodes.js').Node[]} children
+ * @returns {number}
  */
 export function blockEnd(text, from, to, children) {
   return Math.max(lastLineEnd(text, from, to), children.at(-1)?.end ?? from);

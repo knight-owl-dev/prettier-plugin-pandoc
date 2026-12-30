@@ -7,6 +7,9 @@
 // the others, and a fence or div left open runs on into the next. Each
 // file keeps positions of its own, which raw TeX's extent compares, so
 // `readMarkdown` takes the files as `sources`.
+//
+// Ported from Pandoc's `Text.Pandoc.Sources` and commonmark's
+// `Commonmark.Types`.
 
 import { readerPositions } from './input.js';
 import { lastStarting } from './source-text.js';

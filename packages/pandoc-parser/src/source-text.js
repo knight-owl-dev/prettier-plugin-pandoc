@@ -7,8 +7,12 @@
 // (a decoded escape, an inserted join) maps to the span it stands for, and
 // whatever the extractor dropped falls between pieces. A node starting at a
 // boundary maps past the drop, one ending there maps before it.
+//
+// The port's own, but for the text itself, from Pandoc's `Text.Pandoc.Sources`.
 
 /**
+ * A stretch of extracted text and what it stands for outside.
+ *
  * @typedef {object} Piece
  * @property {number} at Where it starts in the text.
  * @property {number} length Its length in the text.
@@ -17,8 +21,16 @@
  * @property {boolean} copy Whether it is a copy, mapping offset for offset.
  */
 
+/**
+ * Text to parse again, with the map from its offsets to those outside, in the
+ * text it was extracted from.
+ *
+ * @see none: Pandoc's extracted text has no way back
+ */
 export class SourceText {
   /**
+   * `text` with its map; `slice`, `synth` and `concat` make most.
+   *
    * @param {string} text
    * @param {Piece[]} pieces In order, covering `text`.
    */
@@ -30,9 +42,11 @@ export class SourceText {
   /**
    * `outer`'s text from `start` to `end`, copied.
    *
+   * @see none: the map is the port's own
    * @param {string} outer
    * @param {number} start
    * @param {number} end
+   * @returns {SourceText}
    */
   static slice(outer, start, end) {
     const length = end - start;
@@ -45,9 +59,11 @@ export class SourceText {
    * `text` standing for the span `from` to `to` outside, which it need not
    * spell: a decoded escape, an inserted join.
    *
+   * @see none: the map is the port's own
    * @param {string} text
    * @param {number} from
    * @param {number} to
+   * @returns {SourceText}
    */
   static synth(text, from, to) {
     if (text === '') return EMPTY;
@@ -59,7 +75,9 @@ export class SourceText {
    * The texts one after another, a copy merged into the copy before it
    * where they meet outside too.
    *
+   * @see none: the map is the port's own
    * @param {SourceText[]} parts
+   * @returns {SourceText}
    */
   static concat(parts) {
     const pieces = [];
@@ -86,6 +104,7 @@ export class SourceText {
    * This text from `start` to `end`, its map cut with it: a copy keeps the
    * offsets it holds, synthesized text what it stands for.
    *
+   * @see none: the map is the port's own
    * @param {number} start
    * @param {number} end
    * @returns {SourceText}
@@ -140,6 +159,7 @@ export class SourceText {
    * outside are in: a copy split where `outer`'s pieces are, synthesized
    * text standing for what its span stands for.
    *
+   * @see none: the map is the port's own
    * @param {SourceText} outer
    * @returns {SourceText}
    */
@@ -158,7 +178,9 @@ export class SourceText {
    * Where in this text a node starting at outside offset `offset` starts:
    * past what was dropped there, at the start of what stands for it.
    *
+   * @see none: the map is the port's own
    * @param {number} offset
+   * @returns {number}
    */
   toInnerStart(offset) {
     for (const p of this.pieces) {
@@ -173,7 +195,9 @@ export class SourceText {
    * Where in this text a node ending at outside offset `offset` ends:
    * before what was dropped there, at the end of what stands for it.
    *
+   * @see none: the map is the port's own
    * @param {number} offset
+   * @returns {number}
    */
   toInnerEnd(offset) {
     let end = 0;
@@ -188,7 +212,9 @@ export class SourceText {
   /**
    * The outside offset a node starting at `offset` starts at.
    *
+   * @see none: the map is the port's own
    * @param {number} offset
+   * @returns {number}
    */
   toOuterStart(offset) {
     const piece = this.pieces[lastStarting(this.pieces, offset, true)];
@@ -201,7 +227,9 @@ export class SourceText {
   /**
    * The outside offset a node ending at `offset` ends at.
    *
+   * @see none: the map is the port's own
    * @param {number} offset
+   * @returns {number}
    */
   toOuterEnd(offset) {
     const piece = this.pieces[lastStarting(this.pieces, offset, false)];
@@ -214,9 +242,11 @@ export class SourceText {
  * The index of the last of `pieces`, in order of `at`, starting before
  * `offset`, or at it where `inclusive`; -1 for none.
  *
+ * @see none: offsets are the port's own
  * @param {{at: number}[]} pieces
  * @param {number} offset
  * @param {boolean} inclusive
+ * @returns {number}
  */
 export function lastStarting(pieces, offset, inclusive) {
   let [lo, hi] = [0, pieces.length - 1];
@@ -234,4 +264,5 @@ export function lastStarting(pieces, offset, inclusive) {
   return found;
 }
 
+// The empty text, standing for nothing.
 const EMPTY = new SourceText('', []);

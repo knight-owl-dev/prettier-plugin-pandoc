@@ -5,6 +5,9 @@
 // expands each tab to spaces up to the next tab stop, counting columns in
 // code points; then the markdown reader ensures the text ends in three
 // newlines. So no parser sees a tab or a carriage return.
+//
+// Ported from Pandoc's `Text.Pandoc.UTF8`, `Text.Pandoc.Shared` and
+// `Text.Pandoc.Sources`: `toText`, `tabFilter` and `ensureFinalNewlines`.
 
 import { codePointLength } from './code-points.js';
 import { positions } from './position.js';
@@ -84,6 +87,7 @@ export function readerInput(source, tabStop, newlines = NEWLINES) {
  * parses counts them: a tab the columns it expands to, a byte order mark and
  * a carriage return none.
  *
+ * @see none: offsets are the port's own
  * @param {string} source
  * @param {number} tabStop
  * @returns {(offset: number) => {line: number, column: number}} Both from 1.
@@ -103,8 +107,16 @@ export function readerPositions(source, tabStop) {
   };
 }
 
-// `text` ending in `newlines` newlines; a line without one gets one, as
-// Pandoc's tab filter writes every line.
+/**
+ * `text` ending in `newlines` newlines at least; a line without one gets
+ * one, as Pandoc's tab filter writes every line.
+ *
+ * @see Text.Pandoc.Sources.ensureFinalNewlines
+ * @see Text.Pandoc.Shared.tabFilter
+ * @param {string} text
+ * @param {number} newlines
+ * @returns {string}
+ */
 function withNewlines(text, newlines) {
   let trailing = 0;
   while (trailing < text.length && text[text.length - 1 - trailing] === '\n') {
@@ -113,9 +125,18 @@ function withNewlines(text, newlines) {
   return trailing >= newlines ? text : text + '\n'.repeat(newlines - trailing);
 }
 
-// `text` as a `SourceText` over `source`, from what each of its characters
-// stands for: runs copied as copies, a tab's spaces each standing for the
-// tab, the newlines added at the end for nothing at the source's end.
+/**
+ * `text` as a `SourceText` over `source`: runs copied as copies, a tab's
+ * spaces each standing for the tab, the newlines added at the end for nothing
+ * at the source's end.
+ *
+ * @see none: spans are the port's own
+ * @param {string} source
+ * @param {string} text
+ * @param {[number, number][]} units The span of `source` each of `text`'s
+ *   code units stands for, the newlines added at the end aside.
+ * @returns {SourceText}
+ */
 function inputOf(source, text, units) {
   const copies = (o) => {
     const [from, to] = units[o];

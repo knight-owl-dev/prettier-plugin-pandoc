@@ -11,7 +11,14 @@ import { SourceText } from './source-text.js';
 import { decodeAll, YamlError } from './yamlet/decode.js';
 
 /** @typedef {import('./yamlet/aeson.js').Value} Value */
-/** @typedef {{t: string, c?: unknown}} MetaValue */
+
+/**
+ * A metadata value: its constructor's name and its content.
+ *
+ * @see Text.Pandoc.Definition.MetaValue
+ * @typedef {{t: string, c?: unknown}} MetaValue
+ */
+
 /**
  * Read text again as blocks: Pandoc's `parseFromString'` of the reader's
  * block parser, `FAIL`'s stand-in null where it fails.
@@ -103,6 +110,7 @@ const INT_MAX = 2n ** 63n - 1n;
  *
  * @see Text.Pandoc.Readers.Metadata.yamlToMetaValue
  * @param {import('./yamlet/schema.js').Scientific} s
+ * @returns {string}
  */
 export function showNumber({ coefficient, exponent }) {
   let [c, e] = [coefficient, exponent];
@@ -116,9 +124,13 @@ export function showNumber({ coefficient, exponent }) {
 }
 
 /**
+ * `c` × 10^`e` as Haskell shows a `Scientific`: from 0.1 to below 10^7 in
+ * digits, else with an exponent.
+ *
  * @see Data.Scientific.formatScientific (Generic, as `show` gives it)
- * @param {bigint} c
+ * @param {bigint} c Not 0.
  * @param {number} e
+ * @returns {string}
  */
 function showScientific(c, e) {
   if (c < 0n) return `-${showScientific(-c, e)}`;
@@ -135,11 +147,18 @@ function showScientific(c, e) {
   return `${whole}.${fraction === '' ? '0' : fraction}`;
 }
 
+/**
+ * Whether `c` is a space or tab.
+ *
+ * @see Text.Pandoc.Readers.Metadata.normalizeMetaValue
+ * @param {string} c
+ * @returns {boolean}
+ */
 const isSpaceChar = (c) => c === ' ' || c === '\t';
 
 /**
  * Text as metadata: blocks where it ends in a newline, as a block scalar
- * does (#6823); else inlines, from its blocks.
+ * does (Pandoc's #6823); else inlines, from its blocks.
  *
  * @see Text.Pandoc.Readers.Metadata.normalizeMetaValue
  * @param {ReadBlocks} readBlocks
@@ -157,7 +176,7 @@ function normalizeMetaValue(readBlocks, x, at) {
     return { t: 'MetaBlocks', c: bs };
   }
   const x2 = x.replace(/^[ \t\r\n]+/, '');
-  // see #8358, #8465
+  // Pandoc's #8358 and #8465.
   const bs = read(x2) ?? read(`${x2}\n\n`);
   if (bs === null) throw new Error('the metadata reader failed');
   return { t: 'MetaInlines', c: blocksToInlines(bs) };

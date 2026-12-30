@@ -35,5 +35,6 @@
  *
  * @see Text.Pandoc.TeX.tokToText
  * @param {Tok} tok
+ * @returns {string}
  */
 export const tokToText = (tok) => tok.text;

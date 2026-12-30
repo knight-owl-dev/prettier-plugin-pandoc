@@ -12,9 +12,14 @@ import { toLower, words } from '../shared.js';
 import { lastStarting } from '../source-text.js';
 
 /** @typedef {import('../core.js').Context} Context */
+/** @template T @typedef {import('../core.js').Parser<T>} Parser */
 /** @typedef {import('../options.js').ReaderOptions} ReaderOptions */
 
 /**
+ * The parser's state: Pandoc's fields the port reads, and the port's own
+ * records for its consumers.
+ *
+ * @see Text.Pandoc.Parsing.State.ParserState
  * @typedef {object} ParserState
  * @property {ReaderOptions} options
  * @property {'NullState' | 'ListItemState'} parserContext
@@ -47,8 +52,8 @@ import { lastStarting } from '../source-text.js';
  * @property {PersistentMap<boolean>} noteRefs The note labels referred to.
  * @property {Held<import('../logging.js').LogMessage> | null} logMessages
  *   Messages held to report once reading ends.
- * @property {Held<object> | null} unresolved Each reference looked up and
- *   not found: `references.js` unresolved.
+ * @property {Held<Unresolved> | null} unresolved Each reference looked up
+ *   and not found.
  * @property {Held<{kind: 'yaml' | 'title', start: number, end: number}> | null}
  *   metadataBlocks Each metadata block read: its kind and span.
  * @property {import('../html.js').UnclosedHtml | null} unclosedHtml The
@@ -60,7 +65,12 @@ import { lastStarting } from '../source-text.js';
  *   it joins several.
  */
 
-/** @typedef {[string, string[], [string, string][]]} Attr */
+/**
+ * An element's identifier, classes and key-value pairs.
+ *
+ * @see Text.Pandoc.Definition.Attr
+ * @typedef {[string, string[], [string, string][]]} Attr
+ */
 
 /**
  * A reference definition's spans: the whole, from its label's bracket to
@@ -73,6 +83,18 @@ import { lastStarting } from '../source-text.js';
  * @property {[number, number]} url
  * @property {[number, number] | null} title With its quotes.
  * @property {[number, number] | null} attributes With their braces.
+ */
+
+/**
+ * A reference looked up and not found: what it is, how it is written, its
+ * label and its span.
+ *
+ * @typedef {object} Unresolved
+ * @property {'link' | 'image' | 'note'} kind
+ * @property {'full' | 'collapsed' | 'shortcut'} form
+ * @property {string} label
+ * @property {number} start
+ * @property {number} end
  */
 
 /**
@@ -89,6 +111,14 @@ import { lastStarting } from '../source-text.js';
  *
  * @typedef {{depth: number, text: string, offset: number}} StrEnd
  */
+
+/**
+ * A line and a column in it, both from 1.
+ *
+ * @see Text.Parsec.Pos.SourcePos
+ * @typedef {{line: number, column: number}} Place
+ */
+
 /** @template V @typedef {import('../persistent-map.js').PersistentMap<V>} PersistentMap */
 
 /**
@@ -141,9 +171,10 @@ export function updateState(ctx, fields) {
 /**
  * Whether extension `name` is on.
  *
- * @see Text.Pandoc.Options.extensionEnabled
+ * @see Text.Pandoc.Extensions.extensionEnabled
  * @param {Context} ctx
  * @param {string} name
+ * @returns {boolean}
  */
 export const enabled = (ctx, name) => ctx.state.options.extensions.has(name);
 
@@ -153,8 +184,8 @@ export const enabled = (ctx, name) => ctx.state.options.extensions.has(name);
  * @see Text.Pandoc.Parsing.Capabilities.guardEnabled
  * @template T
  * @param {string} name
- * @param {import('../core.js').Parser<T>} p
- * @returns {import('../core.js').Parser<T>}
+ * @param {Parser<T>} p
+ * @returns {Parser<T>}
  */
 export const whenEnabled = (name, p) => (ctx) =>
   enabled(ctx, name) ? p(ctx) : FAIL;
@@ -164,6 +195,7 @@ export const whenEnabled = (name, p) => (ctx) =>
  *
  * @see Text.Pandoc.Parsing.Capabilities.updateLastStrPos
  * @param {Context} ctx
+ * @returns {void}
  */
 export const updateLastStrPos = (ctx) =>
   updateState(ctx, {
@@ -178,6 +210,7 @@ export const updateLastStrPos = (ctx) =>
  *
  * @see Text.Pandoc.Parsing.Capabilities.notAfterString
  * @param {Context} ctx
+ * @returns {boolean}
  */
 export function notAfterString(ctx) {
   const last = ctx.state.lastStrPos;
@@ -187,12 +220,29 @@ export function notAfterString(ctx) {
   return a.line !== b.line || a.column !== b.column;
 }
 
-// Each `str` end's line and column, worked out once, and each parse's
-// positions of each text it reads, kept across a re-read that swaps its
-// text and back: weakly held, so none outlives what it belongs to.
+/**
+ * Each `str` end's line and column, worked out once: weakly held, so none
+ * outlives its end.
+ *
+ * @type {WeakMap<StrEnd, Place>}
+ */
 const places = new WeakMap();
+
+/**
+ * Each parse's positions of each text it reads, kept across a re-read that
+ * swaps its text and back: weakly held, so none outlives its parse.
+ *
+ * @type {WeakMap<Context, Map<string, import('../position.js').Positions>>}
+ */
 const reading = new WeakMap();
 
+/**
+ * The line and column of the place a `str` ended.
+ *
+ * @see Text.Parsec.Prim.getPosition
+ * @param {StrEnd} end
+ * @returns {Place}
+ */
 function placeOf(end) {
   let place = places.get(end);
   if (place === undefined) {
@@ -215,6 +265,7 @@ function placeOf(end) {
  * text as one file. A container's contents are a text of their own, as in
  * Pandoc.
  *
+ * @see Text.Pandoc.Sources.Sources
  * @param {{text: string, state: {sources?: Sources | null}}} ctx
  * @returns {SourceFile[]}
  */
@@ -227,8 +278,10 @@ export function filesOf(ctx) {
 /**
  * The file of `files` that `offset` is in.
  *
- * @param {SourceFile[]} files
+ * @see Text.Pandoc.Sources.updateSourcePos
+ * @param {SourceFile[]} files In order, one at least.
  * @param {number} offset
+ * @returns {SourceFile}
  */
 export const fileAt = (files, offset) =>
   files[Math.max(0, lastStarting(files, offset, true))];
@@ -251,6 +304,15 @@ export function getPosition(ctx, offset = ctx.pos) {
   return { source: file.path, line: at.line - first + 1, column: at.column };
 }
 
+/**
+ * The line and column of `ctx.pos` in the text `ctx` reads, its file aside.
+ *
+ * @see Text.Parsec.Prim.getPosition
+ * @param {Context} ctx
+ * @param {Context} [key] The parse to keep the text's positions under, where
+ *   `ctx` is a copy.
+ * @returns {Place}
+ */
 function placeHere(ctx, key = ctx) {
   let texts = reading.get(key);
   if (texts === undefined) {
@@ -271,7 +333,8 @@ function placeHere(ctx, key = ctx) {
  * @see Text.Pandoc.Parsing.Capabilities.withQuoteContext
  * @template T
  * @param {ParserState['quoteContext']} context
- * @param {import('../core.js').Parser<T>} p
+ * @param {Parser<T>} p
+ * @returns {Parser<T>}
  */
 export const withQuoteContext = (context, p) => (ctx) => {
   const outer = ctx.state.quoteContext;
@@ -286,6 +349,7 @@ export const withQuoteContext = (context, p) => (ctx) => {
  *
  * @see Text.Pandoc.Parsing.Capabilities.failIfInQuoteContext
  * @param {ParserState['quoteContext']} context
+ * @returns {Parser<undefined>}
  */
 export const failIfInQuoteContext = (context) => (ctx) =>
   ctx.state.quoteContext === context ? FAIL : undefined;
@@ -296,6 +360,7 @@ export const failIfInQuoteContext = (context) => (ctx) =>
  *
  * @see Text.Pandoc.Parsing.State.toKey
  * @param {string} label
+ * @returns {string}
  */
 export function toKey(label) {
   const inner =

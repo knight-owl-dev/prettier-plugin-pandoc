@@ -17,6 +17,9 @@
 export const FAIL = Symbol('FAIL');
 
 /**
+ * One parse: what it reads, where it is and its state.
+ *
+ * @see Text.Parsec.Prim.State
  * @typedef {object} Context
  * @property {string} text
  * @property {number} pos An offset into `text`, in UTF-16 code units.
@@ -26,9 +29,16 @@ export const FAIL = Symbol('FAIL');
  *   `_chunk`.
  * @property {[string, unknown][]} [notesDefined] The notes a read of
  *   extracted text defined, for `parseFromString` to map out.
+ * @property {import('./logging.js').LogMessage[]} [log] What a Markdown read
+ *   reports.
+ * @property {import('./markdown/references.js').References} [references] What a
+ *   Markdown read's references resolve against.
  */
 
 /**
+ * A parser: its value, or `FAIL`; `ctx` is moved past what it read.
+ *
+ * @see Text.Parsec.Prim.ParsecT
  * @template T
  * @typedef {(ctx: Context) => T | typeof FAIL} Parser
  */
@@ -53,8 +63,17 @@ export function parse(p, text, state) {
 // What `orEmpty` returns where `p` failed without consuming.
 const EMPTY = Symbol('EMPTY');
 
-// Run `p`. Where it fails without consuming, put the state back and return
-// `EMPTY`: Parsec runs what comes next from the state it had.
+/**
+ * `p` as a choice's first alternative: where it fails without consuming, the
+ * state is put back and `EMPTY` returned, since Parsec runs what comes next
+ * from the state it had.
+ *
+ * @see Text.Parsec.Prim.parserPlus
+ * @template T
+ * @param {Context} ctx
+ * @param {Parser<T>} p
+ * @returns {T | typeof FAIL | typeof EMPTY}
+ */
 function orEmpty(ctx, p) {
   const { pos, state } = ctx;
   const x = p(ctx);
@@ -63,9 +82,18 @@ function orEmpty(ctx, p) {
   return EMPTY;
 }
 
-// Apply `p` until it fails without consuming, its values pushed to `xs` if
-// given; false where it fails consuming. A `p` that succeeds without
-// consuming is Parsec's `many` error.
+/**
+ * Apply `p` until it fails without consuming, its values pushed to `xs` if
+ * given; false where it fails consuming. A `p` that succeeds without consuming
+ * throws: Parsec's `manyErr`.
+ *
+ * @see Text.Parsec.Prim.manyAccum
+ * @template T
+ * @param {Context} ctx
+ * @param {Parser<T>} p
+ * @param {T[]} [xs]
+ * @returns {boolean}
+ */
 function repeat(ctx, p, xs) {
   for (;;) {
     const { pos } = ctx;
@@ -81,15 +109,31 @@ function repeat(ctx, p, xs) {
   }
 }
 
-// Throw where a round of `name` changed neither position nor state: every
-// round after it would do the same, and Parsec would loop forever.
+/**
+ * Throw where a round of `name` changed neither position nor state: every
+ * round after it would do the same.
+ *
+ * @see none: Parsec loops forever there
+ * @param {Context} ctx
+ * @param {number} pos The position before the round.
+ * @param {unknown} state The state before the round.
+ * @param {string} name
+ */
 function endless(ctx, pos, state, name) {
   if (ctx.pos === pos && ctx.state === state) {
     throw new Error(`${name}: a round read nothing and changed nothing`);
   }
 }
 
-// `p`, or a new empty list where it fails without consuming.
+/**
+ * `p`, or a new empty list where it fails without consuming.
+ *
+ * @see Text.Parsec.Combinator.sepBy
+ * @see Text.Parsec.Combinator.sepEndBy
+ * @template T
+ * @param {Parser<T[]>} p
+ * @returns {Parser<T[]>}
+ */
 const orNone = (p) => (ctx) => {
   const xs = orEmpty(ctx, p);
   return xs === EMPTY ? [] : xs;
@@ -240,7 +284,7 @@ export function many(p) {
 /**
  * One or more of `p`.
  *
- * @see Text.Parsec.Combinator.many1
+ * @see Text.Parsec.Prim.many1
  * @template T
  * @param {Parser<T>} p
  * @returns {Parser<T[]>}
@@ -371,7 +415,16 @@ export function sepBy1(p, sep) {
  */
 export const sepBy = (p, sep) => orNone(sepBy1(p, sep));
 
-// `p`, then `sep`: `p`'s value.
+/**
+ * `p`, then `sep`: `p`'s value.
+ *
+ * @see Text.Parsec.Combinator.endBy
+ * @see Text.Parsec.Combinator.endBy1
+ * @template T
+ * @param {Parser<T>} p
+ * @param {Parser<unknown>} sep
+ * @returns {Parser<T>}
+ */
 const ended = (p, sep) => (ctx) => {
   const x = p(ctx);
   return x === FAIL || sep(ctx) === FAIL ? FAIL : x;

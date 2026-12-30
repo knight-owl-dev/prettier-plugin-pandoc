@@ -267,7 +267,13 @@ async function abbreviations() {
   return `// Pandoc's default abbreviations (\`data/abbreviations\`): with \`smart\`,
 // the space after one is a non-breaking space.
 
-${DISABLE}export const ABBREVIATIONS = new Set([\n${lines(words.map(quoted))}]);\n`;
+${DISABLE}/**
+ * Each abbreviation, its period included.
+ *
+ * @see Text.Pandoc.App.readAbbreviations
+ * @type {Set<string>}
+ */
+export const ABBREVIATIONS = new Set([\n${lines(words.map(quoted))}]);\n`;
 }
 
 async function schemes() {

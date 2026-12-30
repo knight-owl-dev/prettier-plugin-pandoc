@@ -1,13 +1,15 @@
-// Character references resolved as Pandoc resolves them, through
-// commonmark's `Commonmark.Entity.lookupEntity`.
+// Character references resolved as Pandoc resolves them.
+//
+// Ported from commonmark's `Commonmark.Entity`, and Pandoc's
+// `Text.Pandoc.XML`, its `fromEntities`.
 
 import { NAMED_REFERENCES } from './entities-table.js';
 
-// `#` and decimal digits, or `#x` and hex digits, which Haskell's
-// `hexadecimal` lets a `0x` prefix.
 // U+FFFD, the replacement character.
 const REPLACEMENT = String.fromCodePoint(0xfffd);
 
+// `#` and decimal digits, or `#x` and hex digits, which Haskell's
+// `hexadecimal` lets a `0x` prefix.
 const NUMERIC = /^#(?:([0-9]+)|[xX](?:0[xX])?([0-9a-fA-F]+));?$/;
 
 /**
@@ -17,6 +19,7 @@ const NUMERIC = /^#(?:([0-9]+)|[xX](?:0[xX])?([0-9a-fA-F]+));?$/;
  * Haskell's `Text` cannot hold a surrogate.
  *
  * @see Commonmark.Entity.lookupEntity
+ * @see Commonmark.Entity.lookupNumericEntity
  * @param {string} body
  * @returns {string | undefined}
  */
@@ -37,6 +40,7 @@ export function lookupEntity(body) {
  *
  * @see Text.Pandoc.XML.fromEntities
  * @param {string} text
+ * @returns {string}
  */
 export function fromEntities(text) {
   let out = '';

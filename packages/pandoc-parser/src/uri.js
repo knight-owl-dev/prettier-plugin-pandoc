@@ -4,6 +4,7 @@
 
 import { isSpace } from './char.js';
 
+// What `escapeURI` encodes beside spaces.
 const UNSAFE = new Set('<>|"{}[]^`');
 const encoder = new TextEncoder();
 
@@ -13,6 +14,7 @@ const encoder = new TextEncoder();
  *
  * @see Text.Pandoc.URI.escapeURI
  * @param {string} text
+ * @returns {string}
  */
 export function escapeURI(text) {
   let out = '';
@@ -28,11 +30,50 @@ export function escapeURI(text) {
   return out;
 }
 
+/**
+ * Whether `c` is an ASCII letter or digit.
+ *
+ * @see Text.Pandoc.URI.pBase64DataURI
+ * @param {string} c A character, or none: empty.
+ * @returns {boolean}
+ */
 const isAlphaNum = (c) => /^[A-Za-z0-9]$/.test(c);
+
+/**
+ * Whether a media type's or a parameter's name may have `c`.
+ *
+ * @see Text.Pandoc.URI.pBase64DataURI
+ * @param {string} c
+ * @returns {boolean}
+ */
 const isNameChar = (c) => isAlphaNum(c) || '!#$&^_.+-'.includes(c);
+
+/**
+ * Whether base64 data may have `c`, spaces and line breaks too.
+ *
+ * @see Text.Pandoc.URI.pBase64DataURI
+ * @param {string} c
+ * @returns {boolean}
+ */
 const isBase64Char = (c) => isAlphaNum(c) || '/+ \t\r\n'.includes(c);
+
+/**
+ * Whether `c` is an ASCII hexadecimal digit.
+ *
+ * @see Data.Char.isHexDigit
+ * @param {string} c
+ * @returns {boolean}
+ */
 const isHexDigit = (c) => /^[0-9A-Fa-f]$/.test(c);
-// Data.Char's isSpace, whose spaces attoparsec's `skipWhile isSpace` skips.
+
+/**
+ * Whether `c` is a space by Data.Char's `isSpace`, as a media type's
+ * parameters may have before them.
+ *
+ * @see Text.Pandoc.URI.pBase64DataURI
+ * @param {string | undefined} c Undefined past the text's end.
+ * @returns {boolean}
+ */
 const isMediaSpace = (c) => c !== undefined && isSpace(c);
 
 /**
@@ -44,6 +85,7 @@ const isMediaSpace = (c) => c !== undefined && isSpace(c);
  * @see Text.Pandoc.URI.pBase64DataURI
  * @param {string} text
  * @param {number} from
+ * @returns {number}
  */
 export function base64DataURIEnd(text, from) {
   let at = from;

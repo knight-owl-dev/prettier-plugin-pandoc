@@ -1,7 +1,7 @@
 // Text and AST utilities Pandoc's readers share, and the `Data.Text`
 // functions they call that JS strings lack.
 //
-// Ported from Pandoc's `Text.Pandoc.Shared`.
+// Ported from Pandoc's `Text.Pandoc.Shared` and text's `Data.Text`.
 
 import { concat, trimInlines } from './ast/inlines.js';
 import { Node } from './ast/nodes.js';
@@ -19,6 +19,7 @@ export const NBSP = String.fromCodePoint(0xa0);
  *
  * @see Data.Text.toLower
  * @param {string} s
+ * @returns {string}
  */
 export const toLower = (s) => [...s].map((c) => c.toLowerCase()).join('');
 
@@ -27,6 +28,7 @@ export const toLower = (s) => [...s].map((c) => c.toLowerCase()).join('');
  *
  * @see Data.Text.strip
  * @param {string} s
+ * @returns {string}
  */
 export function strip(s) {
   const cs = [...s];
@@ -113,6 +115,7 @@ export function words(s) {
  *
  * @see Text.Pandoc.Shared.trim
  * @param {string} s
+ * @returns {string}
  */
 export const trim = (s) => s.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
 
@@ -124,6 +127,7 @@ export const trim = (s) => s.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
  * @param {number} n
  * @param {string} text
  * @param {number} from
+ * @returns {number}
  */
 function splitAtWidth(n, text, from) {
   let [at, width] = [from, 0];
@@ -162,6 +166,7 @@ export function splitTextByIndices(indices, text) {
  *
  * @see Text.Pandoc.Shared.trimMath
  * @param {string} s
+ * @returns {string}
  */
 export function trimMath(s) {
   const isSpaceOrTab = (c) => c === ' ' || c === '\t';
@@ -207,6 +212,7 @@ export function extractSpaces(f, is, start, end) {
  *
  * @see Text.Pandoc.Shared.toRomanNumeral
  * @param {number} x
+ * @returns {string}
  */
 export function toRomanNumeral(x) {
   if (x >= 4000 || x < 0) return '?';
@@ -236,6 +242,13 @@ export function toRomanNumeral(x) {
   return out;
 }
 
+/**
+ * Whether `x` is plain text: what `formatCode` makes code of.
+ *
+ * @see Text.Pandoc.Shared.formatCode
+ * @param {Node} x
+ * @returns {boolean}
+ */
 const isPlaintext = (x) =>
   x.t === 'Str' || x.t === 'Space' || x.t === 'SoftBreak' || x.t === 'Quoted';
 
@@ -274,6 +287,7 @@ export function formatCode(attr, ils) {
  * @param {string} key
  * @param {{t: string, c: unknown}} val A metadata value.
  * @param {Record<string, {t: string, c: unknown}>} meta
+ * @returns {Record<string, {t: string, c: unknown}>}
  */
 export function addMetaField(key, val, meta) {
   if (!Object.hasOwn(meta, key)) return { ...meta, [key]: val };
@@ -306,8 +320,14 @@ export function splitTextBy(isSep, t) {
   return out;
 }
 
-// A line break between blocks squashed into inlines, spanning nothing at
-// the end of the block before it.
+/**
+ * A line break between blocks squashed into inlines, spanning nothing at
+ * the end of the block before it.
+ *
+ * @see Text.Pandoc.Shared.defaultBlocksSeparator
+ * @param {Node} b The block before it.
+ * @returns {Node[]}
+ */
 const separatorAfter = (b) => [new Node('LineBreak', undefined, b.end, b.end)];
 
 /**
@@ -387,6 +407,7 @@ function blockToInlines(b) {
  * Blocks squashed into inlines, a line break between each two.
  *
  * @see Text.Pandoc.Shared.blocksToInlines'
+ * @see Text.Pandoc.Shared.blocksToInlinesWithSep
  * @param {Node[]} bs
  * @returns {Node[]}
  */
@@ -405,10 +426,17 @@ export function blocksToInlines(bs) {
  *
  * @see Text.Pandoc.Shared.stripTrailingNewlines
  * @param {string} s
+ * @returns {string}
  */
 export const stripTrailingNewlines = (s) => s.replace(/\n+$/, '');
 
-// The inlines a node holds, for those that hold any.
+/**
+ * The inlines a node holds, for those that hold any; none for a note.
+ *
+ * @see Text.Pandoc.Shared.stringify
+ * @param {Node} x
+ * @returns {Node[]}
+ */
 const childrenOf = (x) => {
   switch (x.t) {
     case 'Quoted':
@@ -435,7 +463,13 @@ const QUOTES = {
   DoubleQuote: ['“', '”'],
 };
 
-// The text of one inline and all it holds.
+/**
+ * The text of one inline and all it holds.
+ *
+ * @see Text.Pandoc.Shared.stringify
+ * @param {Node} x
+ * @returns {string}
+ */
 function textOf(x) {
   switch (x.t) {
     case 'Str':
@@ -465,6 +499,7 @@ function textOf(x) {
  * citation's own prefix and suffix too; quotes as curly quotes.
  *
  * @see Text.Pandoc.Shared.stringify
+ * @see Text.Pandoc.Shared.stringifyInlines
  * @param {Node[]} inlines
  * @returns {string}
  */
@@ -474,6 +509,13 @@ export function stringify(inlines) {
   return out;
 }
 
+/**
+ * Whether an identifier keeps the punctuation character `c`.
+ *
+ * @see Text.Pandoc.Shared.textToIdentifier
+ * @param {string} c
+ * @returns {boolean}
+ */
 const keptPunctuation = (c) => c === '_' || c === '-' || c === '.';
 
 /**
@@ -485,6 +527,7 @@ const keptPunctuation = (c) => c === '_' || c === '-' || c === '.';
  *
  * @see Text.Pandoc.Shared.textToIdentifier
  * @param {string} text
+ * @returns {string}
  */
 export function textToIdentifier(text) {
   const kept = [...toLower(text)]
@@ -500,6 +543,7 @@ export function textToIdentifier(text) {
  *
  * @see Text.Pandoc.Shared.inlineListToIdentifier
  * @param {Node[]} inlines
+ * @returns {string}
  */
 export const inlineListToIdentifier = (inlines) =>
   textToIdentifier(stringify(inlines));
@@ -514,6 +558,7 @@ const MOST_NUMBERED = 60000;
  * @see Text.Pandoc.Shared.uniqueIdent
  * @param {Node[]} inlines
  * @param {{has: (id: string) => boolean}} used
+ * @returns {string}
  */
 export function uniqueIdent(inlines, used) {
   const base = inlineListToIdentifier(inlines) || 'section';
@@ -524,7 +569,24 @@ export function uniqueIdent(inlines, used) {
   return base;
 }
 
+/**
+ * Whether `b` is a paragraph.
+ *
+ * @see Text.Pandoc.Shared.isPara
+ * @param {Node} b
+ * @returns {boolean}
+ */
 const isPara = (b) => b.t === 'Para';
+
+/**
+ * `b` as a block of type `t`, its contents and span kept.
+ *
+ * @see Text.Pandoc.Shared.paraToPlain
+ * @see Text.Pandoc.Shared.compactify
+ * @param {Node} b
+ * @param {'Para' | 'Plain'} t
+ * @returns {Node}
+ */
 const withType = (b, t) => new Node(t, b.c, b.start, b.end);
 
 /**
@@ -532,6 +594,7 @@ const withType = (b, t) => new Node(t, b.c, b.start, b.end);
  *
  * @see Text.Pandoc.Shared.paraToPlain
  * @param {Node} block
+ * @returns {Node}
  */
 export const paraToPlain = (block) =>
   isPara(block) ? withType(block, 'Plain') : block;
@@ -578,6 +641,13 @@ export function compactifyTable(table) {
   return walk({ inline: fixNote }, walk({ block: paraToPlain }, table));
 }
 
+/**
+ * Whether `b` is a paragraph or a plain block.
+ *
+ * @see Text.Pandoc.Shared.compactifyTable
+ * @param {Node} b
+ * @returns {boolean}
+ */
 const isParaOrPlain = (b) => b.t === 'Para' || b.t === 'Plain';
 
 /**
@@ -608,13 +678,19 @@ export function compactify(items) {
   );
 }
 
+// Ballot boxes, U+2610 and U+2612.
 const EMPTY_BOX = '\u2610';
 const CHECKED_BOX = '\u2612';
 const SPACE = null;
 
-// Pandoc's patterns in its order: the inlines a box replaces (a string a
-// `Str`, `SPACE` a `Space`), what must follow (a `Space`, kept, or
-// nothing), and the box. `[ ]` as one `Str`, a space inside, no `Str` holds.
+/**
+ * Pandoc's patterns in its order: the inlines a box replaces (a string a
+ * `Str`, `SPACE` a `Space`), what must follow (a `Space`, kept, or
+ * nothing), and the box. `[ ]` as one `Str`, a space inside, no `Str` holds.
+ *
+ * @see Text.Pandoc.Shared.taskListItemFromAscii
+ * @type {[(string | null)[], 'space' | 'end', string][]}
+ */
 const TASKS = [
   [['[', SPACE, ']'], 'space', EMPTY_BOX],
   [['[ ]'], 'space', EMPTY_BOX],
@@ -626,10 +702,24 @@ const TASKS = [
   [['[X]'], 'end', CHECKED_BOX],
 ];
 
+/**
+ * Whether `x` is what a task's pattern wants: a `Space` or a `Str`.
+ *
+ * @see Text.Pandoc.Shared.taskListItemFromAscii
+ * @param {Node | undefined} x
+ * @param {string | null} want The `Str`'s text; null for a `Space`.
+ * @returns {boolean}
+ */
 const matches = (x, want) =>
   want === SPACE ? x?.t === 'Space' : x?.t === 'Str' && x.c === want;
 
-// The box `xs` opens with and how many of them it replaces, or null.
+/**
+ * The box `xs` opens with and how many of them it replaces, or null.
+ *
+ * @see Text.Pandoc.Shared.taskListItemFromAscii
+ * @param {Node[]} xs
+ * @returns {[string, number] | null}
+ */
 function taskBox(xs) {
   for (const [nodes, then, box] of TASKS) {
     if (!nodes.every((want, n) => matches(xs[n], want))) continue;
