@@ -8,7 +8,7 @@
 import * as B from '../ast/builder.js';
 import { Node } from '../ast/nodes.js';
 import { walk } from '../ast/walk.js';
-import { codePointLength } from '../code-points.js';
+import { characterAt, codePoint, codePointLength } from '../code-points.js';
 import { commonState } from '../common-state.js';
 import {
   alt,
@@ -134,8 +134,7 @@ export function* tokenize(
   let at = from;
   const st = { atIsLetter: false, explSyntax: false };
   // The code point at `i`; null at the end.
-  const charAt = (i) =>
-    i < to ? String.fromCodePoint(text.codePointAt(i)) : null;
+  const charAt = (i) => (i < to ? characterAt(text, i) : null);
   // Where the run of characters `test` holds of ends, and how many.
   const span = (i, test) => {
     let n = 0;
@@ -157,7 +156,7 @@ export function* tokenize(
   });
 
   while (at < to) {
-    const c = charAt(at);
+    const c = characterAt(text, at);
     const rest = at + c.length;
     if (c === '\n') {
       yield tok('Newline', at, rest);
@@ -249,7 +248,7 @@ export function* tokenize(
       ) {
         yield tok('Esc2', at, rest + 3);
         [column, at] = [column + 4, rest + 3];
-      } else if (d !== null && (isLowerHex(d) || d.codePointAt(0) < 0x80)) {
+      } else if (d !== null && (isLowerHex(d) || codePoint(d) < 0x80)) {
         // `^^` and a newline too: Pandoc's position misses it.
         const end = rest + 1 + d.length;
         yield tok('Esc1', at, end);
@@ -337,7 +336,7 @@ const lastChar = (t) => {
 function nextStartsWithLetter(list, k) {
   for (; k < list.length; k++) {
     const { text } = list[k];
-    if (text !== '') return isLetter(String.fromCodePoint(text.codePointAt(0)));
+    if (text !== '') return isLetter(characterAt(text, 0));
   }
   return false;
 }
@@ -778,9 +777,9 @@ export const withRaw = (parser) => (ctx) => {
   const st = ctx.state;
   const raw = [];
   let cell = st.rawToks;
-  for (let k = st.rawCount - startCount; k > 0; k--) {
+  for (let k = st.rawCount - startCount; k > 0 && cell !== null; k--) {
     raw.push(cell.tok);
-    cell = cell.next;
+    cell = tail(cell);
   }
   ctx.state =
     st.rawScopes <= 1
@@ -863,8 +862,8 @@ export function doMacros(ctx) {
  * @returns {TokList}
  */
 function doMacrosOn(ctx, n, input) {
-  const t = input?.tok;
-  if (t === undefined || t.type !== 'CtrlSeq') return input;
+  if (input?.tok.type !== 'CtrlSeq') return input;
+  const t = input.tok;
   if (t.name === 'expandafter') {
     const next = tail(input);
     if (next !== null) {
@@ -958,6 +957,7 @@ function combineTok(t, list) {
   const w = list?.tok;
   if (
     t.type === 'CtrlSeq' &&
+    list !== null &&
     w?.type === 'Word' &&
     [...w.text].every(isLetterOrAt)
   ) {
@@ -1210,7 +1210,7 @@ function splitWord(t, head) {
 const argTok = (toks) => (ctx) => {
   const t = anyTok(ctx);
   if (toks[0]?.type !== 'Word' || t === FAIL || t.type !== 'Word') return t;
-  const letter = String.fromCodePoint(t.text.codePointAt(0));
+  const letter = characterAt(t.text, 0);
   if (letter === t.text) return t;
   const [head, rest] = splitWord(t, letter);
   pushBack(ctx, rest);
@@ -1354,7 +1354,9 @@ function getargs(num, argmap, specs) {
         case 'DelimArg': {
           const missing = spec.dflt ?? [ctrlSeqAt(spec.open, 'NoValue')];
           const delimited = delimitedToks(spec.open, spec.close);
-          map.set(num++, option(missing, afterSp(spec.skipSp, delimited))(ctx));
+          const x = option(missing, afterSp(spec.skipSp, delimited))(ctx);
+          if (x === FAIL) return FAIL;
+          map.set(num++, x);
           break;
         }
         case 'VerbArg': {
@@ -1453,7 +1455,7 @@ function addTok(inArg, args, at, t, acc) {
     t.type === 'CtrlSeq' &&
     acc?.tok.type === 'Word' &&
     t.text !== '' &&
-    isLetter([...t.text].at(-1))
+    isLetter([...t.text].at(-1) ?? '')
   ) {
     return { tok: setpos(at, { ...t, text: `${t.text} ` }), next: acc };
   }
@@ -1624,7 +1626,7 @@ function splitConditional(conditionals, list) {
       if (t.name === 'fi') depth--;
       else if (conditionals.has(t.name)) depth++;
     }
-    branches.at(-1).push(t);
+    branches[branches.length - 1].push(t);
   }
   return FAIL;
 }
@@ -2281,7 +2283,7 @@ const singleCharTok = satisfyTok(
 export const singleChar = alt(singleCharTok, (ctx) => {
   const t = disablingWithRaw(satisfyTok(isWordTok))(ctx);
   if (t === FAIL) return FAIL;
-  const first = String.fromCodePoint(t.text.codePointAt(0));
+  const first = characterAt(t.text, 0);
   const split = t.start + first.length;
   const head = { ...t, text: first, end: split };
   const rest = {
@@ -2304,7 +2306,7 @@ export function primEscape(ctx) {
   const t = satisfyTok(tokTypeIn(['Esc1', 'Esc2']))(ctx);
   if (t === FAIL) return FAIL;
   if (t.type === 'Esc1') {
-    const code = t.text.codePointAt(2);
+    const code = codePoint(characterAt(t.text, 2));
     return String.fromCodePoint(
       code >= 64 && code <= 127 ? code - 64 : code + 64,
     );
@@ -2710,7 +2712,7 @@ const verbatimArg = attempt((ctx) => {
   const toks = alt(braced, verbDelimited)(ctx);
   if (toks === FAIL) return FAIL;
   if (toks.length === 0) return [];
-  const [first, last] = [toks[0], toks.at(-1)];
+  const [first, last] = [toks[0], toks[toks.length - 1]];
   const text = untokenize(toks);
   return [{ ...setpos(first, { type: 'Word', text }), end: last.end }];
 });
@@ -2929,7 +2931,7 @@ function splitToksOn(d, ts) {
     }
     if (isSym(t, '{')) depth++;
     else if (isSym(t, '}')) depth = Math.max(0, depth - 1);
-    out.at(-1).push(t);
+    out[out.length - 1].push(t);
   }
   return out;
 }
@@ -3063,7 +3065,7 @@ export const dimenarg = attempt((ctx) => {
   const minus = minuses % 2 === 1 ? '-' : '';
   const s1 = option('', digitWord)(ctx);
   const s2 = option('', decimals)(ctx);
-  if ([eq, s1, s2].includes(FAIL)) return FAIL;
+  if (eq === FAIL || s1 === FAIL || s2 === FAIL) return FAIL;
   const s = s1 + s2;
   const [, num, rest] = /^([0-9.]*)(.*)$/s.exec(s);
   if (num.length === 0) return FAIL;
@@ -3124,7 +3126,7 @@ export const ruleSpecs = skipMany(
     if (optional(sp)(ctx) === FAIL) return FAIL;
     const t = wordTok(ctx);
     if (t === FAIL) return FAIL;
-    const keyword = /^\p{L}*/u.exec(t.text)[0];
+    const keyword = (/^\p{L}*/u.exec(t.text) ?? [''])[0];
     if (!['width', 'height', 'depth'].includes(keyword)) return FAIL;
     // The dimension may begin in the same word.
     if (keyword !== t.text) pushBack(ctx, splitWord(t, keyword)[1]);
@@ -3833,7 +3835,7 @@ export const rawLaTeXParser = (toks, parser, valParser) => (ctx) => {
   // fails Pandoc.
   if (ctx.pos === from && toks2.length > 0) {
     const files = filesOf(ctx);
-    const [here, into] = [from, toks2.at(-1).start].map((o) =>
+    const [here, into] = [from, toks2[toks2.length - 1].start].map((o) =>
       fileAt(files, o),
     );
     const detail =

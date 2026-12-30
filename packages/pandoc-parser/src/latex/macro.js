@@ -549,30 +549,32 @@ function defmacro(ctx) {
  */
 const newif = attempt((ctx) => {
   if (controlSeq('newif')(ctx) === FAIL) return FAIL;
-  return withVerbatimMode((c) => {
-    const pos = anyControlSeq(c);
-    if (pos === FAIL || !pos.name.startsWith('if')) return FAIL;
-    const { name } = pos;
-    const base = [...name].slice(2).join('');
-    const define = (value) =>
-      makeMacro('GroupScope', 'ExpandWhenUsed', [], null, [
-        ctrlSeqAt(pos, 'def'),
-        ctrlSeqAt(pos, name),
-        tokAt(pos, 'Symbol', '{'),
-        ctrlSeqAt(pos, value),
-        tokAt(pos, 'Symbol', '}'),
-      ]);
-    return [
-      [
-        name,
+  return withVerbatimMode(
+    /** @returns {NamedMacro[] | typeof FAIL} */ (c) => {
+      const pos = anyControlSeq(c);
+      if (pos === FAIL || !pos.name.startsWith('if')) return FAIL;
+      const { name } = pos;
+      const base = [...name].slice(2).join('');
+      const define = (value) =>
         makeMacro('GroupScope', 'ExpandWhenUsed', [], null, [
-          ctrlSeqAt(pos, 'iffalse'),
-        ]),
-      ],
-      [`${base}true`, define('iftrue')],
-      [`${base}false`, define('iffalse')],
-    ];
-  })(ctx);
+          ctrlSeqAt(pos, 'def'),
+          ctrlSeqAt(pos, name),
+          tokAt(pos, 'Symbol', '{'),
+          ctrlSeqAt(pos, value),
+          tokAt(pos, 'Symbol', '}'),
+        ]);
+      return [
+        [
+          name,
+          makeMacro('GroupScope', 'ExpandWhenUsed', [], null, [
+            ctrlSeqAt(pos, 'iffalse'),
+          ]),
+        ],
+        [`${base}true`, define('iftrue')],
+        [`${base}false`, define('iffalse')],
+      ];
+    },
+  )(ctx);
 });
 
 /**
@@ -618,6 +620,7 @@ function argspecPattern(full) {
     const t = delimTok(ctx);
     if (t === FAIL || t.type !== 'Comment') return t === FAIL ? FAIL : [t];
     const eol = lineEnd(ctx);
+    if (eol === FAIL) return FAIL;
     return eol === null ? [t] : [t, eol];
   });
   return (ctx) => {

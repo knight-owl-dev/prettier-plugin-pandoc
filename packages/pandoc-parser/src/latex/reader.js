@@ -12,6 +12,7 @@ import { DefaultDelim, DefaultStyle, Node, nullAttr } from '../ast/nodes.js';
 import { mapSpans } from '../ast/spans.js';
 import { walk, walkInlines } from '../ast/walk.js';
 import { string } from '../char.js';
+import { codePoint } from '../code-points.js';
 import { renderLang } from '../collate/lang.js';
 import { commonState } from '../common-state.js';
 import {
@@ -402,7 +403,7 @@ const declarative = alt(
   (ctx) => {
     const names = ['include', 'input', 'subfile', 'usepackage'];
     if (alt(...names.map(controlSeq))(ctx) === FAIL) return FAIL;
-    if (skipMany((c) => opt(c))(ctx) === FAIL) return FAIL;
+    if (skipMany(opt)(ctx) === FAIL) return FAIL;
     return braced(ctx) === FAIL ? FAIL : [];
   },
 );
@@ -1555,7 +1556,7 @@ const TITLE_CASE = new Map([
 function toTitle(c) {
   const mapped = TITLE_CASE.get(c);
   if (mapped !== undefined) return mapped;
-  const code = c.codePointAt(0);
+  const code = codePoint(c);
   // Greek with iota subscript, lower case: its title case form, 8 on.
   for (const base of [0x1f80, 0x1f90, 0x1fa0]) {
     if (code >= base && code < base + 8) return String.fromCodePoint(code + 8);
@@ -3432,7 +3433,7 @@ function rule(ctx, start) {
   if (skipopts(ctx) === FAIL) return FAIL;
   const w = tok(ctx);
   if (w === FAIL) return FAIL;
-  const width = /^[0-9.]*/.exec(stringify(w))[0];
+  const width = (/^[0-9.]*/.exec(stringify(w)) ?? [''])[0];
   if (tok(ctx) === FAIL) return FAIL;
   // 0-width rules are used to fix spacing issues: Haskell's `read` of a
   // `Double`.
@@ -3875,7 +3876,7 @@ const isGroupDelimiter = (name) =>
 function nameInBraces(list) {
   const word = list?.tok.text === '{' ? tail(list) : null;
   const close = word?.tok.type === 'Word' ? tail(word) : null;
-  return close?.tok.text === '}' ? word.tok.text : null;
+  return word !== null && close?.tok.text === '}' ? word.tok.text : null;
 }
 
 /**
@@ -3896,8 +3897,8 @@ function closedGroupAhead(ctx) {
     name !== null && macros.has(name) && macros.has(`end${name}`);
   let open = 1;
   for (let cell = tail(first); cell !== null; cell = tail(cell)) {
-    const { type, name } = cell.tok;
-    if (type !== 'CtrlSeq') continue;
+    if (cell.tok.type !== 'CtrlSeq') continue;
+    const { name } = cell.tok;
     if (GROUP_OPENERS.has(name)) open++;
     else if (GROUP_CLOSERS.has(name)) open--;
     else if (name === 'begin' || name === 'end') {
@@ -4696,7 +4697,7 @@ function paragraph(ctx) {
   const ils = someInlines(ctx);
   if (ils === FAIL) return FAIL;
   const x = B.trimInlines(B.concat(ils));
-  return x.length === 0 ? [] : B.para(x, x[0].start, x.at(-1).end);
+  return x.length === 0 ? [] : B.para(x, x[0].start, x[x.length - 1].end);
 }
 
 /**
