@@ -100,10 +100,15 @@ in under 200ms at every `proseWrap`. A case more than 10% slower than `main` at
 
 ```sh
 make pandoc-drift
+make pandoc-drift FROM=<ref>
+make pandoc-restamp
 ```
 
-Lists what moved upstream since the Pandoc the port was reviewed on, for the
-review that [Bumping Pandoc](bumping-pandoc.md) walks through.
+`pandoc-drift` lists what moved upstream since the Pandoc the port was reviewed
+on, and writes the log to judge it in; `pandoc-restamp` marks the port reviewed
+once every change has a verdict. [Bumping Pandoc](bumping-pandoc.md) walks
+through the review. `FROM` starts from the release `upstream.json` recorded at a
+Git ref, to review a past bump again.
 
 ## Read Pandoc's own cases
 
