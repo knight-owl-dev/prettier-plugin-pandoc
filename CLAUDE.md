@@ -34,7 +34,31 @@ Recipes live in [docs/playbook.md](docs/playbook.md); reach for one when:
 - **A Renovate PR bumps Pandoc** →
   [docs/bumping-pandoc.md](docs/bumping-pandoc.md).
 - **A release is due** → README § Releasing.
+- **A change to `pandoc-lint` may behave differently in its Bun binary** → § Bun
+  build.
 - **A script is worth running again** → § Add a tool.
+
+## Documentation
+
+Required of all JS: `packages/`, `test/` and `tools/`, internal code included. A
+change that leaves a function short of it is not finished.
+
+- **Every function, method and class has a JSDoc block:** what it does or gives,
+  then each `@param` and `@returns`. One-line helpers and parsers built from
+  combinators count; a function inside another is covered by its block, and one
+  in a table by the table's.
+- **Every type is annotated, for safety:** each `@param` and `@returns`, a
+  parser's or a table's `@type`, and a `@typedef` for a shape. Name the shape: a
+  bare `object` or `any` tells the caller nothing.
+- **Every function in `pandoc-parser` names the Haskell it ports:** `@see`, the
+  module and the name, checked in its source. A piece split out of a Haskell
+  function names that function. The port's own code says `@see none: <why>`. At
+  a Pandoc bump, a function no `@see` names counts as not ported, and its fix is
+  passed over: [docs/bumping-pandoc.md](docs/bumping-pandoc.md).
+- **Every module opens with a comment:** what it holds and, for a port, the
+  modules it ports.
+- **A comment changes with its code.** It says what the code cannot; one that is
+  wrong is a bug.
 
 ## Gotchas
 
@@ -42,8 +66,8 @@ Recipes live in [docs/playbook.md](docs/playbook.md); reach for one when:
   formatted file as it read the source: `oracle.test.js`. The output aimed at is
   the plugin's `test/expected/`; a snapshot not matched yet stays in
   `expected.test.js`'s `TODO` set so it runs.
-- **`pandoc-parser` is a port.** Its modules and functions follow Pandoc's, each
-  naming its source (`@see`); it imports no prettier.
+- **`pandoc-parser` is a port.** Its modules and functions follow Pandoc's; it
+  imports no prettier.
 - **Probe Pandoc before encoding a rule**, at more than one tab stop when the
   rule involves indentation.
 - **Structure from the AST, text from spans; what reads differently prints as
@@ -51,4 +75,5 @@ Recipes live in [docs/playbook.md](docs/playbook.md); reach for one when:
 - **A line breaks only where Pandoc reads the paragraph on:** `wrap.js`.
 - **A container prints from the contents the parser read, its prefixes
   rebuilt:** `blocks.js`.
-- **Keep issue numbers out of commit messages.** They belong in the PR.
+- **Keep issue numbers out of commit messages.** They belong in the PR; only a
+  rebase-merged PR's commits each end with `Refs #N`.
