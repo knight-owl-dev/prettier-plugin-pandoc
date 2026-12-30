@@ -3,24 +3,15 @@
 Pandoc's Markdown reader, ported to JavaScript: a document's AST as Pandoc reads
 it, each node with the span of source it was read from.
 
-The AST is Pandoc's JSON with a `start` and `end` on each node:
-`JSON.stringify(withoutSpans(doc))` equals `pandoc -f markdown -t json` on the
-same text, run by the Pandoc release [`upstream.json`](upstream.json) names. The
-reader runs with Pandoc's default Markdown extensions and reads raw TeX with a
-port of Pandoc's LaTeX reader.
-
-One difference: metadata keys that are whole numbers (`1: x`) come first, in
-ascending order, as JavaScript objects list them. Pandoc keeps the order
-written.
-
-## Use
-
 ```js
-import { readMarkdown } from "@knight-owl-llc/pandoc-parser";
+import { readMarkdown, withoutSpans } from "@knight-owl-llc/pandoc-parser";
 
 const doc = readMarkdown(text, { tabStop: 4 });
 doc.blocks[0].start; // where the first block starts in `text`
+JSON.stringify(withoutSpans(doc)); // what `pandoc -f markdown -t json` writes
 ```
+
+## Exports
 
 | Export                                   | What it is                                                                             |
 | ---------------------------------------- | -------------------------------------------------------------------------------------- |
@@ -32,6 +23,11 @@ doc.blocks[0].start; // where the first block starts in `text`
 | `DEFAULT_TAB_STOP`                       | Pandoc's default `--tab-stop`, 4                                                       |
 | `PandocParseError`                       | The error a read throws where Pandoc's fails: `start`, `end`, and any `detail`         |
 
+## What a read holds
+
+Pandoc's JSON, with a `start` and `end` on each node: offsets into the text in
+UTF-16 code units, as JavaScript indexes a string.
+
 A Markdown read also carries properties outside its JSON:
 
 | Property         | What it holds                                                                       |
@@ -42,10 +38,18 @@ A Markdown read also carries properties outside its JSON:
 | `metadataBlocks` | Each YAML metadata block and title block read for metadata, with its span           |
 | `notes`          | Each note definition: its label, `key`, and span                                    |
 
-Offsets are UTF-16 code units, as JavaScript indexes a string.
+## Pandoc's JSON
 
-`@knight-owl-llc/pandoc-parser/upstream` exports `PANDOC_RELEASE`, the Pandoc
-release the port was last reviewed on.
+`withoutSpans` leaves what Pandoc writes for the same text, with one difference:
+metadata keys that are whole numbers (`1: x`) come first, in ascending order, as
+JavaScript objects list them. Pandoc keeps the order written.
+
+## The Pandoc it follows
+
+The reader has Pandoc's default Markdown extensions, and reads raw TeX with a
+port of Pandoc's LaTeX reader. Both follow the release
+[`upstream.json`](upstream.json) names, which
+`@knight-owl-llc/pandoc-parser/upstream` exports as `PANDOC_RELEASE`.
 
 ## License
 
