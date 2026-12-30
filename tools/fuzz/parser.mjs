@@ -5,8 +5,8 @@
 //
 //   node tools/fuzz/parser.mjs [KIND] [N] [SEED] [SHOW] [EXT]
 //
-// KIND: markdown, containers, raw-tex, yaml (Markdown, at random tab stops),
-// latex or latex-tables (EXT: extensions, as `+raw_tex-latex_macros`).
+// KIND: markdown, containers, raw-tex, yaml, yaml-keys, yaml-chars (Markdown, at
+// random tab stops), latex or latex-tables (EXT: extensions, as `+raw_tex-latex_macros`).
 
 import { comparable, logCli, readAll, readCli } from '../lib/pandoc.mjs';
 import { args, failures, load, random } from '../lib/run.mjs';
@@ -35,6 +35,8 @@ const GENERATORS = {
   containers: documents.containers,
   'raw-tex': documents.rawTex,
   yaml: documents.yaml,
+  'yaml-keys': documents.yamlKeys,
+  'yaml-chars': documents.yamlChars,
   latex: documents.latex,
   'latex-tables': documents.latexTables,
 };
