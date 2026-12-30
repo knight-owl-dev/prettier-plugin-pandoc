@@ -401,6 +401,7 @@ test('a file only a null: no map of shortcuts', () => {
 });
 
 // Each: a file, and its repeated and complex keys, where each is written.
+/** @type {Record<string, [string, (string | number)[][]]>} */
 const KEYS = {
   'a shortcut written again': [
     'g:\n  class: font\ng:\n  class: align\n',
@@ -518,6 +519,7 @@ test("a repeated key's offender: its line, no carriage return", () => {
 // A layer only overrides: a null anywhere stops keystone's build, each
 // reported at the key that holds it, or the list item it is.
 // https://keystone.knight-owl.dev/shortcuts/writing-shortcuts/#shadowing-a-system-shortcut
+/** @type {Record<string, [string, ...(string | number)[][]]>} */
 const NULLS = {
   'a shortcut': ['a: ~\n', [1, 1, 'a: ~', 'a has no value']],
   'its class': ['a:\n  class: ~\n', [2, 3, 'class: ~', 'a.class has no value']],

@@ -14,6 +14,7 @@ import { lint } from '../src/index.js';
 
 // Each: the text, the problem at each line it reports, the text fixed,
 // and the marker the first's remedy escapes.
+/** @type {Record<string, [string, Record<number, string>, string, string]>} */
 const SWALLOWED = {
   'a div fence after text': [
     'Some text\n::: d\nx\n:::\n',
@@ -127,6 +128,7 @@ for (const [name, text] of Object.entries(SILENT)) {
 
 // Each: what a paragraph swallows, and the marker its remedy escapes,
 // which leaves its line text, as written, even after a blank line.
+/** @type {Record<string, [string, string]>} */
 const ESCAPES = {
   'a div fence': ['::: aside\nx\n:::', '\\:::'],
   'a div fence, its attributes attached': [':::{#id .a}\nx\n:::', '\\:::'],
@@ -184,6 +186,7 @@ test('a tab-indented heading in a list item, by tab stop', () => {
 });
 
 // Each: text, and the lines of the closers reported.
+/** @type {Record<string, [string, number[]]>} */
 const FENCES = {
   'a closer shorter than its opener': [
     ':::: top\n::: a\nx\n::::\n:::\n',

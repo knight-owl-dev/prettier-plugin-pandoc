@@ -14,13 +14,14 @@ import * as prettier from 'prettier';
 import { comparable, logCli, nativeCli, readCli } from './lib/pandoc.mjs';
 import { args, load } from './lib/run.mjs';
 
-/** @typedef {ReturnType<typeof import('../packages/pandoc-parser/src/index.js').readMarkdown>} Document */
+/** @typedef {ReturnType<typeof import('../packages/pandoc-parser/src/index.js').readLaTeX>} Document */
 
 const { file, line } = args({ file: '', line: '1' });
 if (file === '') {
   console.error('usage: shrink.mjs CASES [LINE]');
   process.exit(2);
 }
+/** @type {import('./lib/run.mjs').Case & {kind: string}} */
 const found = JSON.parse(
   readFileSync(file, 'utf8').split('\n').filter(Boolean)[Number(line) - 1],
 );

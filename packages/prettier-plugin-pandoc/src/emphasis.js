@@ -8,6 +8,7 @@
 
 /** @typedef {import('./wrap.js').View} View */
 /** @typedef {import('./wrap.js').Node} Node */
+/** @typedef {import('./wrap.js').Content} Content */
 
 /**
  * What a text's span is printed as.
@@ -46,7 +47,7 @@ const childrenOf = (node) => (Array.isArray(node.c) ? node.c : []);
  * `***x***` prints as `**_x_**`, and `_a ***x*** b_`, whose inner emphasis
  * takes `*`, as written.
  *
- * @param {unknown[]} nodes
+ * @param {Content[]} nodes
  * @param {View} view
  * @returns {Edit[]}
  */
@@ -87,7 +88,7 @@ export function markerEdits(nodes, view) {
 /**
  * Add the runs of the Emph and Strong nodes under `nodes`.
  *
- * @param {unknown[]} nodes
+ * @param {Content[]} nodes
  * @param {View} view
  * @param {boolean} inEmph Whether an Emph is around them.
  * @param {Run[]} runs Where they go.
@@ -121,6 +122,7 @@ function collect(nodes, view, inEmph, runs) {
  */
 function runOf(node, kids, view, inEmph) {
   const { text } = view;
+  /** @type {Run['at']} */
   const at = [
     view.start(node.start),
     view.start(kids[0].start),

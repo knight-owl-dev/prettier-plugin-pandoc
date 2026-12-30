@@ -16,6 +16,7 @@ const plugin = (await load('packages/prettier-plugin-pandoc/src/index.js'))
   .default;
 
 const r = random(Number(seed));
+/** @type {(import('../lib/run.mjs').Case & {embeddedLanguageFormatting: string})[]} */
 const cases = Array.from({ length: Number(n) }, () => {
   const { pick } = r;
   return {

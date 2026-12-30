@@ -15,7 +15,9 @@ import { args, failures, load, random } from '../lib/run.mjs';
 import * as documents from './documents.mjs';
 
 /** @typedef {import('../lib/run.mjs').Case} Case */
-/** @typedef {ReturnType<typeof import('../../packages/pandoc-parser/src/index.js').readMarkdown>} Document */
+/** @typedef {ReturnType<typeof import('../../packages/pandoc-parser/src/index.js').readLaTeX>} Document */
+/** @typedef {ReturnType<typeof import('../../packages/pandoc-parser/src/index.js').readMarkdown>} MarkdownRead */
+/** @typedef {import('../../packages/pandoc-parser/src/index.js').Node[] & {contents?: import('../../packages/pandoc-parser/src/source-text.js').SourceText}} Blocks */
 
 const { kind, n, seed, show, ext } = args({
   kind: 'markdown',
@@ -80,7 +82,7 @@ function ours({ doc, tabStop }) {
  * What is wrong with each container's children: they are in order, and map into
  * its contents and back out to where they start and end.
  *
- * @param {unknown} value
+ * @param {import('../../packages/pandoc-parser/src/index.js').Content} value
  * @param {string[]} [out] Where it goes.
  * @returns {string[]} `out`, empty where nothing is.
  */
@@ -128,12 +130,13 @@ const wants = reads.map((r) => r?.json ?? null);
  * messages that differ, ours and the CLI's, as compared, else null.
  *
  * @param {Case} c
- * @param {Document} read
+ * @param {MarkdownRead} read
  * @param {import('../../packages/pandoc-parser/test/helpers/oracle.js').Message[]} log
  *   Lua's.
  * @returns {[string, string] | null}
  */
 function logDiffers({ doc, tabStop }, read, log) {
+  /** @type {(theirs: typeof log) => [string, string] | null} */
   const differ = (theirs) => {
     const [got, want] = logsCompared(doc, tabStop, read, theirs);
     const at = (k) => [JSON.stringify(got[k]), JSON.stringify(want[k])];

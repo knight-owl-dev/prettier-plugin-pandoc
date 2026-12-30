@@ -29,6 +29,7 @@ test('UTF-8, its byte order mark kept', () => {
   assert.deepEqual(decode(Buffer.alloc(0)), { text: '' });
 });
 
+/** @type {Record<string, [Buffer, number]>} */
 const LATIN1 = {
   'at the start': [bytes('\xe9a'), 0],
   'after characters of several bytes': [

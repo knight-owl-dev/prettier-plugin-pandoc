@@ -48,6 +48,7 @@ test('what follows the tag is allowed; no language is no tag', () => {
 });
 
 test('lookupLang: the language must match, then script, region, collation', () => {
+  /** @type {[ReturnType<typeof lang>, string][]} */
   const pairs = [
     [lang('en'), 'en'],
     [lang('en', { region: 'GB' }), 'en-GB'],

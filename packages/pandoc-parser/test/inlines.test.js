@@ -32,6 +32,7 @@ test('Str meets Str: one Str spanning both', () => {
 });
 
 // [left, right, what the join keeps], as Builder.hs lists them.
+/** @type {[string, string, string[]][]} */
 const BREAKS = [
   ['Space', 'Space', ['Space']],
   ['Space', 'SoftBreak', ['SoftBreak']],

@@ -20,8 +20,8 @@ import { codeFrame } from './frame.js';
 import { lintSnippet } from './index.js';
 
 /** @typedef {import('./index.js').Diagnostic} Diagnostic */
-/** @typedef {import('yaml').Document} YamlDocument */
-/** @typedef {import('yaml').Node} YamlNode */
+/** @typedef {import('yaml').Document.Parsed} YamlDocument */
+/** @typedef {import('yaml').ParsedNode} YamlNode */
 
 /**
  * Where a node is in its document: the keys and list items to it, an item
@@ -41,6 +41,11 @@ const FRAGMENT = [
   '-auto_identifiers',
   '-implicit_header_references',
 ];
+/**
+ * Each template a shortcut may have, and the extensions it is read with.
+ *
+ * @type {{key: 'body' | 'span', extensions: string[]}[]}
+ */
 const TEMPLATES = [
   { key: 'body', extensions: FRAGMENT },
   {
@@ -56,7 +61,7 @@ const OPENING = /^(?:[ \t]*(?:#.*|%YAML.*|---[ \t]*(?:#.*)?)?(?:\r?\n|$))*/;
 /**
  * A null: where it is, whether it is a list item, and the span to report.
  *
- * @typedef {{at: Path, item?: boolean, start: number, end: number}} Null
+ * @typedef {{at: Path, item?: boolean, start: number, end: number}} NullPlace
  */
 
 /**
@@ -88,6 +93,7 @@ export function lintShortcuts(path, text, options = {}) {
   }
   const parse = { uniqueKeys: false, prettyErrors: false };
   const docs = parseAllDocuments(text, parse);
+  /** @type {(rule: string, problem: string, range: [number, number, number?]) => Diagnostic} */
   const fail = (rule, problem, [start, end]) =>
     error(path, text, rule, { problem }, start, end);
   // A directive with no document is an error only a document's parse finds.
@@ -220,7 +226,7 @@ function merged(read) {
  * file's: it is all at its start.
  *
  * @param {string} text
- * @param {import('yaml').Scalar<string>} markdown
+ * @param {import('yaml').Scalar.Parsed & {value: string}} markdown
  * @returns {{line: number, column: number, indent?: number, pinned?: boolean, doubleQuoted?: boolean}}
  *   `lintSnippet`'s options.
  */
@@ -338,7 +344,7 @@ function lineEnd(text, at) {
  * and a list or map used as a key is dropped with all it holds.
  *
  * @param {YamlDocument} doc
- * @param {import('yaml').YAMLMap<YamlNode, YamlNode | null>} map
+ * @param {import('yaml').YAMLMap.Parsed} map
  * @returns {import('yaml').Pair<YamlNode, YamlNode | null>[]}
  */
 const pairsOf = (doc, map) =>
@@ -353,9 +359,9 @@ const pairsOf = (doc, map) =>
  *
  * @param {string} text
  * @param {YamlDocument} doc
- * @param {YamlNode} node
+ * @param {YamlNode | null} node
  * @param {Path} path
- * @returns {Null[]}
+ * @returns {NullPlace[]}
  */
 function nulls(text, doc, node, path) {
   const out = [];

@@ -23,6 +23,8 @@ export { lintShortcuts } from './shortcuts.js';
 
 /** @typedef {import('@knight-owl-llc/pandoc-parser').Node} Node */
 /** @typedef {import('./rules.js').Message} Message */
+/** @typedef {import('./rules.js').Read} Read */
+/** @typedef {import('./rules.js').Rule} Rule */
 /** @typedef {ReturnType<typeof readMarkdown>} Document */
 /** @typedef {ReturnType<typeof withPositions>} Tree */
 
@@ -333,6 +335,7 @@ function diagnose(
     // Pandoc reads nothing: its failure is all there is to report, beside
     // what its CLI logs first.
     const { message, start, end, detail } = e;
+    /** @type {Message} */
     const msg = { type: 'PandocParseError', message, start, end, ...detail };
     const diagnostics = [...encodings, msg].map((m) =>
       diagnostic(RULES[m.type], m, null, place, text, how),
@@ -405,10 +408,9 @@ const metadataInMarkdown = (block) => ({
  * frame of the line it starts on, where its lines are the file's. A span
  * template's own severity, where its rule has one.
  *
- * @param {import('./rules.js').Rule} rule
+ * @param {Rule} rule
  * @param {Message} msg
- * @param {import('./rules.js').Read | null} read Null where Pandoc's read
- *   fails: the rules reported then use none.
+ * @param {Read | null} read Null where Pandoc's read fails.
  * @param {(offset: number) => Place} place
  * @param {string} text
  * @param {TemplateOptions} how
@@ -441,10 +443,10 @@ function diagnostic(rule, msg, read, place, text, { template, pinned }) {
 }
 
 /**
- * The callouts that have something to say.
+ * `callouts` without the empty ones; the problem never is.
  *
- * @param {Record<string, string | string[]>} callouts
- * @returns {Record<string, string | string[]>}
+ * @param {Callouts} callouts
+ * @returns {Callouts}
  */
 const withoutEmpty = (callouts) =>
   Object.fromEntries(
@@ -511,6 +513,7 @@ function lineAndColumn(text, offset) {
  */
 function firstWithId(blocks, id, before) {
   const stack = [...blocks];
+  /** @type {Node | null} */
   let first = null;
   while (stack.length > 0) {
     const node = stack.pop();

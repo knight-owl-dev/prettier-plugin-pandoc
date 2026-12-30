@@ -201,7 +201,7 @@ export function print(path, options) {
  * Each code block under `value` in a language prettier formats, with its
  * parser.
  *
- * @param {unknown} value
+ * @param {import('./wrap.js').Content} value
  * @param {Options} options
  * @param {{block: Node, parser: string}[]} [out] Where they go.
  * @returns {{block: Node, parser: string}[]} `out`.
@@ -227,7 +227,7 @@ function samplesIn(value, options, out = []) {
  *
  * @param {import('prettier').AstPath} path
  * @param {Options} options
- * @returns {((textToDoc: (text: string, options: {parser: string}) => Promise<Doc>) => Promise<Doc>) | null}
+ * @returns {ReturnType<NonNullable<import('prettier').Printer['embed']>>}
  */
 export function embed(path, options) {
   const samples = samplesIn(path.node.blocks, options);

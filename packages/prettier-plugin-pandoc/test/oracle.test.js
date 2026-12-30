@@ -18,8 +18,10 @@ const CORPUS = new URL('./corpus/', import.meta.url);
 
 // Constructs the plugin does not handle yet. Each runs, reported as todo, so
 // the day one starts passing is visible in the output.
+/** @type {Set<string>} */
 const TODO = new Set([]);
 
+/** @type {prettier.Options} */
 const BASE = {
   parser: 'markdown',
   plugins: [plugin],
@@ -92,6 +94,7 @@ for (const name of corpus) {
   const text = readFileSync(new URL(name, CORPUS), 'utf8');
 
   for (const { printWidth, embedded, tabStop, tabWidth } of CONFIGURATIONS) {
+    /** @type {prettier.Options} */
     const options = {
       ...BASE,
       printWidth,
@@ -101,6 +104,7 @@ for (const name of corpus) {
     };
     const label = `${name} (width ${printWidth}, embedded ${embedded}, tab stop ${tabStop}, tab width ${tabWidth})`;
     const todo = TODO.has(name) || TODO.has(`${name}:${embedded}`);
+    /** @type {Parameters<typeof pandoc>[1]} */
     const read = {
       samples: embedded === 'auto' ? 'by-meaning' : 'as-written',
       tabStop,

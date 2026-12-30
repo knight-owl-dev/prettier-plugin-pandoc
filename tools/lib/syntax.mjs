@@ -8,9 +8,15 @@ import { realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 /**
+ * What a node has by its type, as Babel gives it: no type here ties the two.
+ *
+ * @typedef {any} Field
+ */
+
+/**
  * A node of a syntax tree, or a comment; its other fields are Babel's, by type.
  *
- * @typedef {{type: string, start: number, end: number, [key: string]: unknown}} Node
+ * @typedef {{type: string, start: number, end: number, [key: string]: Field}} Node
  */
 
 const PRETTIER = realpathSync(

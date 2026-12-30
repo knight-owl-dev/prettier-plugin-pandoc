@@ -14,13 +14,15 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+/** @typedef {import('../../src/index.js').Content} Content */
+
 /**
  * A document in Pandoc's JSON.
  *
  * @typedef {object} Ast
  * @property {number[]} pandoc-api-version
- * @property {Record<string, {t: string, c?: unknown}>} meta
- * @property {{t: string, c?: unknown}[]} blocks
+ * @property {Record<string, {t: string, c?: Content}>} meta
+ * @property {{t: string, c?: Content}[]} blocks
  */
 
 /**
@@ -85,7 +87,7 @@ export function pandocLog(text, format = 'markdown', tabStop = 4) {
  * Pandoc's AST and log of `files`, read together as its CLI reads several,
  * at `tabStop`, from `format`.
  *
- * @param {{path: string, text: string}[]} files
+ * @param {{path: string, text: string | Buffer}[]} files
  * @param {number} [tabStop]
  * @param {string} [format]
  * @returns {{ast: Ast, log: Message[]}}

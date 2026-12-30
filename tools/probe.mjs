@@ -15,7 +15,7 @@ import { comparable, nativeCli, readCli } from './lib/pandoc.mjs';
 import { args, load } from './lib/run.mjs';
 
 /** @typedef {import('../packages/pandoc-parser/src/index.js').Node} Node */
-/** @typedef {ReturnType<typeof import('../packages/pandoc-parser/src/index.js').readMarkdown>} Document */
+/** @typedef {ReturnType<typeof import('../packages/pandoc-parser/src/index.js').readLaTeX>} Document */
 
 /**
  * A block's list of blocks, with the text it was read from and the columns

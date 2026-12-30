@@ -10,6 +10,7 @@ import { pandocAst, TAB_STOPS } from './helpers/oracle.js';
 
 // Each: text, what it misses (kind, form, the text it spans), and the
 // definitions that resolve them.
+/** @type {Record<string, [string, [string, string, string][], string]>} */
 const CASES = {
   'a full reference': ['[a][x]\n', [['link', 'full', '[a][x]']], '\n[x]: /x\n'],
   'a collapsed reference': [

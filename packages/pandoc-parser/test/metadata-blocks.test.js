@@ -10,6 +10,7 @@ import { readMarkdown } from '../src/index.js';
 import { pandocAst, TAB_STOPS } from './helpers/oracle.js';
 
 // Each: text, and its blocks as kind and text.
+/** @type {Record<string, [string, [string, string][]]>} */
 const CASES = {
   'a YAML block': [
     '---\ntitle: A\n---\n\nText\n',

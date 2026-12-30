@@ -7,6 +7,7 @@
 
 import { readMarkdown } from '@knight-owl-llc/pandoc-parser';
 
+/** @typedef {import('@knight-owl-llc/pandoc-parser').Content} Content */
 /** @typedef {import('@knight-owl-llc/pandoc-parser').Node} Node */
 
 /**
