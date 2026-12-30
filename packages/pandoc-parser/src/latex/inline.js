@@ -5,8 +5,6 @@
 // Ported from Pandoc's `Text.Pandoc.Readers.LaTeX.Inline`. Each
 // command reads what follows its name, which starts at `start`.
 
-// @ts-nocheck
-
 import * as B from '../ast/builder.js';
 import { Node, nullAttr } from '../ast/nodes.js';
 import {

@@ -53,8 +53,8 @@ what is missing and a wrong type, not a wrong description.
   in a table by the table's.
 - **Every type is annotated, for safety:** each `@param` and `@returns`, a
   parser's or a table's `@type`, and a `@typedef` for a shape. Name the shape: a
-  bare `object` or `any` tells the caller nothing. TypeScript checks the types,
-  except in a file marked `@ts-nocheck`.
+  bare `object` or `any` tells the caller nothing. TypeScript checks the types
+  in every file; no `@ts-nocheck`.
 - **Every function in `pandoc-parser` names the Haskell it ports:** `@see`, the
   module and the name, checked in its source. A piece split out of a Haskell
   function names that function; one with a `'`, an operator or a word JavaScript
