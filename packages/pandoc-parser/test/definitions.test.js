@@ -9,6 +9,7 @@ import { test } from 'node:test';
 import { readMarkdown } from '../src/index.js';
 import { TAB_STOPS } from './helpers/oracle.js';
 
+/** @type {Record<string, [string, (string | null)[][]]>} */
 const CASES = {
   'every part': [
     '[a]: http://a.com "A title" {.c}\n\nUse [a].',
@@ -33,6 +34,7 @@ const CASES = {
 for (const [name, [text, expected]] of Object.entries(CASES)) {
   for (const tabStop of TAB_STOPS) {
     test(`${name} (tab stop ${tabStop})`, () => {
+      /** @type {(span: [number, number] | null) => string | null} */
       const slice = (span) => (span === null ? null : text.slice(...span));
       const { definitions } = readMarkdown(text, { tabStop });
       const parts = definitions.map((d) =>

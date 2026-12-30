@@ -15,6 +15,13 @@ import { embed, print } from './print.js';
 /** @typedef {import('./wrap.js').Node} Node */
 /** @typedef {import('./parse.js').Root} Root */
 
+/**
+ * What prettier runs a plugin with: its own options and the plugin's, which its
+ * types leave out.
+ *
+ * @typedef {import('./wrap.js').Options} Options
+ */
+
 const AST_FORMAT = 'pandoc';
 
 /**

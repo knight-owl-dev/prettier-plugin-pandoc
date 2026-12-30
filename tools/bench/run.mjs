@@ -118,7 +118,7 @@ if (what === 'parser' || what === 'all') {
   /**
    * The combinators timed, each over the whole text.
    *
-   * @type {Record<string, (ctx: {text: string, pos: number, state: unknown}) => unknown>}
+   * @type {Record<string, import('../../packages/pandoc-parser/src/core.js').Parser<unknown>>}
    */
   const CORE = {
     'skipMany anyChar': skipMany(anyChar),

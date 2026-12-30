@@ -41,6 +41,7 @@ test('each option, among the files', () => {
   );
 });
 
+/** @type {Record<string, [string[], RegExp]>} */
 const REFUSED = {
   'no files': [['--strict'], /^no files given\nusage: /],
   'a tree of no manuscript': [

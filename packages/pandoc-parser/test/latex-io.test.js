@@ -23,6 +23,7 @@ import { assertNested } from './helpers/spans.js';
 const VARIANTS = ['', '+raw_tex'];
 
 // Each case: the files beside the document, and the document.
+/** @type {Record<string, [Record<string, string>, string]>} */
 const CASES = {
   input: [{ 'a.tex': 'Included \\emph{text}.\n' }, 'Before \\input{a} after.'],
   expandableinput: [

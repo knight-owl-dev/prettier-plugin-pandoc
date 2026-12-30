@@ -14,6 +14,7 @@ import {
 import { util } from 'prettier';
 import { edited, markerEdits } from './emphasis.js';
 
+/** @typedef {import('@knight-owl-llc/pandoc-parser').Content} Content */
 /** @typedef {import('@knight-owl-llc/pandoc-parser').Node} Node */
 
 /**
@@ -40,7 +41,7 @@ const SINGLE_LINE = new Set(['Link', 'Image']);
  * around it: a note's contents, read from its definition elsewhere, hold none
  * of the paragraph's. A break inside a link is glued.
  *
- * @param {unknown} value
+ * @param {Content} value
  * @param {Break[]} out Where they go.
  * @param {number} [from] Where the node around `value` starts.
  * @param {number} [to] Where it ends.
@@ -118,6 +119,7 @@ function wordsOf(para, view) {
     .filter((b, k, bs) => k === 0 || bs[k - 1].start !== b.start);
   const words = [];
   let from = start;
+  /** @type {Word['before']} */
   let before = null;
   let glued = false;
   // After a break, spaces a break's span stops short of: part of a tab.

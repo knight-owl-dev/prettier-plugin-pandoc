@@ -69,7 +69,7 @@ const DEFINED_IN = {
 /**
  * Each Note under `value`, one in another included.
  *
- * @param {unknown} value
+ * @param {import('../src/index.js').Content} value
  * @param {import('../src/index.js').Node[]} [out] Where they go.
  * @returns {import('../src/index.js').Node[]} `out`.
  */

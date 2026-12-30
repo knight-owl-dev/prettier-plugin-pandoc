@@ -39,7 +39,7 @@ export const languageOf = (block) => block.c[0][1][0];
  * The parser prettier formats a language with, as prettier's markdown
  * printer infers it for a sample: by name, alias or extension.
  *
- * @see prettier's src/main/infer-parser.js
+ * @see [prettier's src/main/infer-parser.js]
  * @param {string | undefined} language
  * @param {{plugins: import('prettier').Plugin[]}} options
  * @returns {string | undefined}

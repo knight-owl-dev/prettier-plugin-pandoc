@@ -24,41 +24,55 @@
  */
 
 /**
- * A rule: its id and severity, and the callouts of a message.
+ * What each type of message has beside where it is: one Pandoc logs, or the
+ * linter's own.
  *
+ * @typedef {object} Fields
+ * @property {{}} NotUTF8Encoded
+ * @property {{}} UnclosedDiv
+ * @property {{contents: string}} DuplicateLinkReference What is defined again.
+ * @property {{contents: string}} DuplicateNoteReference
+ * @property {{key: string}} NoteDefinedButNotUsed The note's label.
+ * @property {{contents: string}} DuplicateIdentifier
+ * @property {{message: string, file?: string, into?: string}} PandocParseError
+ *   Why Pandoc fails to read, or the file whose raw TeX runs on into another.
+ * @property {{name: string}} MacroAlreadyDefined A macro's name has its
+ *   backslash, an environment's none.
+ * @property {{contents: string}} UndefinedToggle
+ * @property {{contents: string}} ParsingUnescaped The character.
+ * @property {{}} SkippedContent
+ * @property {{block: string, escaped: string}} BlockInParagraph The block a
+ *   paragraph swallows, `div fence`, and its marker, written as text.
+ * @property {{colons: number, opener: {colons: number, start: number, end: number}}} DivFenceLength
+ *   A closing fence's length, and the fence it closes.
+ * @property {{label: string, kind: 'link' | 'image'}} UndefinedReference
+ * @property {{label: string}} UndefinedNote
+ * @property {{kind: 'yaml' | 'title'}} MetadataInMarkdown
+ */
+
+/**
+ * A message of type `T`: its span, and the fields its type has.
+ *
+ * @template {keyof Fields} T
+ * @typedef {{type: T, start: number, end: number} & Fields[T]} MessageOf
+ */
+
+/**
+ * What a rule reports, a message Pandoc logs or the linter's own.
+ *
+ * @typedef {{[T in keyof Fields]: MessageOf<T>}[keyof Fields]} Message
+ */
+
+/**
+ * A rule: its id and severity, and the callouts of a message. An empty callout
+ * is left out.
+ *
+ * @template {keyof Fields} [T=keyof Fields]
  * @typedef {object} Rule
  * @property {string} rule
  * @property {'error' | 'warn' | 'info'} severity
  * @property {'error' | 'warn' | 'info'} [spanSeverity] In a span's template.
- * @property {(msg: Message, read: Read | null) => Record<string, string | string[]>} callouts
- *   `read` is null where Pandoc's read fails.
- */
-
-/**
- * What a rule reports, a message Pandoc logs or the linter's own: its type and
- * span, and the fields its type has.
- *
- * @typedef {object} Message
- * @property {string} type
- * @property {number} start
- * @property {number} end
- * @property {string} [contents] What is defined again, not defined or not
- *   escaped.
- * @property {string} [key] A note's label.
- * @property {string} [name] A macro's or an environment's; a macro's has its
- *   backslash.
- * @property {string} [message] Why Pandoc fails to read.
- * @property {string} [file] The file whose raw TeX runs on into another.
- * @property {string} [into] That other file.
- * @property {string} [label] What a reference or note names.
- * @property {string} [kind] A reference's, `link`, or a metadata block's,
- *   `yaml`.
- * @property {string} [form] How a reference is written, `full`.
- * @property {string} [block] The block a paragraph swallows, `div fence`.
- * @property {string} [escaped] Its marker, written as text.
- * @property {number} [colons] A closing fence's length.
- * @property {{colons: number, start: number, end: number}} [opener] The fence
- *   it closes.
+ * @property {(msg: MessageOf<T>, read: Read) => import('./index.js').Callouts} callouts
  */
 
 /**
@@ -93,7 +107,7 @@ const offender = (read, { start, end }) =>
 /**
  * Each rule, by the type of message it reports: Pandoc's, or the linter's own.
  *
- * @type {Record<string, Rule>}
+ * @type {{[T in keyof Fields]: Rule<T>}}
  */
 export const RULES = {
   NotUTF8Encoded: {

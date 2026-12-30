@@ -96,6 +96,7 @@ for (const [name, text] of Object.entries(FAILING)) {
 }
 
 // Each message's span, as the source's text it covers.
+/** @type {Record<string, [string, string[]]>} */
 const SPANS = {
   'a link reference': ['  [a]: /a\n  [a]: /b "t"\n', ['[a]: /b "t"']],
   'a note': [

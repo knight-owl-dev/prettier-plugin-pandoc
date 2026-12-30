@@ -15,10 +15,23 @@ export const ROOT = resolve(
 );
 
 /**
+ * The modules the tools take from the repo under test, by path from its root.
+ *
+ * @typedef {{
+ *   'packages/pandoc-parser/src/index.js': typeof import('../../packages/pandoc-parser/src/index.js'),
+ *   'packages/pandoc-parser/test/helpers/log.js': typeof import('../../packages/pandoc-parser/test/helpers/log.js'),
+ *   'packages/pandoc-parser/test/helpers/oracle.js': typeof import('../../packages/pandoc-parser/test/helpers/oracle.js'),
+ *   'packages/pandoc-parser/test/helpers/spans.js': typeof import('../../packages/pandoc-parser/test/helpers/spans.js'),
+ *   'packages/prettier-plugin-pandoc/src/index.js': typeof import('../../packages/prettier-plugin-pandoc/src/index.js'),
+ * }} Modules
+ */
+
+/**
  * A module of the repo under test.
  *
- * @param {string} path From the repo's root.
- * @returns {Promise<Record<string, unknown>>}
+ * @template {keyof Modules} P
+ * @param {P} path
+ * @returns {Promise<Modules[P]>}
  */
 export const load = (path) => import(resolve(ROOT, path));
 
@@ -103,6 +116,7 @@ export function failures(name, seed, show) {
   mkdirSync(dir, { recursive: true });
   const file = `${dir}/${name}-${seed}.jsonl`;
   writeFileSync(file, '');
+  /** @type {Failures['counts']} */
   const counts = {};
   return {
     file,

@@ -41,7 +41,7 @@ const REREAD = new Set([
 /**
  * The spans of each block in `value` Pandoc reads again.
  *
- * @param {unknown} value
+ * @param {import('../../src/index.js').Content} value
  * @param {[number, number][]} [spans] Where they go.
  * @returns {[number, number][]} `spans`.
  */
@@ -82,6 +82,7 @@ export function logsCompared(text, tabStop, read, theirs) {
     // Raised in text read again, every position is in that text's frame:
     // an unclosed div's close too, past a note's last line.
     const framed = inReread(Object.values(offsets).at(-1));
+    /** @type {Compared} */
     const out = { ...fields };
     for (const [key, offset] of Object.entries(offsets)) {
       if (!(key in (want[k] ?? {}))) continue;
@@ -114,6 +115,7 @@ const behind = (a, b) =>
  * @returns {(message: import('./oracle.js').Message) => Compared}
  */
 function normalized(last) {
+  /** @type {(at: Position & {source?: string}) => Position | undefined} */
   const position = ({ source, line, column }) => {
     if (source.endsWith('chunk')) return undefined;
     return line > last.line ? last : { line, column };

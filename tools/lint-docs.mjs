@@ -168,6 +168,7 @@ function subjectsOf(name, value, at, isParser) {
  * @returns {Subject[]}
  */
 function subjects(statement, text, isPort) {
+  /** @type {Node} */
   const node = statement.declaration ?? statement;
   const inside = [
     node.type === 'BlockStatement' ? node.body : [],
@@ -373,6 +374,7 @@ function check(path) {
   // The first declaration's block, or a type's, says nothing of the module.
   const [, shebang = ''] = /^(#!.*\n)?/.exec(text);
   const [first] = program.body;
+  /** @type {(block: Node) => boolean} */
   const isOwn = ({ start, value }) =>
     start === shebang.length &&
     (/@typedef\b/.test(value) ||

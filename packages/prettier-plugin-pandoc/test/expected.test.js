@@ -13,6 +13,7 @@ import plugin from '../src/index.js';
 const CORPUS = new URL('./corpus/', import.meta.url);
 const EXPECTED = new URL('./expected/', import.meta.url);
 
+/** @type {Set<string>} */
 const TODO = new Set([]);
 
 const corpus = readdirSync(CORPUS, { recursive: true }).filter(
@@ -21,6 +22,7 @@ const corpus = readdirSync(CORPUS, { recursive: true }).filter(
 
 // Each snapshot directory's options: `tab-width-4` is where a list item's
 // text aligns past its marker.
+/** @type {Record<string, prettier.Options>} */
 const MODES = {
   preserve: { proseWrap: 'preserve' },
   always: { proseWrap: 'always' },
@@ -33,6 +35,7 @@ for (const [mode, modeOptions] of Object.entries(MODES)) {
     test(`${key}: formats as expected`, { todo: TODO.has(key) }, async () => {
       const text = readFileSync(new URL(name, CORPUS), 'utf8');
       const expected = readFileSync(new URL(key, EXPECTED), 'utf8');
+      /** @type {prettier.Options} */
       const options = {
         parser: 'markdown',
         plugins: [plugin],

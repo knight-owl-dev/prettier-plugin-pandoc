@@ -449,7 +449,7 @@ function printList(block, view, context, options) {
  * delimiter as written: Pandoc reads it into the list's attributes. Null
  * for any other marker, which prints as written.
  *
- * @see prettier's src/language-markdown/printer-markdown.js (printList)
+ * @see [prettier's src/language-markdown/printer-markdown.js] (printList)
  * @param {Node} block
  * @param {Contained[]} items
  * @param {View} view
@@ -490,6 +490,7 @@ function markersOf(block, items, view, context, options) {
 function printDefinitionList(block, view, context, options) {
   const start = extent(block, view)[0];
   let out = '';
+  /** @type {number | null} */
   let end = null;
   for (const [term, definitions] of block.c) {
     if (term.length === 0) return null;

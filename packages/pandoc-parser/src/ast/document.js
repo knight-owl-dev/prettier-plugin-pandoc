@@ -43,7 +43,7 @@ export const doc = (blocks, meta = {}) => ({
  *
  * @see none: spans are the port's own
  * @param {unknown} value
- * @returns {unknown}
+ * @returns {import('./nodes.js').Content}
  */
 export function withoutSpans(value) {
   return JSON.parse(

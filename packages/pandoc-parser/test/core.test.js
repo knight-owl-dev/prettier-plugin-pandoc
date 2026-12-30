@@ -48,7 +48,7 @@ import {
  * @param {Parser<T>} p
  * @param {string} text
  * @param {unknown} [state]
- * @returns {{value: T, pos: number, state: unknown} | {failed: 'empty' | 'consumed', state: unknown}}
+ * @returns {{value?: T, pos?: number, failed?: 'empty' | 'consumed', state: unknown}}
  */
 const run = (p, text, state) => {
   const { value, pos, state: after } = parse(p, text, state);

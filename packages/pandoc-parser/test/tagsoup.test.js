@@ -44,6 +44,7 @@ const close = (name) => ({ t: 'TagClose', name });
 const text = (t) => ({ t: 'TagText', text: t });
 
 // cspell:disable
+/** @type {[string, Tag[]][]} */
 const PARSE = [
   ['<!DOCTYPE TEST>', [open('!DOCTYPE', [['TEST', '']])]],
   [

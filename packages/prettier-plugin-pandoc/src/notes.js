@@ -17,7 +17,7 @@ import { contentsView, lineStart, prefixed, printIn } from './blocks.js';
  * @property {number} start Where its marker starts in the source.
  * @property {number} end Where its contents end.
  * @property {string} marker `[^label]:`, as written.
- * @property {import('./blocks.js').Contained} blocks
+ * @property {import('./blocks.js').Contained & {contents: import('./blocks.js').Contents}} blocks
  */
 
 const MARKER = /^\[\^[^\]\s]+\]:$/;
@@ -26,7 +26,7 @@ const MARKER = /^\[\^[^\]\s]+\]:$/;
  * Each Note under `value` whose blocks carry their contents: a definition's,
  * where an inline note's carry none.
  *
- * @param {unknown} value
+ * @param {import('./wrap.js').Content} value
  * @param {Node[]} [out] Where they go.
  * @returns {Node[]} `out`.
  */
