@@ -76,6 +76,9 @@ const CASES = {
   'control characters in quotes, and a next line anywhere': yaml(
     'a: "\x7f\x80\ufeff\uffff"\nb: \'\x93c\x94\'\n? "\x9f"\n: d\ne: f\x85g # \x85',
   ),
+  'an escaped pair of surrogates, and a backslash before a u': yaml(
+    'a: "\\ud83d\\uDE00 \\\\ud800"\nb: \'\\ud800\'\nc: \\ud800',
+  ),
   'a byte order mark before comments alone': yaml(
     '\ufeff# a\u2028\n\n\ufeff\ufeff # b\n\ufeff',
   ),
@@ -246,6 +249,14 @@ const DECODING = {
   'a noncharacter': 'a: b\uffff',
   'a byte order mark in a comment, after a line separator': '# a\u2028\ufeffb',
   'a byte order mark in a plain scalar': 'a: x\ufeff\x80',
+  'an escaped high surrogate alone': 'a: "x\\\\\\ud83dy"',
+  'an escaped low surrogate alone': 'a: 1\nb: ["\\ud83d\\ude00\\ude00"]',
+  'two escaped high surrogates': 'a: "\\ud83d\\ud83d\\ude00"',
+  'an escaped surrogate of eight digits': 'a: "\\U0000D8FF"',
+  'an escaped pair of surrogates, one of eight digits':
+    'a: "\\ud83d\\U0000de00"',
+  'an escaped surrogate in a key, before an undefined alias': '"k\\udfff": *x',
+  'an escaped surrogate before a control in a comment': 'a: "\\ud800" # \x80',
 };
 
 for (const [name, body] of Object.entries(DECODING)) {

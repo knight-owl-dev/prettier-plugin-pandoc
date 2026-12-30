@@ -210,7 +210,7 @@ function invalidCharacter(text, at) {
 /**
  * A node of the `yaml` package's as yamlet's: a missing one an empty plain
  * scalar `at`. Fails, in the text's order, what yamlet's parser refuses and
- * the package reads: see `afterKey` and `closing`.
+ * the package reads: see `afterKey`, `closing` and `pairedSurrogates`.
  *
  * @see Yamlet.Internal.Parser.mkNode
  * @param {import('yaml').ParsedNode | null | undefined} node
@@ -238,6 +238,7 @@ function syntax(node, text, indent, at) {
     // Before `afterKey`: a mark hides a `?`, and its colon looks misplaced.
     if (plain && text[offset] === BOM) throw unexpectedMark(offset);
     const quoted = node.type?.startsWith('QUOTE_');
+    if (node.type === 'QUOTE_DOUBLE') pairedSurrogates(text, offset, end);
     return { ...base, kind: 'scalar', plain, quoted, text: node.source };
   }
   const token = node.srcToken;
@@ -271,6 +272,28 @@ function syntax(node, text, indent, at) {
     },
   );
   return { ...base, kind: 'map', pairs };
+}
+
+// An escape in double quotes, a pair of surrogates taken as one; the group is a
+// surrogate outside a pair.
+const ESCAPE =
+  /\\(?:u[dD][89abAB]..\\u[dD][c-fC-F]..|((?:u|U0000)[dD][89a-fA-F]..)|.)/gs;
+
+/**
+ * Fail at the first surrogate escaped outside a pair in the double-quoted
+ * scalar from `from` to `end`: the `yaml` package reads half a character.
+ *
+ * @see Yamlet.Internal.Parser.escape
+ * @param {string} text
+ * @param {number} from
+ * @param {number} end
+ */
+function pairedSurrogates(text, from, end) {
+  for (const m of text.slice(from, end).matchAll(ESCAPE)) {
+    if (m[1] === undefined) continue;
+    const at = from + m.index;
+    throw new YamlError('invalid escape sequence', [at, at]);
+  }
 }
 
 // The tokens between a key and what follows it.
