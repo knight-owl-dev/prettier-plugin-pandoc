@@ -1,0 +1,2 @@
+/** What stops a run: its message is all there is to print. */
+export class CliError extends Error {}

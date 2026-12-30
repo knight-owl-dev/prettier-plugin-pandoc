@@ -37,6 +37,8 @@ pandoc-lint --version
 | `--shortcuts`   | A keystone shortcuts file to lint ([Shortcuts](#shortcuts)); repeatable        |
 | `--version`     | Print its version and the Pandoc release it follows, then exit                 |
 
+An option's value follows `=`. Files starting with `-` go last, after `--`.
+
 Diagnostics go to stdout. The exit status is 1 on an error, or on a warning with
 `--strict`, and 2 where it cannot lint: a usage error, a file it cannot read, or
 a failure of its own.
