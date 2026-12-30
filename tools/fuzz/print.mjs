@@ -63,7 +63,9 @@ for (const c of cases) {
  * @returns {(string | null)[]}
  */
 const read = (texts) =>
-  readAll(texts.map((text, k) => ({ text, tabStop: cases[k].tabStop })));
+  readAll(texts.map((text, k) => ({ text, tabStop: cases[k].tabStop }))).map(
+    (r) => r?.json ?? null,
+  );
 const before = read(cases.map((c) => c.doc));
 const after = read(formatted);
 // The languages prettier formats a sample in, by name, alias or extension.

@@ -56,12 +56,15 @@ const read = (url) => readFileSync(url, 'utf8');
  * @returns {Manifest}
  */
 const json = (url) => JSON.parse(read(url));
-const packages = json(new URL('package.json', ROOT)).workspaces.map((dir) => {
+const { workspaces = [] } = json(new URL('package.json', ROOT));
+const packages = workspaces.map((dir) => {
   const url = new URL(`${dir}/package.json`, ROOT);
   return { dir, url, manifest: json(url) };
 });
 const parser = packages.find(({ manifest }) => manifest.name === PARSER);
-const { version } = parser.manifest;
+assert.ok(parser, PARSER);
+const { version, exports: exported } = parser.manifest;
+assert.ok(typeof exported === 'object', `${PARSER}: exports by path`);
 
 /**
  * The files a package's `exports` and `bin` name, from its root.
@@ -104,7 +107,7 @@ test("each pin of pandoc-parser is the packages' version", () => {
 });
 
 const own = fileURLToPath(
-  new URL(parser.manifest.exports['.'], new URL(`${parser.dir}/`, ROOT)),
+  new URL(exported['.'], new URL(`${parser.dir}/`, ROOT)),
 );
 for (const pkg of packages.filter((pkg) => pins(pkg).length > 0)) {
   test(`${pkg.dir} loads the workspace's pandoc-parser`, () => {

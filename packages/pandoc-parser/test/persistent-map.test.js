@@ -6,8 +6,20 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { EMPTY_MAP } from '../src/persistent-map.js';
 
+/**
+ * @template T
+ * @typedef {import('../src/persistent-map.js').PersistentMap<T>} PersistentMap
+ */
+
+/**
+ * The empty map, to hold numbers.
+ *
+ * @type {PersistentMap<number>}
+ */
+const EMPTY = EMPTY_MAP;
+
 test('set, get and has; an absent key is undefined', () => {
-  const map = EMPTY_MAP.set('a', 1).set('b', 2);
+  const map = EMPTY.set('a', 1).set('b', 2);
   assert.equal(map.get('a'), 1);
   assert.equal(map.get('b'), 2);
   assert.equal(map.get('c'), undefined);
@@ -16,28 +28,28 @@ test('set, get and has; an absent key is undefined', () => {
 });
 
 test('a set leaves the old version as it was', () => {
-  const one = EMPTY_MAP.set('a', 1);
+  const one = EMPTY.set('a', 1);
   const two = one.set('a', 2).set('b', 3);
   assert.equal(one.get('a'), 1);
   assert.ok(!one.has('b'));
   assert.equal(two.get('a'), 2);
   assert.equal(two.size, 2);
-  assert.equal(EMPTY_MAP.size, 0);
+  assert.equal(EMPTY.size, 0);
 });
 
 test('many keys, each kept, each version its own', () => {
-  const versions = [EMPTY_MAP];
+  const versions = [EMPTY];
   for (let n = 0; n < 5000; n++) {
-    versions.push(versions.at(-1).set(`key-${n}`, n));
+    versions.push(versions[n].set(`key-${n}`, n));
   }
-  const last = versions.at(-1);
+  const last = versions[5000];
   assert.equal(last.size, 5000);
   for (let n = 0; n < 5000; n++) assert.equal(last.get(`key-${n}`), n);
   assert.ok(!versions[100].has('key-100') && versions[101].has('key-100'));
 });
 
 test('keys named like object properties are keys like any other', () => {
-  const map = EMPTY_MAP.set('constructor', 1);
+  const map = EMPTY.set('constructor', 1);
   assert.equal(map.get('constructor'), 1);
   assert.equal(map.get('toString'), undefined);
   assert.ok(!map.has('__proto__'));
@@ -54,6 +66,7 @@ const COLLIDING = [
 ];
 
 test('keys whose hashes collide share a bucket, each kept apart', () => {
+  /** @type {PersistentMap<string>} */
   let map = EMPTY_MAP;
   for (const [a, b] of COLLIDING) map = map.set(a, `${a}!`).set(b, `${b}!`);
   const before = map;

@@ -33,7 +33,7 @@ const upstream = JSON.parse(readFileSync(join(PORT, 'upstream.json'), 'utf8'));
  * @returns {string[]}
  */
 const files = (dir, endings) =>
-  readdirSync(dir, { recursive: true })
+  readdirSync(dir, { recursive: true, encoding: 'utf8' })
     .filter((name) => endings.some((ending) => name.endsWith(ending)))
     .map((name) => join(dir, name));
 
@@ -46,7 +46,7 @@ const files = (dir, endings) =>
  */
 const modulesIn = (dir) =>
   files(dir, ['.hs', '.hsc']).map((path) => {
-    const [name] = /([A-Z]\w*\/)*\w+(?=\.hsc?$)/.exec(path);
+    const [name] = path.match(/([A-Z]\w*\/)*\w+(?=\.hsc?$)/) ?? [path];
     const source = readFileSync(path, 'utf8').replace(
       /^#include "(\w+\.hs)"/gm,
       (_, file) => readFileSync(join(dirname(path), file), 'utf8'),
@@ -153,7 +153,7 @@ for (const [name, library] of Object.entries(upstream.libraries)) {
         modulesIn(await unpack(`${name}-${library.version}`, library.sha256)),
       );
   for (const module of library.modules) {
-    recorded.set(module, isGHC ? null : sources.get(module));
+    recorded.set(module, sources === null ? null : sources.get(module));
   }
 }
 const all = citations();

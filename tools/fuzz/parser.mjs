@@ -74,7 +74,7 @@ function ours({ doc, tabStop }) {
       : parser.readMarkdown(doc, { tabStop });
     return { read, json: JSON.stringify(parser.withoutSpans(read)) };
   } catch (e) {
-    return { read: null, json: `ERROR ${e.message}` };
+    return { read: null, json: `ERROR ${/** @type {Error} */ (e).message}` };
   }
 }
 
@@ -88,7 +88,7 @@ function ours({ doc, tabStop }) {
  */
 function contentsFail(value, out = []) {
   if (Array.isArray(value)) {
-    const { contents } = value;
+    const { contents } = /** @type {Blocks} */ (value);
     if (contents !== undefined && value.some((b) => b?.t)) {
       let last = 0;
       for (const b of value) {
@@ -119,10 +119,7 @@ function contentsFail(value, out = []) {
 }
 
 const found = failures(`parser-${kind}`, Number(seed), Number(show));
-const reads = readAll(
-  cases.map(({ doc, ...c }) => ({ text: doc, ...c })),
-  { log: true },
-);
+const reads = readAll(cases.map(({ doc, ...c }) => ({ text: doc, ...c })));
 const wants = reads.map((r) => r?.json ?? null);
 
 /**
@@ -174,11 +171,13 @@ for (const [k, c] of cases.entries()) {
   try {
     assertNested(read.blocks, 0, c.doc.length, 'document');
   } catch (e) {
-    found.add('span', c, e.message);
+    found.add('span', c, /** @type {Error} */ (e).message);
   }
   const mapped = isLaTeX ? [] : contentsFail(read.blocks);
   if (mapped.length > 0) found.add('contents', c, mapped[0]);
-  const logged = isLaTeX ? null : logDiffers(c, read, reads[k].log);
+  const logged = isLaTeX
+    ? null
+    : logDiffers(c, /** @type {MarkdownRead} */ (read), reads[k]?.log ?? []);
   if (logged !== null) {
     const [got, want] = logged.map((l) => l.slice(0, 300));
     found.add('log', c, `pandoc ${want}\n  ours   ${got}`);

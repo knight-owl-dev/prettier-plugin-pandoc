@@ -66,7 +66,7 @@ const run = (p, text, state) => {
  * @returns {Parser<T>}
  */
 const marking = (mark, p) => (ctx) => {
-  ctx.state = mark;
+  ctx.state = /** @type {typeof ctx.state} */ (mark);
   return p(ctx);
 };
 
@@ -278,10 +278,18 @@ test('sepBy and sepEndBy: each empty result a list of its own', () => {
   for (const many0 of [sepBy, sepEndBy]) {
     const p = many0(char('a'), char(','));
     const first = run(p, 'b').value;
-    first.push('x');
+    first?.push('x');
     assert.deepEqual(run(p, 'b').value, []);
   }
 });
+
+/**
+ * A parse whose state is a number: no combinator looks into it.
+ *
+ * @param {import('../src/core.js').Cursor} ctx
+ * @returns {{state: number}}
+ */
+const counterOf = (ctx) => /** @type {{state: number}} */ (ctx);
 
 /**
  * A parser reading nothing that counts in the state.
@@ -289,8 +297,9 @@ test('sepBy and sepEndBy: each empty result a list of its own', () => {
  * @type {Parser<number>}
  */
 const bump = (ctx) => {
-  ctx.state += 1;
-  return ctx.state;
+  const counter = counterOf(ctx);
+  counter.state += 1;
+  return counter.state;
 };
 
 /**
@@ -298,7 +307,7 @@ const bump = (ctx) => {
  *
  * @type {Parser<true>}
  */
-const atTwo = (ctx) => (ctx.state === 2 ? true : FAIL);
+const atTwo = (ctx) => (counterOf(ctx).state === 2 ? true : FAIL);
 
 test('manyTill: a round changing only the state goes on', () => {
   assert.deepEqual(run(manyTill(bump, atTwo), '', 0).value, [1, 2]);

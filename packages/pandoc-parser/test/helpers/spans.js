@@ -67,7 +67,11 @@ export function assertNested(nodes, start, end, path) {
     } else if (node.t === 'BlockQuote' || node.t === 'Div') {
       const children = childrenOf(node);
       const [before, last] = [children.at(-2), children.at(-1)];
-      const moved = last?.t === 'Para' && before && last.start < before.end;
+      const moved =
+        last instanceof Node &&
+        last.t === 'Para' &&
+        before &&
+        last.start < before.end;
       const body = moved ? children.slice(0, -1) : children;
       assertNested(body, node.start, node.end, at);
       if (moved) assertNested([last], node.start, node.end, `${at} > Citation`);

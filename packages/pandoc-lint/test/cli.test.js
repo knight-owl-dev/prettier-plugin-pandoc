@@ -157,8 +157,10 @@ test('a file that is not UTF-8, as Pandoc reads it', () => {
   inDirectory({ 'a.md': latin1, 'b.md': '\ufeffcaf\xe9\n' }, (run, at) => {
     assert.equal(run('--tree=t.json', 'a.md', 'b.md').status, 0);
     const args = ['-f', 'markdown', '-t', 'json', 'a.md', 'b.md'];
-    const options = { cwd: at('.'), encoding: 'utf8' };
-    const { stdout } = spawnSync('pandoc', args, options);
+    const { stdout } = spawnSync('pandoc', args, {
+      cwd: at('.'),
+      encoding: 'utf8',
+    });
     assert.equal(readFileSync(at('t.json'), 'utf8'), stdout);
   });
 });

@@ -66,7 +66,9 @@ const SOURCE = new RegExp(
  */
 function sources(path) {
   const paths = statSync(path).isDirectory()
-    ? readdirSync(path, { recursive: true }).map((name) => join(path, name))
+    ? readdirSync(path, { recursive: true, encoding: 'utf8' }).map((name) =>
+        join(path, name),
+      )
     : [path];
   return paths
     .filter(
@@ -95,8 +97,9 @@ const read = (path) => readFileSync(path, 'utf8');
  * @returns {boolean}
  */
 function holdsFunction(node) {
-  if (FUNCTIONS.has(node?.type)) return true;
-  switch (node?.type) {
+  if (!node) return false;
+  if (FUNCTIONS.has(node.type)) return true;
+  switch (node.type) {
     case 'ObjectExpression':
       return node.properties.some((p) =>
         holdsFunction(p.value ?? p.argument ?? p),
@@ -234,7 +237,7 @@ function parseBlock(comment) {
   const text = comment.slice(1).replace(/^[ \t]*\* ?/gm, '');
   const [description, ...parts] = text.split(/(?:^|\n)\s*@(?=[a-z])/);
   const tags = parts.map((part) => {
-    const [, tag, after] = /^(\w+)\s*([\s\S]*)$/.exec(part);
+    const [, tag = '', after = ''] = part.match(/^(\w+)\s*([\s\S]*)$/) ?? [];
     if (!after.startsWith('{')) return { tag, type: null, rest: after.trim() };
     let depth = 0;
     const end = [...after].findIndex((c) => {
@@ -260,7 +263,7 @@ function parseBlock(comment) {
 function signature(fn, tags) {
   const params = tags
     .filter(({ tag }) => tag === 'param')
-    .map(({ rest }) => /^\[?([\w$.]*)/.exec(rest)[1])
+    .map(({ rest }) => rest.match(/^\[?([\w$.]*)/)?.[1] ?? '')
     .filter((name) => !name.includes('.'));
   const actual = fn.params.map((param) => {
     const target = param.left ?? param.argument ?? param;
@@ -372,7 +375,7 @@ function check(path) {
     vague(value).map((why) => `${path}:${lineOf(start)} ${why}`),
   );
   // The first declaration's block, or a type's, says nothing of the module.
-  const [, shebang = ''] = /^(#!.*\n)?/.exec(text);
+  const shebang = text.match(/^#!.*\n/)?.[0] ?? '';
   const [first] = program.body;
   /** @type {(block: Node) => boolean} */
   const isOwn = ({ start, value }) =>

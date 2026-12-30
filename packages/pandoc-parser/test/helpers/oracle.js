@@ -145,15 +145,15 @@ export function pandocVersion() {
  * `parsec-3.1.18.0-inplace`, and GHC's as its store, `ghc-9.10.3-inplace`.
  *
  * @param {string[]} names
- * @returns {Map<string, string[]>}
+ * @returns {Record<string, string[]>}
  */
 export function pandocLinks(names) {
-  const dir = process.env.PATH.split(':').find((d) =>
-    existsSync(join(d, 'pandoc')),
-  );
+  const dir = (process.env.PATH ?? '')
+    .split(':')
+    .find((d) => existsSync(join(d, 'pandoc')));
   if (!dir) throw new Error('pandoc is not on PATH');
   const binary = readFileSync(join(dir, 'pandoc'), 'latin1');
-  return new Map(
+  return Object.fromEntries(
     names.map((name) => {
       const quoted = name.replace(/[.-]/g, '\\$&');
       const id = new RegExp(
@@ -176,8 +176,12 @@ export function pandocLinks(names) {
  * @returns {string}
  */
 function pandoc(args, input, cwd) {
-  const options = { input, cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 };
-  const run = spawnSync('pandoc', args, options);
+  const run = spawnSync('pandoc', args, {
+    input,
+    cwd,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  });
   if (run.error) throw run.error;
   if (run.status !== 0) throw new Error(`pandoc failed: ${run.stderr}`);
   return run.stdout;

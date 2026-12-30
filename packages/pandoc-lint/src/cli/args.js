@@ -16,15 +16,24 @@ const USAGE = `usage: pandoc-lint [--format=text|json|github] [--strict] [--info
  */
 const FORMATS = { text: formatText, json: formatJson, github: formatGithub };
 
-const OPTIONS = {
-  format: { type: 'string', default: 'text' },
-  strict: { type: 'boolean', default: false },
-  info: { type: 'boolean', default: false },
-  'no-metadata': { type: 'boolean', default: false },
-  'tab-stop': { type: 'string', default: '4' },
-  tree: { type: 'string' },
-  'tree-pos': { type: 'string' },
-  shortcuts: { type: 'string', multiple: true, default: [] },
+/**
+ * How Node is to split the command line.
+ *
+ * @satisfies {import('node:util').ParseArgsConfig}
+ */
+const CONFIG = {
+  allowPositionals: true,
+  tokens: true,
+  options: {
+    format: { type: 'string', default: 'text' },
+    strict: { type: 'boolean', default: false },
+    info: { type: 'boolean', default: false },
+    'no-metadata': { type: 'boolean', default: false },
+    'tab-stop': { type: 'string', default: '4' },
+    tree: { type: 'string' },
+    'tree-pos': { type: 'string' },
+    shortcuts: { type: 'string', multiple: true, default: [] },
+  },
 };
 
 /**
@@ -84,19 +93,22 @@ export function parse(argv) {
  * space is refused: in `--tree *.md` it is the first file, to overwrite.
  *
  * @param {string[]} args
- * @returns {ReturnType<typeof parseArgs>}
+ * @returns {ReturnType<typeof parseArgs<typeof CONFIG>>}
  */
 function split(args) {
-  const config = { options: OPTIONS, allowPositionals: true, tokens: true };
   let found;
   try {
-    found = parseArgs({ args, ...config });
+    found = parseArgs({ args, ...CONFIG });
   } catch (e) {
-    if (e.code?.startsWith('ERR_PARSE_ARGS_')) throw usage(e.message);
+    const { code, message } = /** @type {NodeJS.ErrnoException} */ (e);
+    if (code?.startsWith('ERR_PARSE_ARGS_')) throw usage(message);
     throw e;
   }
-  const spaced = found.tokens.find((t) => t.inlineValue === false);
-  if (spaced) throw usage(`${spaced.rawName} takes its value after =`);
+  for (const t of found.tokens) {
+    if (t.kind === 'option' && t.inlineValue === false) {
+      throw usage(`${t.rawName} takes its value after =`);
+    }
+  }
   return found;
 }
 

@@ -110,7 +110,8 @@ const hasBlankLine = (text) => /\n[ \t]*\n/.test(text);
  * @returns {string}
  */
 function unindented(gap, options) {
-  const indent = /(?:^|\n)( *)$/.exec(gap)[1];
+  // A gap ends in the indentation of the line after it.
+  const [, indent] = /** @type {RegExpExecArray} */ (/(?:^|\n)( *)$/.exec(gap));
   return indent.length > 0 && indent.length < options.pandocTabStop
     ? gap.slice(0, gap.length - indent.length)
     : gap;
@@ -318,7 +319,7 @@ function indentAfter(marker, definition, tabStop, inline = false) {
     }[block?.t]?.();
     indents.set(key, items?.[0]?.indent ?? null);
   }
-  return indents.get(key);
+  return indents.get(key) ?? null;
 }
 
 /**
@@ -411,7 +412,7 @@ function printItems(
     } else {
       out += prefixed(body, first, ' '.repeat(strip));
     }
-    end = extent(item.at(-1), view)[1];
+    end = extent(item[item.length - 1], view)[1];
   }
   return { text: out, end };
 }
@@ -617,11 +618,12 @@ function printTable(block, view, context, options) {
   const { text } = view;
   const [start, end] = extent(block, view);
   const aligned = alignedPipeTable(block, view);
+  const caption = captionEdit(block, view, context, options);
   const edits = [
     ...(aligned === null ? cellEdits(block, view) : [aligned]),
-    captionEdit(block, view, context, options),
+    ...(caption === null ? [] : [caption]),
   ]
-    .filter((edit) => edit !== null && start <= edit.from && edit.to <= end)
+    .filter((edit) => start <= edit.from && edit.to <= end)
     .sort((a, b) => a.from - b.from);
   if (edits.length === 0) return null;
   let out = '';
@@ -690,7 +692,7 @@ const PRINTERS = {
     if (body === null) return null;
     // Spaces before its first marker that its span takes print as written.
     const start = view.start(block.start);
-    const indent = /^[ \t]*/.exec(view.text.slice(start))[0];
+    const [indent] = view.text.slice(start).match(/^[ \t]*/) ?? [''];
     return prefixed(body, `${indent}> `, '> ');
   },
   BulletList: printList,

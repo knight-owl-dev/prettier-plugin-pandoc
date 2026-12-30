@@ -19,7 +19,7 @@ const { what, label, runs } = args({ what: 'all', label: 'HEAD', runs: '5' });
 const HERE = new URL('../..', import.meta.url).pathname;
 
 const corpusDir = `${HERE}packages/prettier-plugin-pandoc/test/corpus`;
-const corpus = readdirSync(corpusDir, { recursive: true })
+const corpus = readdirSync(corpusDir, { recursive: true, encoding: 'utf8' })
   .filter((f) => f.endsWith('.md') && !f.endsWith('README.md'))
   .map((f) => readFileSync(`${corpusDir}/${f}`, 'utf8'))
   .join('\n\n');
@@ -164,7 +164,11 @@ if (what === 'plugin' || what === 'all') {
       plugins: [plugin],
       proseWrap,
     });
-  for (const proseWrap of ['preserve', 'always', 'never']) {
+  for (const proseWrap of /** @type {const} */ ([
+    'preserve',
+    'always',
+    'never',
+  ])) {
     const ms = await median(() => format(corpus, proseWrap));
     record(`format ${proseWrap}: corpus`, ms, corpus.length);
   }

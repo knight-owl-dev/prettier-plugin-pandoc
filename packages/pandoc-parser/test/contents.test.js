@@ -54,8 +54,9 @@ const comparable = (blocks) =>
  */
 function containers(value, out = [], quote = false) {
   if (Array.isArray(value)) {
-    if (value.contents !== undefined && value.some((b) => b?.t)) {
-      out.push({ list: value, quote });
+    const list = /** @type {Contained} */ (value);
+    if (list.contents !== undefined && list.some((b) => b?.t)) {
+      out.push({ list, quote });
     }
     for (const v of value) containers(v, out);
   } else if (value !== null && typeof value === 'object') {

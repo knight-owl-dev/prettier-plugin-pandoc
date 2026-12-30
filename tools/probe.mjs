@@ -47,7 +47,7 @@ const ours = (tabStop) => {
       : parser.readMarkdown(text, { tabStop });
     return { read, json: JSON.stringify(parser.withoutSpans(read)) };
   } catch (e) {
-    return { read: null, json: `ERROR ${e.message}` };
+    return { read: null, json: `ERROR ${/** @type {Error} */ (e).message}` };
   }
 };
 

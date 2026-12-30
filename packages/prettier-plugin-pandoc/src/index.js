@@ -62,7 +62,12 @@ const locEnd = (node) => node.end;
  * @type {Record<string, import('prettier').Parser>}
  */
 export const parsers = {
-  markdown: { parse, astFormat: AST_FORMAT, locStart, locEnd },
+  markdown: {
+    parse: (text, options) => parse(text, /** @type {Options} */ (options)),
+    astFormat: AST_FORMAT,
+    locStart,
+    locEnd,
+  },
 };
 
 /**
@@ -71,7 +76,11 @@ export const parsers = {
  * @type {Record<string, import('prettier').Printer>}
  */
 export const printers = {
-  [AST_FORMAT]: { print, embed, getVisitorKeys: () => [] },
+  [AST_FORMAT]: {
+    print,
+    embed: (path, options) => embed(path, /** @type {Options} */ (options)),
+    getVisitorKeys: () => [],
+  },
 };
 
 export default { options, parsers, printers };

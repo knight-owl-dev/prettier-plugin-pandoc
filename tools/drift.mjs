@@ -46,7 +46,7 @@ function diff(a, b, file) {
     encoding: 'utf8',
     maxBuffer: 256 * 1024 * 1024,
   });
-  if (run.status > 1) throw new Error(run.stderr);
+  if (run.status === null || run.status > 1) throw new Error(run.stderr);
   if (run.status === 0) return null;
   mkdirSync(join(file, '..'), { recursive: true });
   writeFileSync(file, run.stdout);
@@ -151,7 +151,7 @@ const links = pandocLinks([...names, ...added]);
 const libraries = [];
 for (const name of names) {
   const { version: follows, sha256 } = upstream.libraries[name];
-  const linked = links.get(name);
+  const linked = links[name];
   if (linked.join() === follows) continue;
   if (linked.length !== 1 || name === 'ghc') {
     libraries.push([name, follows, linked.join(', ') || 'none', '', '']);
@@ -173,7 +173,7 @@ for (const name of names) {
   ]);
 }
 for (const name of added) {
-  const linked = links.get(name);
+  const linked = links[name];
   if (linked.length === 1) await unpack(`${name}-${linked[0]}`);
 }
 
@@ -184,7 +184,7 @@ for (const name of added) {
  * @returns {string}
  */
 function addedEntry(name) {
-  const linked = links.get(name);
+  const linked = links[name];
   if (linked.length !== 1)
     return `${name} (${linked.join(', ') || 'not linked'})`;
   return `${name} ${linked[0]} (\`${digest(`${name}-${linked[0]}`)}\`)`;

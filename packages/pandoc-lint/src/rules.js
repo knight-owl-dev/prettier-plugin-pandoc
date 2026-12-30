@@ -224,7 +224,7 @@ export const RULES = {
       effect: 'Pandoc reads it as text.',
       remedy: ESCAPED.has(msg.contents)
         ? `Escape it as ${read.written(`\\${msg.contents}`)}.`
-        : [],
+        : '',
     }),
   },
   SkippedContent: {

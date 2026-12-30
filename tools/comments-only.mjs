@@ -54,7 +54,7 @@ const git = (args) =>
  * @returns {string}
  */
 const codeOf = (text, path) =>
-  /^(#!.*)?/.exec(text)[0] +
+  (text.match(/^#!.*/)?.[0] ?? '') +
   JSON.stringify(parse(text, path).program, (key, value) => {
     if (ASIDE.has(key)) return undefined;
     let node = value;

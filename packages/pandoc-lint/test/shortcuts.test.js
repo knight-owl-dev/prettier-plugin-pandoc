@@ -209,12 +209,14 @@ test('a template read as a fragment', () => {
   assert.deepEqual(found(body('---', 'title: [unclosed', '---', '', 'a')), []);
   assert.deepEqual(found(body('# Same', '', '# Same {#same}')), []);
   assert.deepEqual(found(body('% A title', '', 'a'), { noMetadata: true }), []);
-  for (const [heading, see, rules] of [
+  /** @type {[string, string, string[]][]} */
+  const cases = [
     ['# Legend', 'See [Legend][].', ['undefined-reference']],
     ['# Legend', 'See [the key][Legend].', ['undefined-reference']],
     ['# Legend {#legend}', 'See [Legend][].', ['undefined-reference']],
     ['# Legend', 'See [Legend].', []],
-  ]) {
+  ];
+  for (const [heading, see, rules] of cases) {
     assert.deepEqual(
       found(body(heading, '', see)).map(([rule]) => rule),
       rules,
@@ -271,7 +273,7 @@ test("a span's misread: escaped, not split", () => {
 test("a remedy's backslash, as the template's YAML writes it", () => {
   const remedy = (text) =>
     lintShortcuts('s.yaml', text).find((d) => d.rule === 'block-in-paragraph')
-      .callouts.remedy;
+      ?.callouts.remedy ?? '';
   assert.match(remedy('q:\n  body: "a\\n::: d\\nx\\n"\n'), /write \\\\::: /);
   assert.match(
     remedy("q:\n  body: 'a\n\n    ::: d\n\n    x'\n"),
@@ -312,7 +314,7 @@ test('an anchor read as a body and a span: one finding', () => {
   ].join('\n');
   const diagnostics = lintShortcuts('s.yaml', text);
   assert.equal(diagnostics.length, 1);
-  assert.match(diagnostics[0].callouts.remedy, /A span is one paragraph/);
+  assert.match(diagnostics[0].callouts.remedy ?? '', /A span is one paragraph/);
 });
 
 test('an alias to no anchor: YAML that is not', () => {

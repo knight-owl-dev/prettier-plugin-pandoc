@@ -115,7 +115,7 @@ function cellText(cell, view, edit) {
   const blocks = cell[4];
   if (blocks.length === 0) return '';
   const start = view.start(blocks[0].start);
-  const end = view.end(blocks.at(-1).end);
+  const end = view.end(blocks[blocks.length - 1].end);
   if (start > end) return null;
   const edits = edit ? markerEdits(blocks, view) : [];
   edits.sort((a, b) => a.from - b.from);

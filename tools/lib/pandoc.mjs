@@ -63,23 +63,21 @@ function runLua(cases, seconds) {
 /**
  * Each case's read as Pandoc's JSON, `ERROR …` where reading fails, null
  * where it takes longer than `seconds`: a batch that times out is split
- * until the case that hangs stands alone. With `log`, each read beside
- * Pandoc's log of it, as `--log` writes it.
+ * until the case that hangs stands alone. Beside each read, Pandoc's log of it,
+ * as `--log` writes it.
  *
  * @param {Read[]} cases
- * @param {{batch?: number, seconds?: number, log?: boolean}} [options]
- * @returns {(string | null | {json: string, log: Message[]})[]}
+ * @param {{batch?: number, seconds?: number}} [options]
+ * @returns {({json: string, log: Message[]} | null)[]}
  */
-export function readAll(
-  cases,
-  { batch = 100, seconds = 30, log = false } = {},
-) {
+export function readAll(cases, { batch = 100, seconds = 30 } = {}) {
   const read = (part) => {
     const run = runLua(part, seconds);
     if (run.status === 0) {
-      return JSON.parse(run.stdout).map((r) =>
-        log ? { json: r.json, log: listOf(JSON.parse(r.log)) } : r.json,
-      );
+      return JSON.parse(run.stdout).map((r) => ({
+        json: r.json,
+        log: listOf(JSON.parse(r.log)),
+      }));
     }
     if (part.length === 1) return [null];
     const half = Math.ceil(part.length / 2);

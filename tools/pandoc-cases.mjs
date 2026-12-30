@@ -129,7 +129,7 @@ function portRead(format, text) {
   try {
     return JSON.stringify(parser.withoutSpans(read(text, { extensions })));
   } catch (e) {
-    return `ERROR ${e.message}`;
+    return `ERROR ${/** @type {Error} */ (e).message}`;
   }
 }
 

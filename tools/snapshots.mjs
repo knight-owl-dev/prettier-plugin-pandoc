@@ -24,9 +24,10 @@ if (action !== 'diff' && action !== 'write') {
 const plugin = (await load('packages/prettier-plugin-pandoc/src/index.js'))
   .default;
 const test = `${ROOT}/packages/prettier-plugin-pandoc/test`;
-const corpus = readdirSync(`${test}/corpus`, { recursive: true }).filter(
-  (f) => f.endsWith('.md') && !f.endsWith('README.md'),
-);
+const corpus = readdirSync(`${test}/corpus`, {
+  recursive: true,
+  encoding: 'utf8',
+}).filter((f) => f.endsWith('.md') && !f.endsWith('README.md'));
 // As expected.test.js sets each mode.
 const MODES = {
   preserve: { proseWrap: 'preserve' },

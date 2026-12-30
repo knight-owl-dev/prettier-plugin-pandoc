@@ -126,7 +126,7 @@ function runOf(node, kids, view, inEmph) {
   const at = [
     view.start(node.start),
     view.start(kids[0].start),
-    view.end(kids.at(-1).end),
+    view.end(kids[kids.length - 1].end),
     view.end(node.end),
   ];
   const [from, open, close, to] = at;
