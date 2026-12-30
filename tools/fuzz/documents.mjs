@@ -540,10 +540,11 @@ export function yamlKeys(r) {
   return `---\nz: &a q\n${keys.replace(/\n?$/, '\n')}---\n\nBody.\n`;
 }
 
-// Characters YAML refuses, or takes in some places alone.
+// Characters and escapes YAML refuses, or takes in some places alone.
 const ODD_CHARS = [
   ...['\x01', '\x7f', '\x80', '\x85', '\x93', '\x9f', '\xa0'],
   ...['\ufeff', '\ufffd', '\ufffe', '\uffff'],
+  ...['\\ud83d', '\\ude00', '\\ud83d\\ude00', '\\U0000d83d'],
 ];
 const CHAR_HOSTS = [
   ...['a: b c', 'a: "b c"', "a: 'b c'", 'a: |\n  b\n  c', 'a: >-\n  b\n  c'],
