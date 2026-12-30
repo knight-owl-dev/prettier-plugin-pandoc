@@ -3318,7 +3318,7 @@ const keyval = attempt((ctx) => {
   })(ctx);
   if (val === FAIL || sp(ctx) === FAIL) return FAIL;
   if (commas(ctx) === FAIL) return FAIL;
-  return [untokenize(key), val.trim()];
+  return [untokenize(key), strip(val)];
 });
 
 /**

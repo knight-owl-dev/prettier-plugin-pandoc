@@ -76,6 +76,8 @@ const CASES = {
     '\\NewDocumentCommand{\\foo}{>{\\SplitArgument{9223372036854775807}{,}}m}{<#1>}\n\\foo{a,b} x',
   'a split into arguments without end, not used, not reached, or processed again':
     '\\NewDocumentCommand{\\foo}{>{\\SplitArgument{(999999999999)}{,}}m}{x}\n\\foo{a,b} y\n\n\\NewDocumentCommand{\\bar}{>{\\TrimSpaces}>{\\SplitArgument{999999999999}{,}}m O{z#1}}{x#2}\n\\bar{a,b}[q] y\n\n\\NewDocumentCommand{\\baz}{>{\\SplitArgument{999999999999}{,}}m}{x#2#1}\n\\baz{a,b} y',
+  'a key value between a line separator and a byte order mark':
+    '\\includegraphics[alt={ x\u2028 },width=\ufeff3in]{a.png}',
 };
 
 for (const [name, text] of Object.entries(CASES)) {
