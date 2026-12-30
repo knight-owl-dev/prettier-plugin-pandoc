@@ -31,6 +31,9 @@ Recipes live in [docs/playbook.md](docs/playbook.md); reach for one when:
 - **A reader change may break a case Pandoc tests** → § Read Pandoc's own cases.
 - **A table taken from upstream data must follow its source** → § Generate the
   tables again.
+- **An `@see` is added or changed, or a Pandoc bump lands** → § Check the
+  citations.
+- **A change is meant to touch comments alone** → § Check a change to comments.
 - **A Renovate PR bumps Pandoc** →
   [docs/bumping-pandoc.md](docs/bumping-pandoc.md).
 - **A release is due** → README § Releasing.
