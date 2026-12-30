@@ -74,7 +74,7 @@
     "filepath": {
       "version": "1.5.4.0",
       "sha256": "54aa86c432f593273d7b9f607c5b5e0a1628c2674c6f4e3b5a54eb0c83db5caf",
-      "modules": ["System.FilePath"]
+      "modules": ["System.FilePath.Posix"]
     },
     "ghc": {
       "version": "9.10.3",

@@ -28,10 +28,19 @@ import {
   updateLaTeXState,
 } from './parsing.js';
 
+/** @typedef {import('./parsing.js').LPContext} Context */
+/** @template T @typedef {import('./parsing.js').Parser<T>} Parser */
 /** @typedef {import('../tex.js').Tok} Tok */
 /** @typedef {import('../ast/builder.js').Inlines} Inlines */
 /** @typedef {import('../ast/builder.js').Blocks} Blocks */
-/** @template T @typedef {import('../core.js').Parser<T>} Parser */
+/** @typedef {import('../parsing/state.js').Attr} Attr */
+
+/**
+ * What reads an environment after its `\begin{name}`, which is at `start`.
+ *
+ * @template T
+ * @typedef {(ctx: Context, start: number) => T | typeof FAIL} Environment
+ */
 
 /**
  * `p` in math mode.
@@ -49,8 +58,28 @@ export const withMathMode = (p) => (ctx) => {
   return result;
 };
 
+/**
+ * A `$`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Math.dollarsMath
+ * @type {Parser<Tok>}
+ */
 const dollar = symbol('$');
+
+/**
+ * Whether a second `$` opens display math.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Math.dollarsMath
+ * @type {Parser<boolean>}
+ */
 const display = option(false, (ctx) => (dollar(ctx) === FAIL ? FAIL : true));
+
+/**
+ * What `$` opens, or nothing read where it does not close.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Math.dollarsMath
+ * @type {Parser<Tok[]>}
+ */
 const dollarsContents = attempt((ctx) => pDollarsMath(ctx));
 
 /**
@@ -80,11 +109,11 @@ export function dollarsMath(ctx) {
 }
 
 /**
- * Math up to a `$` outside its groups; a group closed it never opened
- * fails it.
+ * Math up to a `$` outside its groups, which is read; a `}` that closes no
+ * group fails it.
  *
  * @see Text.Pandoc.Readers.LaTeX.Math.pDollarsMath
- * @returns {Tok[] | typeof FAIL}
+ * @type {Parser<Tok[]>}
  */
 function pDollarsMath(ctx) {
   const out = [];
@@ -109,11 +138,27 @@ function pDollarsMath(ctx) {
   }
 }
 
-/** @see Text.Pandoc.Readers.LaTeX.Math.mathDisplay */
+/**
+ * TeX as display math, the space around it dropped.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Math.mathDisplay
+ * @param {string} t
+ * @param {number} start
+ * @param {number} end
+ * @returns {Inlines}
+ */
 export const mathDisplay = (t, start, end) =>
   B.displayMath(trimMath(t), start, end);
 
-/** @see Text.Pandoc.Readers.LaTeX.Math.mathInline */
+/**
+ * TeX as inline math, the space around it dropped.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Math.mathInline
+ * @param {string} t
+ * @param {number} start
+ * @param {number} end
+ * @returns {Inlines}
+ */
 export const mathInline = (t, start, end) => B.math(trimMath(t), start, end);
 
 /**
@@ -123,6 +168,7 @@ export const mathInline = (t, start, end) => B.math(trimMath(t), start, end);
  * @see Text.Pandoc.Readers.LaTeX.Math.mathEnvWith
  * @param {string | null} innerEnv
  * @param {string} name
+ * @returns {Environment<Inlines>}
  */
 const mathEnvWith = (innerEnv, name) => {
   const p = mathEnv(name);
@@ -135,11 +181,17 @@ const mathEnvWith = (innerEnv, name) => {
   };
 };
 
-// Haskell's `trimr`: no spaces, tabs or line breaks at the end.
+/**
+ * A text without the spaces, tabs and line breaks at its end.
+ *
+ * @see Text.Pandoc.Shared.trimr
+ * @param {string} s
+ * @returns {string}
+ */
 const trimr = (s) => s.replace(/[ \t\r\n]+$/, '');
 
 /**
- * A math environment's contents, as written.
+ * A math environment's contents, up to its `\end`, as written.
  *
  * @see Text.Pandoc.Readers.LaTeX.Math.mathEnv
  * @param {string} name
@@ -154,10 +206,16 @@ function mathEnv(name) {
   });
 }
 
+/**
+ * `\begin`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Math.inlineEnvironment
+ * @type {Parser<Tok>}
+ */
 const begin = controlSeq('begin');
 
 /**
- * `\begin` of an environment `inlineEnvironments` holds, to its end.
+ * An environment `INLINE_ENVIRONMENTS` holds, from its `\begin` to its `\end`.
  *
  * @see Text.Pandoc.Readers.LaTeX.Math.inlineEnvironment
  * @type {Parser<Inlines>}
@@ -171,6 +229,13 @@ export const inlineEnvironment = attempt((ctx) => {
   return p === undefined ? FAIL : p(ctx, start);
 });
 
+/**
+ * An environment's contents as inline math.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Math.inlineEnvironments
+ * @param {string} name
+ * @returns {Environment<Inlines>}
+ */
 const mathEnvironment = (name) => {
   const p = mathEnv(name);
   return (ctx, start) => {
@@ -180,11 +245,11 @@ const mathEnvironment = (name) => {
 };
 
 /**
- * The environments read as inline math, each given where its `\begin`
- * starts.
+ * The environments read as math among inlines.
  *
  * @see Text.Pandoc.Readers.LaTeX.Math.inlineEnvironments
- * @type {Map<string, (ctx: object, start: number) => Inlines | typeof FAIL>}
+ * @see Text.Pandoc.Readers.LaTeX.Math.inlineEnvironmentNames
+ * @type {Map<string, Environment<Inlines>>}
  */
 export const INLINE_ENVIRONMENTS = new Map([
   ['displaymath', mathEnvWith(null, 'displaymath')],
@@ -213,6 +278,12 @@ export const INLINE_ENVIRONMENTS = new Map([
   ['subequations', mathEnvWith(null, 'subequations')],
 ]);
 
+/**
+ * The styles `\theoremstyle` takes, by name.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Math.theoremstyle
+ * @type {Record<string, TheoremSpec['style']>}
+ */
 const THEOREM_STYLES = {
   plain: 'PlainStyle',
   definition: 'DefinitionStyle',
@@ -220,7 +291,8 @@ const THEOREM_STYLES = {
 };
 
 /**
- * `\theoremstyle{…}`: the style of theorems defined after it.
+ * `\theoremstyle{…}`: the style of theorems defined after it; an unknown one
+ * changes nothing.
  *
  * @see Text.Pandoc.Readers.LaTeX.Math.theoremstyle
  * @type {Parser<Blocks>}
@@ -235,10 +307,23 @@ export function theoremstyle(ctx) {
   return [];
 }
 
+/**
+ * A counter's name in brackets; null where there is none.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Math.newtheorem
+ * @type {Parser<string | null>}
+ */
 const bracketedName = option(null, (ctx) => {
   const toks = bracketedToks(ctx);
   return toks === FAIL ? FAIL : untokenize(toks);
 });
+
+/**
+ * A theorem's title, in braces or a single token.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Math.newtheorem
+ * @type {Parser<Tok[]>}
+ */
 const showNameOf = alt(braced, (ctx) => {
   const t = anyTok(ctx);
   return t === FAIL ? FAIL : [t];
@@ -292,12 +377,20 @@ export const newtheorem = (number) => (ctx) => {
   return [];
 };
 
+/**
+ * An attribute's `label`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Math.extractLabelFromBlock
+ * @param {Attr} attr
+ * @returns {string | undefined}
+ */
 const labelOf = ([, , kvs]) => kvs.find(([k]) => k === 'label')?.[1];
 
 /**
  * A paragraph's first label, from a span among its inlines.
  *
  * @see Text.Pandoc.Readers.LaTeX.Math.extractLabelFromBlock
+ * @param {Node} block
  * @returns {string | undefined}
  */
 function extractLabelFromBlock(block) {
@@ -309,7 +402,14 @@ function extractLabelFromBlock(block) {
   return undefined;
 }
 
-// Inlines no text of the source: empty spans at `at`.
+/**
+ * Inlines that are no text of the source, their spans empty at `offset`.
+ *
+ * @see none: spans are the port's own
+ * @param {Inlines} ils
+ * @param {number} offset
+ * @returns {Inlines}
+ */
 const at = (ils, offset) =>
   mapSpans(
     ils,
@@ -325,7 +425,7 @@ const at = (ils, offset) =>
  * @see Text.Pandoc.Readers.LaTeX.Math.theoremEnvironment
  * @param {Parser<Blocks>} blocks
  * @param {Parser<Inlines>} inlines
- * @param {Parser<Inlines>} opt
+ * @param {Parser<Inlines>} opt The note, in brackets.
  * @param {string} name
  * @param {number} start
  * @returns {Parser<Blocks>}
@@ -412,8 +512,8 @@ export const theoremEnvironment = (blocks, inlines, opt, name, start) => {
  *
  * @see Text.Pandoc.Readers.LaTeX.Math.proof
  * @param {Parser<Blocks>} blocks
- * @param {Parser<Inlines>} opt
- * @returns {(ctx: object, start: number) => Blocks | typeof FAIL}
+ * @param {Parser<Inlines>} opt The title, in brackets.
+ * @returns {Environment<Blocks>}
  */
 export const proof = (blocks, opt) => {
   const body = env('proof', blocks);
@@ -459,6 +559,11 @@ function addTitle(ils, bs) {
   return [...B.para(ils, from, to), ...bs];
 }
 
+/**
+ * What ends a proof: a no-break space and a white square.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Math.addQed
+ */
 const QED_SIGN = '\u00a0\u25fb';
 
 /**
@@ -482,12 +587,22 @@ function addQed(bs, end) {
   return [...bs, ...B.para(B.str(QED_SIGN, end, end), end, end)];
 }
 
+/**
+ * Whether inlines are one image alone.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Math.italicize
+ * @param {Inlines} ils
+ * @returns {boolean}
+ */
 const isImage = (ils) => ils.length === 1 && ils[0].t === 'Image';
 
 /**
- * A paragraph's inlines emphasized, but a lone image (#6925).
+ * A paragraph's inlines emphasized, but a lone image: Pandoc's #6925. Any other
+ * block as it is.
  *
  * @see Text.Pandoc.Readers.LaTeX.Math.italicize
+ * @param {Node} x
+ * @returns {Node}
  */
 function italicize(x) {
   if ((x.t === 'Para' || x.t === 'Plain') && !isImage(x.c)) {

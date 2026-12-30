@@ -38,9 +38,16 @@ import {
   withRaw,
 } from './parsing.js';
 
+/** @typedef {import('./parsing.js').LPContext} Context */
+/** @template T @typedef {import('./parsing.js').Parser<T>} Parser */
+/** @typedef {import('../tex.js').Tok} Tok */
 /** @typedef {import('../ast/builder.js').Inlines} Inlines */
-/** @template T @typedef {import('../core.js').Parser<T>} Parser */
-/** @typedef {(ctx: object, start: number) => Inlines | typeof FAIL} Command */
+
+/**
+ * What reads a command after its name, which is at `start`.
+ *
+ * @typedef {(ctx: Context, start: number) => Inlines | typeof FAIL} Command
+ */
 
 /**
  * A citation, as Aeson encodes the record.
@@ -182,25 +189,56 @@ function addSuffix(s, ks) {
   ];
 }
 
+/**
+ * A note in brackets, and the space after it.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Citation.simpleCiteArgs
+ * @type {Parser<Tok[]>}
+ */
 const optToks = attempt((ctx) => {
   const toks = bracketedToks(ctx);
   return toks === FAIL || sp(ctx) === FAIL ? FAIL : toks;
 });
 
+/**
+ * The tokens up to a `>`, which is read.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Citation.simpleCiteArgs
+ * @type {Parser<Tok[]>}
+ */
 const untilGreater = manyTill(anyTok, symbol('>'));
+
+/**
+ * apacite's `<prenote>`, and the space around it.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Citation.simpleCiteArgs
+ * @type {Parser<Tok[]>}
+ */
 const angleToks = attempt((ctx) => {
   if (sp(ctx) === FAIL || symbol('<')(ctx) === FAIL) return FAIL;
   const toks = untilGreater(ctx);
   return toks === FAIL || sp(ctx) === FAIL ? FAIL : toks;
 });
 
-// A key may hold any character but a comma, a space or a brace.
+/**
+ * A token of a key, which may hold any character but a comma, a space or a
+ * brace.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Citation.citationLabel
+ * @type {Parser<Tok>}
+ */
 const keyTok = satisfyTok(
   (t) =>
     t.type === 'Word' ||
     (t.type === 'Symbol' && ![',', '{', '}'].includes(t.text)),
 );
-// A key's parts: a group's text, and whether it is one.
+
+/**
+ * A key's parts: each one's text, and whether it is a group.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Citation.citationLabel
+ * @type {Parser<[string, boolean][]>}
+ */
 const keyParts = many1(
   alt(
     (ctx) => {
@@ -230,6 +268,12 @@ function citationLabel(ctx) {
   return parts.map(([t, group]) => (group ? `{${t}}` : t)).join('');
 }
 
+/**
+ * A citation's keys, in braces.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Citation.simpleCiteArgs
+ * @type {Parser<string[]>}
+ */
 const keys = attempt((ctx) =>
   bgroup(ctx) === FAIL ? FAIL : manyTill(citationLabel, egroup)(ctx),
 );
@@ -243,7 +287,7 @@ const keys = attempt((ctx) =>
  * @returns {Parser<Citation[]>}
  */
 function simpleCiteArgs(inline) {
-  // The bracketed option read as inlines, as `LaTeX.hs`'s `opt`.
+  // A note's tokens read as inlines: Pandoc's `opt` and `angleOpt`.
   const manyInlines = many(inline);
   const asInlines = (p) => (ctx) => {
     const toks = p(ctx);
@@ -346,12 +390,25 @@ export function cites(inline, mode, multi) {
   });
 }
 
-// A space after a note: no text of the source, an empty span at its end.
+/**
+ * A space after a note: no text of the source, an empty span at its end.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Citation.cites
+ * @param {Inlines} ils The note, not empty.
+ * @returns {Node}
+ */
 const spaceAfter = (ils) => {
   const end = ils.at(-1).end;
   return new Node('Space', undefined, end, end);
 };
-// `,` and a space before a note, spanning nothing where it starts.
+
+/**
+ * A comma and a space before a note, spanning nothing where it starts.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Citation.cites
+ * @param {Inlines} ils The note, not empty.
+ * @returns {Inlines}
+ */
 const commaBefore = (ils) => {
   const { start } = ils[0];
   return [

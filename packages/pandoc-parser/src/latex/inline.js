@@ -37,11 +37,24 @@ import {
   withVerbatimMode,
 } from './parsing.js';
 
+/** @typedef {import('./parsing.js').LPContext} Context */
+/** @template T @typedef {import('./parsing.js').Parser<T>} Parser */
 /** @typedef {import('../tex.js').Tok} Tok */
 /** @typedef {import('../ast/builder.js').Inlines} Inlines */
-/** @template T @typedef {import('../core.js').Parser<T>} Parser */
-/** @typedef {(ctx: object, start: number) => Inlines | typeof FAIL} Command */
 
+/**
+ * What reads a command after its name, which is at `start`.
+ *
+ * @typedef {(ctx: Context, start: number) => Inlines | typeof FAIL} Command
+ */
+
+/**
+ * Whether `raw_tex` is on.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Inline.rawInlineOr
+ * @param {Context} ctx
+ * @returns {boolean}
+ */
 const rawTex = (ctx) => ctx.state.s.options.extensions.has('raw_tex');
 
 /**
@@ -100,7 +113,15 @@ const doref = (cls) => (ctx, start) => {
   return B.linkWith(attr, `#${refstr}`, '', text, start, end);
 };
 
-/** @see Text.Pandoc.Readers.LaTeX.Inline.inBrackets */
+/**
+ * Inlines in brackets, which span nothing.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Inline.inBrackets
+ * @param {Inlines} x
+ * @param {number} start
+ * @param {number} end
+ * @returns {Inlines}
+ */
 const inBrackets = (x, start, end) =>
   B.concat([B.str('[', start, start), x, B.str(']', end, end)]);
 
@@ -115,17 +136,32 @@ const doTerm = (term) => (ctx, start) =>
   B.str(translateTerm(ctx.common, term), start, ctx.state.at);
 
 /**
+ * A command that stands for the text `t`.
+ *
  * @see Text.Pandoc.Readers.LaTeX.Inline.lit
  * @param {string} t
  * @returns {Command}
  */
 const lit = (t) => (ctx, start) => B.str(t, start, ctx.state.at);
 
-// A single character as the delimiter of verbatim text.
+/**
+ * The delimiter of verbatim text, one symbol.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Inline.doverb
+ * @see Text.Pandoc.Readers.LaTeX.Inline.doinlinecode
+ * @type {Parser<string>}
+ */
 const marker = (ctx) => {
   const t = anySymbol(ctx);
   return t === FAIL || [...t.text].length !== 1 ? FAIL : t.text;
 };
+
+/**
+ * No newline next: `\verb` ends on its line.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Inline.doverb
+ * @type {Parser<undefined>}
+ */
 const notNewline = notFollowedBy(newlineTok);
 
 /**
@@ -148,8 +184,8 @@ function doverb(ctx, start) {
 }
 
 /**
- * The language among listings' options, as skylighting names it where it
- * knows it.
+ * The language among listings' options, as skylighting names it where it knows
+ * it; null where they give none.
  *
  * @see Text.Pandoc.Readers.LaTeX.Inline.listingsLanguage
  * @param {[string, string][]} opts
@@ -160,6 +196,12 @@ export function listingsLanguage(opts) {
   return l === undefined ? null : (fromListingsLanguage(l) ?? l);
 }
 
+/**
+ * `\lstinline`'s options, in brackets; none where it has none.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Inline.dolstinline
+ * @type {Parser<[string, string][]>}
+ */
 const lstOptions = option([], keyvals);
 
 /**
@@ -176,7 +218,7 @@ function dolstinline(ctx, start) {
 }
 
 /**
- * `\mintinline{language}|…|`.
+ * `\mintinline{language}|…|`: code in the language.
  *
  * @see Text.Pandoc.Readers.LaTeX.Inline.domintinline
  * @type {Command}
@@ -192,6 +234,7 @@ function domintinline(ctx, start) {
  * Inline code to the delimiter, `}` for `{`, its newlines spaces.
  *
  * @see Text.Pandoc.Readers.LaTeX.Inline.doinlinecode
+ * @see Text.Pandoc.Readers.LaTeX.Inline.nlToSpace
  * @param {string[]} classes
  * @returns {Command}
  */
@@ -208,25 +251,52 @@ const doinlinecode = (classes) => (ctx, start) => {
   return B.codeWith(['', classes, []], code, start, ctx.state.at);
 };
 
-/** @see Text.Pandoc.Readers.LaTeX.Inline.romanNumeralUpper */
+/**
+ * `\RN{…}`: a number as an uppercase roman numeral.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Inline.romanNumeralUpper
+ * @type {Command}
+ */
 function romanNumeralUpper(ctx, start) {
   const n = romanNumeralArg(ctx);
   return n === FAIL ? FAIL : B.str(toRomanNumeral(n), start, ctx.state.at);
 }
 
-/** @see Text.Pandoc.Readers.LaTeX.Inline.romanNumeralLower */
+/**
+ * `\Rn{…}`: a number as a lowercase roman numeral.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Inline.romanNumeralLower
+ * @type {Command}
+ */
 function romanNumeralLower(ctx, start) {
   const n = romanNumeralArg(ctx);
   if (n === FAIL) return FAIL;
   return B.str(toRomanNumeral(n).toLowerCase(), start, ctx.state.at);
 }
 
+/**
+ * The words that hold a number's digits.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Inline.romanNumeralArg
+ * @type {Parser<Tok[]>}
+ */
 const words = many1(satisfyTok(isWordTok));
 
-// Digits as Haskell's `safeRead` of an `Int` reads them: wrapped to 64
-// bits.
+/**
+ * Digits as Haskell reads an `Int`: wrapped to 64 bits.
+ *
+ * @see Text.Pandoc.Shared.safeRead
+ * @param {string} digits
+ * @returns {number}
+ */
 const readInt = (digits) => Number(BigInt.asIntN(64, BigInt(digits)));
 
+/**
+ * A number in digits alone.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Inline.romanNumeralArg
+ * @type {Parser<number>}
+ */
 const romanNumber = (ctx) => {
   const ws = words(ctx);
   if (ws === FAIL) return FAIL;
@@ -239,7 +309,7 @@ const romanNumber = (ctx) => {
  * The number `\RN` and `\Rn` take, braced or not.
  *
  * @see Text.Pandoc.Readers.LaTeX.Inline.romanNumeralArg
- * @returns {number | typeof FAIL}
+ * @type {Parser<number>}
  */
 function romanNumeralArg(ctx) {
   if (spaces(ctx) === FAIL) return FAIL;
@@ -255,9 +325,9 @@ function romanNumeralArg(ctx) {
 }
 
 /**
- * An accent on `tok`'s first character, composed where Unicode has the
- * character; alone, as `fallBack` or the combining mark, on nothing or a
- * space.
+ * An accent on the first character of `tok`'s text, composed where Unicode has
+ * the character. On nothing or a space, the accent alone: `fallBack`, or the
+ * combining mark.
  *
  * @see Text.Pandoc.Readers.LaTeX.Inline.accentWith
  * @param {Parser<Inlines>} tok
@@ -284,6 +354,8 @@ const accentWith = (tok, combiningAccent, fallBack) => {
 };
 
 /**
+ * Verbatim text and inline code.
+ *
  * @see Text.Pandoc.Readers.LaTeX.Inline.verbCommands
  * @type {Map<string, Command>}
  */
@@ -295,6 +367,8 @@ export const verbCommands = new Map([
 ]);
 
 /**
+ * Symbols by their commands in text, `\textdegree` and its kin.
+ *
  * @see Text.Pandoc.Readers.LaTeX.Inline.miscCommands
  * @type {Map<string, Command>}
  */
@@ -385,7 +459,20 @@ export const accentCommands = (tok) => {
   ]);
 };
 
+/**
+ * A line break's `[length]`, skipped.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Inline.charCommands
+ * @type {Parser<undefined>}
+ */
 const optRawopt = optional(rawopt);
+
+/**
+ * Fails in a table cell, where `\\` ends the row.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Inline.charCommands
+ * @type {Parser<undefined>}
+ */
 const notInTableCell = (ctx) => (ctx.state.s.inTableCell ? FAIL : undefined);
 
 /**
@@ -400,9 +487,17 @@ function newline(ctx, start) {
   return B.linebreak(start, ctx.state.at);
 }
 
+/**
+ * A command that gives nothing.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Inline.charCommands
+ * @type {Command}
+ */
 const nothing = () => [];
 
 /**
+ * Characters, spaces, and packages' names for them.
+ *
  * @see Text.Pandoc.Readers.LaTeX.Inline.charCommands
  * @type {Map<string, Command>}
  */
@@ -423,7 +518,6 @@ export const charCommands = new Map([
   ['{', lit('{')],
   ['}', lit('}')],
   ['-', lit('\u00ad')], // soft hyphen
-  // Haskell reads Pandoc's "\a0\x25FB" as BEL, `0` and the sign.
   ['qed', lit('\u00a0\u25fb')],
   ['lq', lit('‘')],
   ['rq', lit('’')],
@@ -483,12 +577,39 @@ export const charCommands = new Map([
   ['textquotedbl', lit('"')],
 ]);
 
-// `tok`'s inlines made into others by `f`, which spans what it makes.
+/**
+ * A command that makes its argument, read by `tok`, into others by `f`, given
+ * the command's span.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Inline.biblatexInlineCommands
+ * @param {Parser<Inlines>} tok
+ * @param {(ils: Inlines, start: number, end: number) => Inlines} f
+ * @returns {Command}
+ */
 const wrap = (tok, f) => (ctx, start) => {
   const ils = tok(ctx);
   return ils === FAIL ? FAIL : f(ils, start, ctx.state.at);
 };
+
+/**
+ * Inlines in a span with no attributes.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Inline.biblatexInlineCommands
+ * @param {Inlines} ils
+ * @param {number} start
+ * @param {number} end
+ * @returns {Inlines}
+ */
 const plainSpan = (ils, start, end) => B.spanWith(nullAttr, ils, start, end);
+
+/**
+ * What puts inlines between two delimiters, in a span.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Inline.biblatexInlineCommands
+ * @param {string} open
+ * @param {string} close
+ * @returns {(ils: Inlines, start: number, end: number) => Inlines}
+ */
 const between = (open, close) => (ils, start, end) =>
   plainSpan(
     B.concat([B.str(open, start, start), ils, B.str(close, end, end)]),
@@ -559,7 +680,7 @@ export const biblatexInlineCommands = (tok) =>
   ]);
 
 /**
- * `\proofname` and its kin.
+ * The names documents give their parts, `\proofname` and its kin.
  *
  * @see Text.Pandoc.Readers.LaTeX.Inline.nameCommands
  * @type {Map<string, Command>}
@@ -622,6 +743,16 @@ const doAcronym = (form) => acronym(`singular+${form}`, '');
  */
 const doAcronymPlural = (form) => acronym(`plural+${form}`, 's');
 
+/**
+ * An acronym as a span with its label and form, its text the label and
+ * `suffix`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Inline.doAcronym
+ * @see Text.Pandoc.Readers.LaTeX.Inline.doAcronymPlural
+ * @param {string} form
+ * @param {string} suffix
+ * @returns {Command}
+ */
 const acronym = (form, suffix) => (ctx, start) => {
   const acro = braced(ctx);
   if (acro === FAIL) return FAIL;

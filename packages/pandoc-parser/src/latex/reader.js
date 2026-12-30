@@ -142,11 +142,44 @@ import {
 import { siunitxCommands } from './siunitx.js';
 import { tableEnvironments } from './table.js';
 
+/** @typedef {import('./parsing.js').LPContext} Context */
+/** @template T @typedef {import('./parsing.js').Parser<T>} Parser */
+/** @template T @typedef {import('../core.js').Parser<T>} TextParser */
 /** @typedef {import('../tex.js').Tok} Tok */
+/** @typedef {import('./parsing.js').TokList} TokList */
 /** @typedef {import('../ast/builder.js').Inlines} Inlines */
 /** @typedef {import('../ast/builder.js').Blocks} Blocks */
-/** @template T @typedef {import('../core.js').Parser<T>} Parser */
+/** @typedef {import('../collate/lang.js').Lang} Lang */
+/** @typedef {import('../parsing/state.js').Attr} Attr */
+/** @typedef {import('../parsing/lists.js').ListAttributes} ListAttributes */
+/** @typedef {[string, string][]} KeyVals */
 
+/**
+ * An inline command: reads what follows the command, which starts at `start`.
+ *
+ * @typedef {(ctx: Context, start: number) => Inlines | typeof FAIL} Command
+ */
+
+/**
+ * As `Command`, for blocks.
+ *
+ * @typedef {(ctx: Context, start: number) => Blocks | typeof FAIL} BlockCommand
+ */
+
+/**
+ * What makes inlines into others, a node of them from `start` to `end`.
+ *
+ * @typedef {(ils: Inlines, start: number, end: number) => Inlines} InlineMaker
+ */
+
+/**
+ * Whether the reader's extension `ext` is on.
+ *
+ * @see Text.Pandoc.Extensions.extensionEnabled
+ * @param {Context} ctx
+ * @param {string} ext
+ * @returns {boolean}
+ */
 const enabled = (ctx, ext) => ctx.state.s.options.extensions.has(ext);
 
 /**
@@ -157,6 +190,7 @@ const enabled = (ctx, ext) => ctx.state.s.options.extensions.has(ext);
  * @param {{tabStop?: number, extensions?: string[], lang?: string, defaultImageExtension?: string, host?: Partial<import('../common-state.js').Host>}} [options]
  *   `lang` is the BCP 47 tag of the language terms are translated to, as
  *   `-M lang=…` gives it; `host` the IO allowed, by default none.
+ * @returns {ReturnType<typeof doc>}
  */
 export function readLaTeX(source, options) {
   const opts = readerOptions({ ...options, format: 'latex' });
@@ -174,6 +208,8 @@ export function readLaTeX(source, options) {
  * level 1.
  *
  * @see Text.Pandoc.Readers.LaTeX.parseLaTeX
+ * @param {Context} ctx
+ * @returns {ReturnType<typeof doc>}
  */
 function parseLaTeX(ctx) {
   const bs = blocks(ctx);
@@ -212,6 +248,14 @@ function parseLaTeX(ctx) {
   return doc(out, meta);
 }
 
+/**
+ * The value of the first pair keyed `key`.
+ *
+ * @see none: the Prelude's `lookup`
+ * @param {KeyVals} kvs
+ * @param {string} key
+ * @returns {string | undefined}
+ */
 const lookupKv = (kvs, key) => kvs.find(([k]) => k === key)?.[1];
 
 /**
@@ -221,6 +265,7 @@ const lookupKv = (kvs, key) => kvs.find(([k]) => k === key)?.[1];
  * @see Text.Pandoc.Readers.LaTeX.resolveRefs
  * @param {Map<string, Inlines>} labels
  * @param {Node} x
+ * @returns {Node}
  */
 function resolveRefs(labels, x) {
   if (x.t !== 'Link') return x;
@@ -249,6 +294,7 @@ function resolveRefs(labels, x) {
  * @see Text.Pandoc.Readers.LaTeX.resolveFootnoteMarks
  * @param {Map<string, Blocks>} fnTexts
  * @param {Node} x
+ * @returns {Node}
  */
 function resolveFootnoteMarks(fnTexts, x) {
   if (x.t !== 'Span') return x;
@@ -269,7 +315,15 @@ function resolveFootnoteMarks(fnTexts, x) {
 // ---------------------------------------------------------------------
 // Raw TeX in other formats
 
-// A backslash and a letter next in another format's text.
+/**
+ * Whether a backslash and a letter are next in another format's text.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.rawLaTeXBlock
+ * @see Text.Pandoc.Readers.LaTeX.rawLaTeXInline
+ * @see Text.Pandoc.Readers.LaTeX.inlineCommand
+ * @param {import('../core.js').Context} ctx
+ * @returns {boolean}
+ */
 const commandAhead = (ctx) => {
   const c = ctx.text[ctx.pos];
   const next = ctx.text.codePointAt(ctx.pos + 1);
@@ -299,12 +353,20 @@ const makeAtLetterSection = attempt((ctx) => {
     : undefined;
 });
 
-// A token of `type`.
+/**
+ * A token of `type`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.whitespace
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.newlineTok
+ * @param {Context} ctx
+ * @param {import('../tex.js').TokType} type
+ * @returns {Tok | typeof FAIL}
+ */
 const anyTokOf = (ctx, type) => satisfyTok((t) => t.type === type)(ctx);
 
 /**
- * `\begin{name}` or `\end{name}` alone, raw: macros sometimes expand to
- * one (#4667), which no block command takes. Not an inline environment's.
+ * `\begin{name}` or `\end{name}` alone, raw: macros sometimes expand to one
+ * (Pandoc's #4667), which no block command takes. Not an inline environment's.
  *
  * @see Text.Pandoc.Readers.LaTeX.beginOrEndCommand
  * @type {Parser<Blocks>}
@@ -325,6 +387,13 @@ const beginOrEndCommand = attempt((ctx) => {
   );
 });
 
+/**
+ * What a raw block may be that no block or inline is: a `\makeatletter`
+ * section, a macro definition, or a command that reads a file.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.rawLaTeXBlock
+ * @type {Parser<[] | undefined>}
+ */
 const declarative = alt(
   makeAtLetterSection,
   macroDef(() => []),
@@ -335,19 +404,32 @@ const declarative = alt(
     return braced(ctx) === FAIL ? FAIL : [];
   },
 );
+
+/**
+ * Blocks, a stray `\begin` or `\end` among them, each one's own list.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.rawLaTeXBlock
+ * @type {Parser<Blocks[]>}
+ */
 const blockOrBeginEnd = many(alt((ctx) => block(ctx), beginOrEndCommand));
+
+/**
+ * `blockOrBeginEnd`'s blocks, joined.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.rawLaTeXBlock
+ * @type {Parser<Blocks>}
+ */
 const blocksOrBeginEnd = (ctx) => {
   const bs = blockOrBeginEnd(ctx);
   return bs === FAIL ? FAIL : bs.flat();
 };
 
 /**
- * Raw TeX blocks in another format: macro definitions and the like, else
- * an environment or a block command; the text they take.
+ * Raw TeX blocks in another format's parse: macro definitions and the like,
+ * else an environment or a block command; the text they take.
  *
  * @see Text.Pandoc.Readers.LaTeX.rawLaTeXBlock
- * @param {object} ctx Another format's parse.
- * @returns {string | typeof FAIL}
+ * @type {TextParser<string>}
  */
 export function rawLaTeXBlock(ctx) {
   if (!commandAhead(ctx)) return FAIL;
@@ -363,21 +445,33 @@ export function rawLaTeXBlock(ctx) {
   return r === FAIL ? FAIL : r[1];
 }
 
+/**
+ * `\input`, to the end of its file name.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.rawLaTeXInline
+ * @type {Parser<Tok[]>}
+ */
 const inputCommand = (ctx) => {
   if (controlSeq('input')(ctx) === FAIL) return FAIL;
   return skipMany(rawopt)(ctx) === FAIL ? FAIL : braced(ctx);
 };
+
+/**
+ * Each `{}` next in another format's text.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.rawLaTeXInline
+ * @type {TextParser<string[]>}
+ */
 const finalBraces = many(
   attempt((ctx) => (string('{}')(ctx) === FAIL ? FAIL : '{}')),
 );
 
 /**
- * Raw TeX inline in another format: the text an inline takes, and empty
- * braces after it (#5439).
+ * Raw TeX inline in another format's parse: the text an inline takes, and empty
+ * braces after it (Pandoc's #5439).
  *
  * @see Text.Pandoc.Readers.LaTeX.rawLaTeXInline
- * @param {object} ctx Another format's parse.
- * @returns {string | typeof FAIL}
+ * @type {TextParser<string>}
  */
 export function rawLaTeXInline(ctx) {
   if (!commandAhead(ctx)) return FAIL;
@@ -396,11 +490,10 @@ export function rawLaTeXInline(ctx) {
 }
 
 /**
- * An inline LaTeX command in another format: its inlines.
+ * An inline LaTeX command in another format's parse: its inlines.
  *
  * @see Text.Pandoc.Readers.LaTeX.inlineCommand
- * @param {object} ctx Another format's parse.
- * @returns {Inlines | typeof FAIL}
+ * @type {TextParser<Inlines>}
  */
 export function inlineCommand(ctx) {
   if (!commandAhead(ctx)) return FAIL;
@@ -427,15 +520,40 @@ function inlineGroup(ctx) {
   return ils.length === 0 ? [] : B.spanWith(nullAttr, ils, start, ctx.state.at);
 }
 
+/**
+ * A group's inlines, joined.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.inlineGroup
+ * @see Text.Pandoc.Readers.LaTeX.section
+ * @see Text.Pandoc.Readers.LaTeX.coloredBlock
+ * @see Text.Pandoc.Readers.LaTeX.blockCommands
+ * @type {Parser<Inlines>}
+ */
 const groupedInlines = grouped((ctx) => inline(ctx), B.concat);
 
+/**
+ * Any token but a newline.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.doLHSverb
+ * @type {Parser<Tok>}
+ */
 const notNewline = satisfyTok((t) => !isNewlineTok(t));
+
+/**
+ * The tokens to a `|` on the same line.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.doLHSverb
+ * @type {Parser<Tok[]>}
+ */
 const lhsVerb = manyTill(notNewline, symbol('|'));
 
 /**
  * Literate Haskell's `|code|`, its opening `|` read.
  *
  * @see Text.Pandoc.Readers.LaTeX.doLHSverb
+ * @param {Context} ctx
+ * @param {number} start Where the opening `|` starts.
+ * @returns {Inlines | typeof FAIL}
  */
 function doLHSverb(ctx, start) {
   const toks = lhsVerb(ctx);
@@ -448,10 +566,26 @@ function doLHSverb(ctx, start) {
   );
 }
 
+/**
+ * `p`'s token, in a list.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.doubleQuote
+ * @see Text.Pandoc.Readers.LaTeX.singleQuote
+ * @param {Parser<Tok>} p
+ * @returns {Parser<Tok[]>}
+ */
 const tokens = (p) => (ctx) => {
   const t = p(ctx);
   return t === FAIL ? FAIL : [t];
 };
+
+/**
+ * Each of `ps` in turn, their tokens; a failure consumes nothing.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.doubleQuote
+ * @param {...Parser<Tok>} ps
+ * @returns {Parser<Tok[]>}
+ */
 const sequence = (...ps) =>
   attempt((ctx) => {
     const out = [];
@@ -462,6 +596,14 @@ const sequence = (...ps) =>
     }
     return out;
   });
+
+/**
+ * `p`, its value dropped.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.doubleQuote
+ * @param {Parser<unknown>} p
+ * @returns {Parser<undefined>}
+ */
 const skip = (p) => (ctx) => (p(ctx) === FAIL ? FAIL : undefined);
 
 /**
@@ -484,9 +626,31 @@ const doubleQuote = alt(
   ),
 );
 
+/**
+ * Whether a token is a word that a letter starts.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.startsWithLetter
+ * @param {Tok} t
+ * @returns {boolean}
+ */
 const startsWithLetter = (t) =>
   t.type === 'Word' && t.text !== '' && isLetter([...t.text][0]);
+
+/**
+ * Fail before a letter: the `'` before it is an apostrophe.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.singleQuote
+ * @type {Parser<undefined>}
+ */
 const notLetter = notFollowedBy(satisfyTok(startsWithLetter));
+
+/**
+ * A single quote's closing `c`, before no letter.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.singleQuote
+ * @param {string} c
+ * @returns {Parser<undefined>}
+ */
 const closingQuote = (c) =>
   attempt((ctx) => (symbol(c)(ctx) === FAIL ? FAIL : notLetter(ctx)));
 
@@ -502,11 +666,11 @@ const singleQuote = alt(
 );
 
 /**
- * Inlines `f` quotes, from `starter` to `ender` where `smart` is on;
- * without an `ender`, or with `smart` off, the opening quote as text.
+ * Inlines `f` quotes, from `starter` to `ender` where `smart` is on; without an
+ * `ender`, or with `smart` off, the opening quote as text.
  *
  * @see Text.Pandoc.Readers.LaTeX.quoted'
- * @param {(ils: Inlines, start: number, end: number) => Inlines} f
+ * @param {InlineMaker} f
  * @param {Parser<Tok[]>} starter
  * @param {Parser<unknown>} ender
  * @returns {Parser<Inlines>}
@@ -532,15 +696,43 @@ function quoted(f, starter, ender) {
   };
 }
 
-/** @see Text.Pandoc.Readers.LaTeX.lit */
+/**
+ * Text as it is, one string.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.lit
+ * @param {string} t
+ * @param {number} start
+ * @param {number} end
+ * @returns {Inlines}
+ */
 const lit = (t, start, end) => B.str(t, start, end);
 
-// A token read as the inlines `f` makes of it.
+/**
+ * The next token, whatever it is, read as the inlines `f` makes of it.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.inline
+ * @param {(t: Tok) => Inlines} f
+ * @returns {Parser<Inlines>}
+ */
 const eatOne = (f) => (ctx) => {
   const t = anyTok(ctx);
   return t === FAIL ? FAIL : f(t);
 };
+
+/**
+ * The next token as text.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.symbolAsString
+ * @type {Parser<Inlines>}
+ */
 const symbolAsString = eatOne((t) => B.str(t.text, t.start, t.end));
+
+/**
+ * The next token as text, logged as a special character not escaped.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.unescapedSymbolAsString
+ * @type {Parser<Inlines>}
+ */
 const unescapedSymbolAsString = (ctx) => {
   const t = anyTok(ctx);
   if (t === FAIL) return FAIL;
@@ -552,13 +744,16 @@ const unescapedSymbolAsString = (ctx) => {
 };
 
 /**
- * Log `contents` skipped, from `start` to where the parse is; Pandoc's
- * position `pos`, by default where the parse is.
+ * Log `contents` skipped, from `start` to where the parse is.
  *
- * @param {object} ctx
+ * @see Text.Pandoc.Readers.LaTeX.Parsing.ignore
+ * @see Text.Pandoc.Readers.LaTeX.rawEnv
+ * @see Text.Pandoc.Readers.LaTeX.rawVerbEnv
+ * @see Text.Pandoc.Readers.LaTeX.orderedList'
+ * @param {Context} ctx
  * @param {string} contents
  * @param {number} start
- * @param {number} [pos]
+ * @param {number} [pos] Pandoc's position, by default where the parse is.
  */
 function skipped(ctx, contents, start, pos = ctx.state.at) {
   const fields = { contents, pos };
@@ -569,7 +764,7 @@ function skipped(ctx, contents, start, pos = ctx.state.at) {
  * Nothing, `raw` logged as skipped.
  *
  * @see Text.Pandoc.Readers.LaTeX.Parsing.ignore
- * @param {object} ctx
+ * @param {Context} ctx
  * @param {string} raw
  * @param {number} start
  * @returns {[]}
@@ -579,6 +774,12 @@ function ignore(ctx, raw, start) {
   return [];
 }
 
+/**
+ * A hyphen, two as an en dash, or three as an em dash.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.inline
+ * @type {Parser<Inlines>}
+ */
 const hyphens = (ctx) => {
   const start = ctx.state.at;
   anyTok(ctx);
@@ -588,6 +789,12 @@ const hyphens = (ctx) => {
   return str('—');
 };
 
+/**
+ * `'` as an apostrophe, `''` as a closing double quote.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.inline
+ * @type {Parser<Inlines>}
+ */
 const apostrophe = (ctx) => {
   const start = ctx.state.at;
   anyTok(ctx);
@@ -595,19 +802,54 @@ const apostrophe = (ctx) => {
   return B.str(double ? '”' : '’', start, ctx.state.at);
 };
 
+/**
+ * A backtick that starts no quotation, as an opening quote.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.inline
+ * @type {Parser<Inlines>}
+ */
 const backtick = eatOne((t) => B.str('‘', t.start, t.end));
+
+/**
+ * A quotation, double or single, else `p`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.inline
+ * @param {Parser<Inlines>} p
+ * @returns {Parser<Inlines>}
+ */
 const quotesOr = (p) => alt(doubleQuote, singleQuote, p);
+
+/**
+ * What a control sequence starts among inlines.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.inline
+ * @type {Parser<Inlines>}
+ */
 const ctrlSeqInline = alt(
   macroDef((t, start, end) => B.rawInline('latex', t, start, end)),
   inlineGroup,
   (ctx) => inlineCommandPrime(ctx),
   inlineEnvironment,
 );
+
+/**
+ * The character a TeX escape such as `^^41` stands for.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.inline
+ * @type {Parser<Inlines>}
+ */
 const escapedChar = (ctx) => {
   const start = ctx.state.at;
   const c = primEscape(ctx);
   return c === FAIL ? FAIL : B.str(c, start, ctx.state.at);
 };
+
+/**
+ * Literate Haskell's `|code|`, where `literate_haskell` is on.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.inline
+ * @type {Parser<Inlines>}
+ */
 const lhsCode = (ctx) => {
   if (!enabled(ctx, 'literate_haskell')) return FAIL;
   const start = ctx.state.at;
@@ -685,9 +927,17 @@ export function inline(ctx) {
   }
 }
 
+/**
+ * Each inline's own list: one may give none, or several.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.inlines
+ * @type {Parser<Inlines[]>}
+ */
 const manyInlines = many(inline);
 
 /**
+ * Zero or more inlines, joined.
+ *
  * @see Text.Pandoc.Readers.LaTeX.inlines
  * @type {Parser<Inlines>}
  */
@@ -696,6 +946,12 @@ export function inlines(ctx) {
   return ils === FAIL ? FAIL : B.concat(ils);
 }
 
+/**
+ * An option's tokens without its brackets, the spaces after it read.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.opt
+ * @type {Parser<Tok[]>}
+ */
 const optToks = attempt((ctx) => {
   const toks = bracketedToks(ctx);
   return toks === FAIL || sp(ctx) === FAIL ? FAIL : toks;
@@ -714,6 +970,8 @@ export function opt(ctx) {
 }
 
 /**
+ * One argument's inlines: a group, a command or a single character.
+ *
  * @see Text.Pandoc.Readers.LaTeX.tok
  * @type {Parser<Inlines>}
  */
@@ -728,6 +986,7 @@ export const tok = tokWith(inline);
  *
  * @see Text.Pandoc.Readers.LaTeX.unescapeURL
  * @param {string} t
+ * @returns {string}
  */
 function unescapeURL(t) {
   let out = '';
@@ -745,7 +1004,14 @@ function unescapeURL(t) {
   return out + t.slice(i);
 }
 
-// `p` with the ligatures of `--`, quotes and the like off.
+/**
+ * `p` with the ligatures of `--`, quotes and the like off.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.disableLigatures
+ * @template T
+ * @param {Parser<T>} p
+ * @returns {Parser<T>}
+ */
 const disableLigatures = (p) => (ctx) => {
   const old = ctx.state.s.ligatures;
   updateLaTeXState(ctx, { ligatures: false });
@@ -754,20 +1020,72 @@ const disableLigatures = (p) => (ctx) => {
   return res;
 };
 
-// `p`'s inlines made into others by `f`, which spans what it makes.
+/**
+ * A command: `p`'s inlines made into others by `f`, which spans what it makes.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.inlineCommands
+ * @param {Parser<Inlines>} p
+ * @param {InlineMaker} f
+ * @returns {Command}
+ */
 const wrapping = (p, f) => (ctx, start) => {
   const ils = p(ctx);
   return ils === FAIL ? FAIL : f(ils, start, ctx.state.at);
 };
-// `f` applied with the spaces at either end kept outside.
+
+/**
+ * As `wrapping`, the spaces at either end kept outside what `f` makes.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.inlineCommands
+ * @param {Parser<Inlines>} p
+ * @param {InlineMaker} f
+ * @returns {Command}
+ */
 const extracting = (p, f) =>
   wrapping(p, (ils, start, end) => extractSpaces(f, ils, start, end));
+
+/**
+ * The maker of a span of class `cls`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.inlineCommands
+ * @see Text.Pandoc.Readers.LaTeX.textFontCommands
+ * @param {string} cls
+ * @returns {InlineMaker}
+ */
 const classed = (cls) => (ils, start, end) =>
   B.spanWith(['', [cls], []], ils, start, end);
+
+/**
+ * Inlines with their text as code.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.inlineCommands
+ * @see Text.Pandoc.Readers.LaTeX.blockCommands
+ * @param {Inlines} ils
+ * @returns {Inlines}
+ */
 const code = (ils) => formatCode(nullAttr, ils);
+
+/**
+ * `p` after options, which are skipped.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.inlineCommands
+ * @see Text.Pandoc.Readers.LaTeX.blockCommands
+ * @template T
+ * @param {(ctx: Context, start: number) => T | typeof FAIL} p
+ * @returns {(ctx: Context, start: number) => T | typeof FAIL}
+ */
 const skipping = (p) => (ctx, start) =>
   skipopts(ctx) === FAIL ? FAIL : p(ctx, start);
 
+/**
+ * A group's blocks, joined, as an argument; `groupedBlocks` reads one that
+ * stands among blocks.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.storeFootnoteText
+ * @see Text.Pandoc.Readers.LaTeX.blockGroup
+ * @see Text.Pandoc.Readers.LaTeX.blockCommands
+ * @type {Parser<Blocks>}
+ */
 const groupedBlock = grouped(
   (ctx) => block(ctx),
   (xs) => xs.flat(),
@@ -777,8 +1095,9 @@ const groupedBlock = grouped(
  * A note, its number the next; labels in it name that number.
  *
  * @see Text.Pandoc.Readers.LaTeX.footnote
- * @param {object} ctx
+ * @param {Context} ctx
  * @param {number} start
+ * @returns {Inlines | typeof FAIL}
  */
 function footnote(ctx, start) {
   updateLaTeXState(ctx, { lastNoteNum: ctx.state.s.lastNoteNum + 1 });
@@ -786,7 +1105,13 @@ function footnote(ctx, start) {
   return contents === FAIL ? FAIL : B.note(contents, start, ctx.state.at);
 }
 
-// A group's blocks, their labels resolved to the current note's number.
+/**
+ * A group's blocks, their labels resolved to the current note's number.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.footnote
+ * @see Text.Pandoc.Readers.LaTeX.storeFootnoteText
+ * @type {Parser<Blocks>}
+ */
 function noteBlocks(ctx) {
   const bs = groupedBlock(ctx);
   if (bs === FAIL) return FAIL;
@@ -798,8 +1123,9 @@ function noteBlocks(ctx) {
  * note `\footnotetext` gives it after reading.
  *
  * @see Text.Pandoc.Readers.LaTeX.footnotemark
- * @param {object} ctx
+ * @param {Context} ctx
  * @param {number} start
+ * @returns {Inlines | typeof FAIL}
  */
 function footnotemark(ctx, start) {
   const mbNum = optionalFootnoteNum(ctx);
@@ -816,7 +1142,7 @@ function footnotemark(ctx, start) {
  * `\footnotetext[n]{…}`: the text of note `n`, else the current one.
  *
  * @see Text.Pandoc.Readers.LaTeX.footnotetext
- * @param {object} ctx
+ * @type {Parser<[]>}
  */
 function footnotetext(ctx) {
   const mbNum = optionalFootnoteNum(ctx);
@@ -830,8 +1156,9 @@ function footnotetext(ctx) {
  * `\pandocfootnotetext{id}` gives.
  *
  * @see Text.Pandoc.Readers.LaTeX.pandocfootnotemark
- * @param {object} ctx
+ * @param {Context} ctx
  * @param {number} start
+ * @returns {Inlines | typeof FAIL}
  */
 function pandocfootnotemark(ctx, start) {
   const key = braced(ctx);
@@ -844,7 +1171,7 @@ function pandocfootnotemark(ctx, start) {
  * `\pandocfootnotetext{id}{…}`: the text of the note marked `id`.
  *
  * @see Text.Pandoc.Readers.LaTeX.pandocfootnotetext
- * @param {object} ctx
+ * @type {Parser<[]>}
  */
 function pandocfootnotetext(ctx) {
   const key = braced(ctx);
@@ -859,6 +1186,7 @@ function pandocfootnotetext(ctx) {
  * @param {string} key
  * @param {number} start
  * @param {number} end
+ * @returns {Inlines}
  */
 const footnoteMarkSpan = (key, start, end) =>
   B.spanWith(['', ['footnote-mark'], [['note-key', key]]], [], start, end);
@@ -867,8 +1195,9 @@ const footnoteMarkSpan = (key, start, end) =>
  * The group next as the text of the note keyed `key`.
  *
  * @see Text.Pandoc.Readers.LaTeX.storeFootnoteText
- * @param {object} ctx
+ * @param {Context} ctx
  * @param {string} key
+ * @returns {[] | typeof FAIL}
  */
 function storeFootnoteText(ctx, key) {
   const contents = noteBlocks(ctx);
@@ -880,11 +1209,13 @@ function storeFootnoteText(ctx, key) {
 
 /**
  * `\addtocounter{ctr}{n}`: the footnote counter moved by `n`, so a
- * `\footnotetext` after gets its number; any other, raw.
+ * `\footnotetext` after gets its number; for any other counter, or where `n` is
+ * no number, raw where `raw_tex` is on, else nothing.
  *
  * @see Text.Pandoc.Readers.LaTeX.addtocounter
- * @param {object} ctx
+ * @param {Context} ctx
  * @param {number} start
+ * @returns {Blocks | typeof FAIL}
  */
 function addtocounter(ctx, start) {
   const r = withRaw((c) => {
@@ -910,6 +1241,7 @@ function addtocounter(ctx, start) {
  * A note's number in brackets; null where it is no number.
  *
  * @see Text.Pandoc.Readers.LaTeX.optionalFootnoteNum
+ * @type {Parser<number | null>}
  */
 const optionalFootnoteNum = option(null, (ctx) => {
   const t = bracketedToks(ctx);
@@ -923,8 +1255,9 @@ const optionalFootnoteNum = option(null, (ctx) => {
  * A label in a note: its span emptied, the note's number its text.
  *
  * @see Text.Pandoc.Readers.LaTeX.resolveNoteLabel
- * @param {object} ctx
+ * @param {Context} ctx
  * @param {Node} il
+ * @returns {Node}
  */
 function resolveNoteLabel(ctx, il) {
   if (il.t !== 'Span') return il;
@@ -941,8 +1274,9 @@ function resolveNoteLabel(ctx, il) {
  * `\lettrine[options]{L}{ead}`.
  *
  * @see Text.Pandoc.Readers.LaTeX.lettrine
- * @param {object} ctx
+ * @param {Context} ctx
  * @param {number} start
+ * @returns {Inlines | typeof FAIL}
  */
 function lettrine(ctx, start) {
   if (optional(rawopt)(ctx) === FAIL) return FAIL;
@@ -957,14 +1291,21 @@ function lettrine(ctx, start) {
   ]);
 }
 
+/**
+ * The tokens to `\fi`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.ifdim
+ * @type {Parser<Tok[]>}
+ */
 const toFi = manyTill(anyTok, controlSeq('fi'));
 
 /**
  * `\ifdim…\fi`, raw.
  *
  * @see Text.Pandoc.Readers.LaTeX.ifdim
- * @param {object} ctx
+ * @param {Context} ctx
  * @param {number} start
+ * @returns {Inlines | typeof FAIL}
  */
 function ifdim(ctx, start) {
   const contents = toFi(ctx);
@@ -973,8 +1314,13 @@ function ifdim(ctx, start) {
   return B.rawInline('latex', raw, start, ctx.state.at);
 }
 
-// Unicode's full mapping, with no context to its upper case.
-// @see Data.Text.toUpper
+/**
+ * Text in upper case by Unicode's full mapping, which no context changes.
+ *
+ * @see Data.Text.toUpper
+ * @param {string} t
+ * @returns {string}
+ */
 const upper = (t) => t.toUpperCase();
 
 /**
@@ -985,6 +1331,7 @@ const upper = (t) => t.toUpperCase();
  * @see Text.Pandoc.Readers.LaTeX.caseTransform
  * @param {string} kind
  * @param {(t: string) => string} f
+ * @returns {Parser<Inlines>}
  */
 const caseTransform = (kind, f) => (ctx) => {
   if (option([], keyvals)(ctx) === FAIL) return FAIL;
@@ -994,6 +1341,14 @@ const caseTransform = (kind, f) => (ctx) => {
 };
 
 const NO_CASE_CHANGE = ['', ['nocasechange'], []];
+
+/**
+ * Whether a span's attributes are `\NoCaseChange`'s: its class, nothing else.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.caseTransformWith
+ * @param {Attr} attr
+ * @returns {boolean}
+ */
 const isNoCaseChange = ([id, classes, kvs]) =>
   id === '' &&
   classes.length === 1 &&
@@ -1036,10 +1391,11 @@ function caseTransformWith(excl, f, ils) {
 }
 
 /**
- * `\MakeTitlecase`'s argument title-cased: its first word, or with
- * `words=all` each, but for excluded words.
+ * `\MakeTitlecase`'s argument title-cased: its first word, or with `words=all`
+ * each, but for excluded words.
  *
  * @see Text.Pandoc.Readers.LaTeX.makeTitlecaseCommand
+ * @type {Parser<Inlines>}
  */
 function makeTitlecaseCommand(ctx) {
   const options = option([], keyvals)(ctx);
@@ -1052,6 +1408,13 @@ function makeTitlecaseCommand(ctx) {
     : makeTitlecase(ils);
 }
 
+/**
+ * Whether an inline separates words.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.isSep
+ * @param {Node} x
+ * @returns {boolean}
+ */
 const isSep = (x) =>
   x.t === 'Space' || x.t === 'SoftBreak' || x.t === 'LineBreak';
 
@@ -1082,6 +1445,7 @@ function makeTitlecaseAll(excl, xs) {
  *
  * @see Text.Pandoc.Readers.LaTeX.declareCaseExclusions
  * @param {string} kind
+ * @returns {Parser<[]>}
  */
 const declareCaseExclusions = (kind) => (ctx) => {
   const ts = braced(ctx);
@@ -1138,8 +1502,12 @@ function makeTitlecase(ils) {
 
 const TITLE_STYLED = new Set(['Emph', 'Strong', 'Underline', 'SmallCaps']);
 
-// Where a character's title case is not its upper case: digraphs and
-// ligatures capitalized, Greek with iota subscript, Georgian unchanged.
+/**
+ * Where a character's title case is not its upper case: digraphs and
+ * ligatures capitalized, Greek with iota subscript, Georgian unchanged.
+ *
+ * @type {Map<string, string>}
+ */
 const TITLE_CASE = new Map([
   ['ß', 'Ss'],
   ...['Ǆǅǆ', 'Ǉǈǉ', 'Ǌǋǌ', 'Ǳǲǳ'].flatMap((cs) =>
@@ -1180,6 +1548,7 @@ const TITLE_CASE = new Map([
  *
  * @see Data.Text.toTitle
  * @param {string} c
+ * @returns {string}
  */
 function toTitle(c) {
   const mapped = TITLE_CASE.get(c);
@@ -1205,6 +1574,8 @@ function toTitle(c) {
  * dropped.
  *
  * @see Text.Pandoc.Readers.LaTeX.fixPassthroughEscapes
+ * @param {Inlines} ils
+ * @returns {Inlines}
  */
 const fixPassthroughEscapes = (ils) =>
   walkInlines(
@@ -1226,8 +1597,9 @@ const fixPassthroughEscapes = (ils) =>
  * `\hyperlink{target}{text}`.
  *
  * @see Text.Pandoc.Readers.LaTeX.hyperlink
- * @param {object} ctx
+ * @param {Context} ctx
  * @param {number} start
+ * @returns {Inlines | typeof FAIL}
  */
 function hyperlink(ctx, start) {
   return attempt((c) => {
@@ -1239,10 +1611,23 @@ function hyperlink(ctx, start) {
   })(ctx);
 }
 
+/**
+ * `\hyperref`'s label in brackets, as a URL: a fragment.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.hyperref
+ * @type {Parser<string>}
+ */
 const hyperrefLabel = attempt((ctx) => {
   const t = bracketedToks(ctx);
   return t === FAIL || sp(ctx) === FAIL ? FAIL : `#${untokenize(t)}`;
 });
+
+/**
+ * `\hyperref`'s URL, its category and name skipped.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.hyperref
+ * @type {Parser<string>}
+ */
 const hyperrefURL = (ctx) => {
   const url = bracedUrl(ctx);
   if (url === FAIL || bracedUrl(ctx) === FAIL || bracedUrl(ctx) === FAIL) {
@@ -1255,8 +1640,9 @@ const hyperrefURL = (ctx) => {
  * `\hyperref[label]{text}`, or `\hyperref{url}{category}{name}{text}`.
  *
  * @see Text.Pandoc.Readers.LaTeX.hyperref
- * @param {object} ctx
+ * @param {Context} ctx
  * @param {number} start
+ * @returns {Inlines | typeof FAIL}
  */
 function hyperref(ctx, start) {
   return attempt((c) => {
@@ -1271,8 +1657,9 @@ function hyperref(ctx, start) {
  * `\hypertarget{name}{text}`: a span with the name for identifier.
  *
  * @see Text.Pandoc.Readers.LaTeX.hypertargetInline
- * @param {object} ctx
+ * @param {Context} ctx
  * @param {number} start
+ * @returns {Inlines | typeof FAIL}
  */
 function hypertargetInline(ctx, start) {
   return attempt((c) => {
@@ -1288,7 +1675,7 @@ function hypertargetInline(ctx, start) {
  * `\newtoggle{name}`: a toggle, off.
  *
  * @see Text.Pandoc.Readers.LaTeX.newToggle
- * @param {object} ctx
+ * @type {Parser<[]>}
  */
 function newToggle(ctx) {
   const name = braced(ctx);
@@ -1303,6 +1690,7 @@ function newToggle(ctx) {
  *
  * @see Text.Pandoc.Readers.LaTeX.setToggle
  * @param {boolean} on
+ * @returns {Parser<[]>}
  */
 const setToggle = (on) => (ctx) => {
   const name = braced(ctx);
@@ -1316,6 +1704,12 @@ const setToggle = (on) => (ctx) => {
   return [];
 };
 
+/**
+ * A braced argument with no macros expanded: a branch may not be taken.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.ifToggle
+ * @type {Parser<Tok[]>}
+ */
 const verbatimBraced = withVerbatimMode(braced);
 
 /**
@@ -1323,7 +1717,7 @@ const verbatimBraced = withVerbatimMode(braced);
  * read; neither for a toggle not defined, logged.
  *
  * @see Text.Pandoc.Readers.LaTeX.ifToggle
- * @param {object} ctx
+ * @type {Parser<undefined>}
  */
 function ifToggle(ctx) {
   const from = ctx.state.at;
@@ -1349,6 +1743,7 @@ function ifToggle(ctx) {
  *
  * @see Text.Pandoc.Readers.LaTeX.coloredInline
  * @param {string} stylename
+ * @returns {Command}
  */
 const coloredInline = (stylename) => (ctx, start) => {
   if (skipopts(ctx) === FAIL) return FAIL;
@@ -1364,6 +1759,8 @@ const coloredInline = (stylename) => (ctx, start) => {
  * A box's spaces unbreakable, its line breaks gone.
  *
  * @see Text.Pandoc.Readers.LaTeX.processHBox
+ * @param {Inlines} ils
+ * @returns {Inlines}
  */
 const processHBox = (ils) =>
   walkInlines(
@@ -1378,16 +1775,78 @@ const processHBox = (ils) =>
     ils,
   );
 
+/**
+ * A command: its argument's inlines made into others by `f`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.inlineCommands
+ * @param {InlineMaker} f
+ * @returns {Command}
+ */
 const tokThen = (f) => wrapping((ctx) => tok(ctx), f);
+
+/**
+ * A command such as `\tt`: the inlines after it, to its group's end, made into
+ * others by `f`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.inlineCommands
+ * @param {InlineMaker} f
+ * @returns {Command}
+ */
 const inlinesThen = (f) => wrapping((ctx) => inlines(ctx), f);
+
+/**
+ * A command that stands for the text `t`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.inlineCommands
+ * @param {string} t
+ * @returns {Command}
+ */
 const constant = (t) => (ctx, start) => lit(t, start, ctx.state.at);
-// `p` read, nothing made.
+
+/**
+ * `p` read, nothing made.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.inlineCommands
+ * @see Text.Pandoc.Readers.LaTeX.blockCommands
+ * @param {Parser<unknown>} p
+ * @returns {Parser<[]>}
+ */
 const discarding = (p) => (ctx) => (p(ctx) === FAIL ? FAIL : []);
+
+/**
+ * A control sequence, spaces before it.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.blockCommands
+ * @type {Parser<Tok>}
+ */
 const spacesThenControlSeq = (ctx) =>
   spaces(ctx) === FAIL ? FAIL : anyControlSeq(ctx);
+
+/**
+ * A braced argument after options, which are skipped.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.blockCommands
+ * @see Text.Pandoc.Readers.LaTeX.parbox
+ * @see Text.Pandoc.Readers.LaTeX.notLineWidthRule
+ * @type {Parser<Tok[]>}
+ */
 const optsThenBraced = (ctx) => (skipopts(ctx) === FAIL ? FAIL : braced(ctx));
+
+/**
+ * The second of two braced arguments after options, which are skipped.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.blockCommands
+ * @type {Parser<Tok[]>}
+ */
 const optsThenTwoBraced = (ctx) =>
   optsThenBraced(ctx) === FAIL ? FAIL : braced(ctx);
+
+/**
+ * A braced URL, its escapes dropped.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.inlineCommands
+ * @type {Parser<string>}
+ */
 const urlArg = (ctx) => {
   const url = bracedUrl(ctx);
   return url === FAIL ? FAIL : unescapeURL(untokenize(url));
@@ -1399,6 +1858,7 @@ const urlArg = (ctx) => {
  * @see Text.Pandoc.Readers.LaTeX.fontSetup
  * @param {string} name
  * @param {Parser<unknown>} args
+ * @returns {Command}
  */
 const fontSetup = (name, args) => (ctx, start) => {
   const r = withRaw(args)(ctx);
@@ -1408,7 +1868,13 @@ const fontSetup = (name, args) => (ctx, start) => {
   return B.rawInline('latex', raw, start, ctx.state.at);
 };
 
-// Each parser in turn, their values dropped.
+/**
+ * Each parser in turn, their values dropped.
+ *
+ * @see none: Haskell's `*>`, over any number
+ * @param {...Parser<unknown>} ps
+ * @returns {Parser<undefined>}
+ */
 const inTurn =
   (...ps) =>
   (ctx) => {
@@ -1416,7 +1882,21 @@ const inTurn =
     return undefined;
   };
 
+/**
+ * A word.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.fontDeclaration
+ * @see Text.Pandoc.Readers.LaTeX.familyFont
+ * @type {Parser<Tok>}
+ */
 const wordTok = satisfyTok(isWordTok);
+
+/**
+ * A font's file name.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.fontDeclaration
+ * @type {Parser<Tok[]>}
+ */
 const fileNameToks = many1(
   satisfyTok(
     (t) =>
@@ -1424,11 +1904,25 @@ const fileNameToks = many1(
       (t.type === 'Symbol' && !['{', '}', '\\'].includes(t.text)),
   ),
 );
+
+/**
+ * A font's size or factor, such as `10pt` or `1.2`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.fontDeclaration
+ * @type {Parser<Tok[]>}
+ */
 const sizeToks = many1(
   satisfyTok(
     (t) => t.type === 'Word' || (t.type === 'Symbol' && t.text === '.'),
   ),
 );
+
+/**
+ * A font's factor as a step: `\magstep1` or `\magstephalf`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.magnification
+ * @type {Parser<Tok | undefined>}
+ */
 const magnification = alt(
   inTurn(controlSeq('magstep'), sp, wordTok),
   controlSeq('magstephalf'),
@@ -1439,6 +1933,7 @@ const magnification = alt(
  * by a factor or not.
  *
  * @see Text.Pandoc.Readers.LaTeX.fontDeclaration
+ * @type {Parser<undefined>}
  */
 const fontDeclaration = inTurn(
   sp,
@@ -1462,6 +1957,7 @@ const fontDeclaration = inTurn(
  * `\scriptfont1=\seveni`.
  *
  * @see Text.Pandoc.Readers.LaTeX.familyFont
+ * @type {Parser<undefined>}
  */
 const familyFont = inTurn(
   sp,
@@ -1484,6 +1980,7 @@ const LINE_LENGTHS = new Set([
  * horizontal rule.
  *
  * @see Text.Pandoc.Readers.LaTeX.notLineWidthRule
+ * @type {Parser<undefined>}
  */
 function notLineWidthRule(ctx) {
   const width = lookAhead(optsThenBraced)(ctx);
@@ -1497,6 +1994,8 @@ function notLineWidthRule(ctx) {
  * Package and class messages, with their numbers of arguments.
  *
  * @see Text.Pandoc.Readers.LaTeX.messageCommands
+ * @see Text.Pandoc.Readers.LaTeX.messageArgs
+ * @type {[string, number][]}
  */
 const MESSAGE_COMMANDS = [
   ['PackageError', 3],
@@ -1513,6 +2012,7 @@ const MESSAGE_COMMANDS = [
  * A `\vbox`'s contents as inlines, an `\hrule` in it skipped.
  *
  * @see Text.Pandoc.Readers.LaTeX.vboxInlines
+ * @type {Parser<Inlines>}
  */
 const vboxInlines = tokWith(
   alt(inline, discarding(inTurn(controlSeq('hrule'), ruleSpecs))),
@@ -1520,10 +2020,10 @@ const vboxInlines = tokWith(
 
 /**
  * A group's blocks, as a box's contents: `\\` in it is a line break even in a
- * table cell (#5711).
+ * table cell (Pandoc's #5711).
  *
  * @see Text.Pandoc.Readers.LaTeX.blockGroup
- * @param {object} ctx
+ * @type {Parser<Blocks>}
  */
 function blockGroup(ctx) {
   const old = ctx.state.s.inTableCell;
@@ -1534,6 +2034,12 @@ function blockGroup(ctx) {
   return res;
 }
 
+/**
+ * Fail before an argument that can be read as inlines.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.hboxBlocks
+ * @type {Parser<undefined>}
+ */
 const notTok = notFollowedBy(tok);
 
 /**
@@ -1552,7 +2058,8 @@ const hboxBlocks = attempt((ctx) =>
  * text formatted by `f`.
  *
  * @see Text.Pandoc.Readers.LaTeX.fontBlocks
- * @param {(ils: Inlines, start: number, end: number) => Inlines} f
+ * @param {InlineMaker} f
+ * @returns {Parser<Blocks>}
  */
 const fontBlocks = (f) => (ctx) => {
   const bs = hboxBlocks(ctx);
@@ -1564,6 +2071,12 @@ const fontBlocks = (f) => (ctx) => {
   return walk({ block: format }, bs);
 };
 
+/**
+ * A paragraph break in a box, as a space.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.paragraphBreak
+ * @type {Parser<Inlines>}
+ */
 const paragraphBreak = attempt((ctx) => {
   const start = ctx.state.at;
   if (newlineTok(ctx) === FAIL || many1(blankline)(ctx) === FAIL) return FAIL;
@@ -1598,7 +2111,14 @@ const boxBlocks = attempt((ctx) =>
   notFollowedBy(boxInlines)(ctx) === FAIL ? FAIL : blockGroup(ctx),
 );
 
-// graphicx's and adjustbox's boxes: what precedes their contents.
+/**
+ * graphicx's and adjustbox's boxes: what precedes their contents.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.inlineCommands
+ * @see Text.Pandoc.Readers.LaTeX.blockCommands
+ * @see Text.Pandoc.Readers.LaTeX.boxArg
+ * @type {[string, Parser<unknown>[]][]}
+ */
 const BOXES = [
   ['resizebox', [braced, braced]],
   ['scalebox', [braced, skipopts]],
@@ -1606,6 +2126,18 @@ const BOXES = [
   ['reflectbox', []],
   ['adjustbox', [braced]],
 ];
+
+/**
+ * A box's `contents`, the arguments before them read and dropped.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.inlineCommands
+ * @see Text.Pandoc.Readers.LaTeX.blockCommands
+ * @see Text.Pandoc.Readers.LaTeX.environments
+ * @template T
+ * @param {Parser<unknown>[]} args
+ * @param {Parser<T>} contents
+ * @returns {Parser<T>}
+ */
 const boxed = (args, contents) => (ctx) =>
   inTurn(...args)(ctx) === FAIL ? FAIL : contents(ctx);
 
@@ -1613,6 +2145,7 @@ const boxed = (args, contents) => (ctx) =>
  * Text font commands, with the formatting of their contents.
  *
  * @see Text.Pandoc.Readers.LaTeX.textFontCommands
+ * @type {[string, InlineMaker][]}
  */
 const TEXT_FONTS = [
   ['emph', B.emph],
@@ -1627,9 +2160,20 @@ const TEXT_FONTS = [
   ['textnormal', classed('nodecor')],
 ];
 
+/**
+ * `\rule` among inlines: raw where `raw_tex` is on, else nothing.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.inlineCommands
+ * @type {Command}
+ */
 const inlineRule = rawInlineOr('rule', discarding(inTurn(skipopts, tok, tok)));
 
-// The entries of `LaTeX.hs`'s own table.
+/**
+ * The entries of `LaTeX.hs`'s own table.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.inlineCommands
+ * @type {[string, Command][]}
+ */
 const REST_COMMANDS = [
   ...TEXT_FONTS.map(([name, f]) => [name, extracting((ctx) => tok(ctx), f)]),
   [
@@ -1809,7 +2353,7 @@ const REST_COMMANDS = [
   // generally only used in \date
   ['today', today],
   // this is used internally by pandoc but the definition is too complicated
-  // for pandoc to handle (see #11140):
+  // for pandoc to handle (see Pandoc's #11140):
   ['pandocbounded', (ctx) => tok(ctx)],
   // LaTeX3 constants
   ['c_ampersand_str', constant('&')],
@@ -1832,8 +2376,9 @@ const REST_COMMANDS = [
 /**
  * A file name's extension, its dot included; none for none.
  *
- * @see System.FilePath.takeExtension
+ * @see System.FilePath.Posix.takeExtension
  * @param {string} fp
+ * @returns {string}
  */
 function takeExtension(fp) {
   const name = fp.slice(fp.lastIndexOf('/') + 1);
@@ -1842,17 +2387,24 @@ function takeExtension(fp) {
 }
 
 /**
- * @see System.FilePath.addExtension
+ * A file name with `ext` added, with or without its dot; as it is for an empty
+ * one.
+ *
+ * @see System.FilePath.Posix.addExtension
  * @param {string} fp
  * @param {string} ext
+ * @returns {string}
  */
 const addExtension = (fp, ext) =>
   ext === '' ? fp : ext.startsWith('.') ? fp + ext : `${fp}.${ext}`;
 
 /**
- * @see System.FilePath.</>
+ * The path of `fp` in `dir`; an absolute `fp` alone.
+ *
+ * @see System.FilePath.Posix.</>
  * @param {string} dir
  * @param {string} fp
+ * @returns {string}
  */
 const joinPath = (dir, fp) =>
   fp.startsWith('/') ? fp : dir.endsWith('/') ? dir + fp : `${dir}/${fp}`;
@@ -1864,14 +2416,28 @@ const joinPath = (dir, fp) =>
  * @param {(ext: string) => boolean} isAllowed
  * @param {string} defaultExt
  * @param {string} fp
+ * @returns {string}
  */
 const ensureExtension = (isAllowed, defaultExt, fp) =>
   isAllowed(takeExtension(fp)) ? fp : addExtension(fp, defaultExt);
 
-/** @see Text.Pandoc.Readers.LaTeX.removeDoubleQuotes */
+/**
+ * Text without the double quotes around it, where it has both.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.removeDoubleQuotes
+ * @param {string} t
+ * @returns {string}
+ */
 const removeDoubleQuotes = (t) =>
   t.length >= 2 && t.startsWith('"') && t.endsWith('"') ? t.slice(1, -1) : t;
 
+/**
+ * Whether a token is a comment.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.isComment
+ * @param {Tok} t
+ * @returns {boolean}
+ */
 const isCommentTok = (t) => t.type === 'Comment';
 
 /**
@@ -1879,7 +2445,7 @@ const isCommentTok = (t) => t.type === 'Comment';
  * it too.
  *
  * @see Text.Pandoc.Readers.LaTeX.bracedFilename
- * @param {object} ctx
+ * @type {Parser<string>}
  */
 function bracedFilename(ctx) {
   const t = braced(ctx);
@@ -1889,7 +2455,13 @@ function bracedFilename(ctx) {
   );
 }
 
-// Braced file names separated by commas.
+/**
+ * Braced file names separated by commas, each cleaned as `bracedFilename` does.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.include
+ * @see Text.Pandoc.Readers.LaTeX.usepackage
+ * @type {Parser<string[]>}
+ */
 function bracedFilenames(ctx) {
   const t = braced(ctx);
   if (t === FAIL) return FAIL;
@@ -1898,18 +2470,23 @@ function bracedFilenames(ctx) {
     .map((f) => removeDoubleQuotes(strip(f)));
 }
 
-// A file's text as Pandoc decodes it: its byte order mark and carriage
-// returns dropped.
-// @see Text.Pandoc.UTF8.toText
+/**
+ * A file's text as Pandoc decodes it: its byte order mark and carriage returns
+ * dropped.
+ *
+ * @see Text.Pandoc.UTF8.toText
+ * @param {string} t
+ * @returns {string}
+ */
 const toText = (t) => t.replace(/^﻿/, '').replaceAll('\r', '');
 
 /**
  * A file's text: one `filecontents` gave, else the first found in the
- * directories `TEXINPUTS` names, the current one by default.
+ * directories `TEXINPUTS` names, the current one by default; null for none.
  *
  * @see Text.Pandoc.Readers.LaTeX.readFileFromTexinputs
  * @see Text.Pandoc.Class.PandocMonad.readFileFromDirs
- * @param {object} ctx
+ * @param {Context} ctx
  * @param {string} fp
  * @returns {string | null}
  */
@@ -1928,14 +2505,13 @@ function readFileFromTexinputs(ctx, fp) {
 }
 
 /**
- * A file's tokens, read in at `at`: from that file, spanning nothing
- * there, as an expansion does. A file including itself while it is read
- * is a loop.
+ * A file's tokens, read in at `at`: from that file, spanning nothing there, as
+ * an expansion does. A file including itself while it is read is a loop.
  *
  * @see Text.Pandoc.Readers.LaTeX.getIncludedToks
- * @param {object} ctx
+ * @param {Context} ctx
  * @param {string} f
- * @param {number} start
+ * @param {number} at
  * @returns {Tok[]}
  */
 function getIncludedToks(ctx, f, at) {
@@ -1958,7 +2534,7 @@ function getIncludedToks(ctx, f, at) {
  * A file's tokens before the input, where it is.
  *
  * @see Text.Pandoc.Readers.LaTeX.insertIncluded
- * @param {object} ctx
+ * @param {Context} ctx
  * @param {string} f
  */
 function insertIncluded(ctx, f) {
@@ -1966,14 +2542,23 @@ function insertIncluded(ctx, f) {
   setInput(ctx, prepend(toks, ctx.state.input), false);
 }
 
+/**
+ * Options, each read as inlines for what it changes of the state.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.include
+ * @see Text.Pandoc.Readers.LaTeX.usepackage
+ * @see Text.Pandoc.Readers.LaTeX.doSubfile
+ * @type {Parser<undefined>}
+ */
 const skipOpts = skipMany((ctx) => opt(ctx));
 
 /**
- * `\input{a,b}` or `\include{a}`: the files read in its place, `.tex`
- * added where the extension is not one it takes.
+ * `\input{a,b}` or `\include{a}`: the files read in its place, `.tex` added
+ * where the extension is not one it takes.
  *
  * @see Text.Pandoc.Readers.LaTeX.include
  * @param {string} name
+ * @returns {Parser<[]>}
  */
 function include(name) {
   const isAllowed =
@@ -1997,7 +2582,8 @@ function include(name) {
  *
  * @see Text.Pandoc.Readers.LaTeX.rawBlockOr
  * @param {string} name
- * @param {(ctx: object, start: number) => Blocks | typeof FAIL} fallback
+ * @param {BlockCommand} fallback
+ * @returns {BlockCommand}
  */
 function rawBlockOr(name, fallback) {
   const raw = getRawCommand(name, `\\${name}`);
@@ -2012,7 +2598,7 @@ function rawBlockOr(name, fallback) {
  * `\subfile{f}`: the file's blocks, to its end.
  *
  * @see Text.Pandoc.Readers.LaTeX.doSubfile
- * @param {object} ctx
+ * @type {Parser<Blocks>}
  */
 function doSubfile(ctx) {
   if (skipOpts(ctx) === FAIL) return FAIL;
@@ -2034,7 +2620,7 @@ function doSubfile(ctx) {
  * `\usepackage{p}`: a local `p.sty` read for its macros.
  *
  * @see Text.Pandoc.Readers.LaTeX.usepackage
- * @param {object} ctx
+ * @type {Parser<[]>}
  */
 function usepackage(ctx) {
   if (skipOpts(ctx) === FAIL) return FAIL;
@@ -2062,14 +2648,15 @@ const IMAGE_EXTENSIONS = [
 const RELATIVE_UNITS = new Set(['\\textwidth', '\\linewidth', '\\textheight']);
 
 /**
- * An image of `src`: its width and height, relative ones as percentages,
- * and its alt text; an extension found for it where it has none.
+ * An image of `src`: its width and height, relative ones as percentages, and
+ * its alt text; an extension found for it where it has none.
  *
  * @see Text.Pandoc.Readers.LaTeX.mkImage
- * @param {object} ctx
- * @param {[string, string][]} options
+ * @param {Context} ctx
+ * @param {KeyVals} options
  * @param {string} src
  * @param {number} start
+ * @returns {Inlines}
  */
 function mkImage(ctx, options, src, start) {
   const replaceRelative = ([k, v]) => {
@@ -2109,14 +2696,21 @@ function mkImage(ctx, options, src, start) {
   );
 }
 
+/**
+ * An image's options, none by default.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.inlineCommands
+ * @type {Parser<KeyVals>}
+ */
 const imageOptions = option([], keyvals);
 
 /**
  * `\includegraphics[options]{file}`, and `\includesvg`.
  *
  * @see Text.Pandoc.Readers.LaTeX.inlineCommands
- * @param {object} ctx
+ * @param {Context} ctx
  * @param {number} start
+ * @returns {Inlines | typeof FAIL}
  */
 function includegraphics(ctx, start) {
   const options = imageOptions(ctx);
@@ -2130,8 +2724,9 @@ function includegraphics(ctx, start) {
  * `\today`: the date, as the host's clock gives it.
  *
  * @see Text.Pandoc.Readers.LaTeX.today
- * @param {object} ctx
+ * @param {Context} ctx
  * @param {number} start
+ * @returns {Inlines}
  */
 function today(ctx, start) {
   const d = ctx.common.host.now();
@@ -2144,8 +2739,9 @@ function today(ctx, start) {
  * `\inputminted{language}{file}`: the file as code.
  *
  * @see Text.Pandoc.Readers.LaTeX.inputMinted
- * @param {object} ctx
+ * @param {Context} ctx
  * @param {number} start
+ * @returns {Blocks | typeof FAIL}
  */
 function inputMinted(ctx, start) {
   const attr = mintedAttr(ctx);
@@ -2164,8 +2760,9 @@ function inputMinted(ctx, start) {
  * where the options give none.
  *
  * @see Text.Pandoc.Readers.LaTeX.inputListing
- * @param {object} ctx
+ * @param {Context} ctx
  * @param {number} start
+ * @returns {Blocks | typeof FAIL}
  */
 function inputListing(ctx, start) {
   const options = optionalKeyvals(ctx);
@@ -2195,6 +2792,12 @@ function inputListing(ctx, start) {
   return B.codeBlockWith(attr, code, start, ctx.state.at);
 }
 
+/**
+ * The directories `\graphicspath` lists, each in its own braces.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.graphicsPath
+ * @type {Parser<string[]>}
+ */
 const graphicsDirs = (ctx) => {
   if (bgroup(ctx) === FAIL || spaces(ctx) === FAIL) return FAIL;
   return manyTill((c) => {
@@ -2207,7 +2810,7 @@ const graphicsDirs = (ctx) => {
  * `\graphicspath{{dir/}…}`: directories added to the resource path.
  *
  * @see Text.Pandoc.Readers.LaTeX.graphicsPath
- * @param {object} ctx
+ * @type {Parser<[]>}
  */
 function graphicsPath(ctx) {
   const ps = graphicsDirs(ctx);
@@ -2219,12 +2822,12 @@ function graphicsPath(ctx) {
 const UNNUMBERED = ['', ['unnumbered'], []];
 
 /**
- * Inline commands, by name: each reads what follows the command, which
- * starts at `start`. Haskell's `M.unions` keeps the first map's entry for
- * a name: each map here overrides those before it.
+ * Inline commands, by name. Haskell's `M.unions` keeps the first map's entry
+ * for a name: each map here overrides those before it.
  *
  * @see Text.Pandoc.Readers.LaTeX.inlineCommands
- * @type {Map<string, (ctx: object, start: number) => Inlines | typeof FAIL>}
+ * @see Text.Pandoc.Readers.LaTeX.latexEnv
+ * @type {Map<string, Command>}
  */
 const INLINE_COMMANDS = new Map([
   ...REST_COMMANDS,
@@ -2243,6 +2846,14 @@ const INLINE_COMMANDS = new Map([
   ...accentCommands(tok),
 ]);
 
+/**
+ * A command: the math to the command `close`, made into inlines by `f`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.inlineCommands
+ * @param {string} close
+ * @param {(t: string, start: number, end: number) => Inlines} f
+ * @returns {Command}
+ */
 function mathUntil(close, f) {
   const p = withMathMode(manyTill(anyTok, controlSeq(close)));
   return (ctx, start) => {
@@ -2252,11 +2863,11 @@ function mathUntil(close, f) {
 }
 
 /**
- * Block commands, by name: each reads what follows the command, which
- * starts at `start`.
+ * Block commands, by name.
  *
  * @see Text.Pandoc.Readers.LaTeX.blockCommands
- * @type {Map<string, (ctx: object, start: number) => Blocks | typeof FAIL>}
+ * @see Text.Pandoc.Readers.LaTeX.latexEnv
+ * @type {Map<string, BlockCommand>}
  */
 const BLOCK_COMMANDS = new Map([
   [
@@ -2425,11 +3036,12 @@ const BLOCK_COMMANDS = new Map([
 ]);
 
 /**
- * Environments, by name: each reads what follows `\begin{name}`, which
- * starts at `start`.
+ * Environments, by name: each reads what follows `\begin{name}`, which starts
+ * at `start`.
  *
  * @see Text.Pandoc.Readers.LaTeX.environments
- * @type {Map<string, (ctx: object, start: number) => Blocks | typeof FAIL>}
+ * @see Text.Pandoc.Readers.LaTeX.latexEnv
+ * @type {Map<string, BlockCommand>}
  */
 const ENVIRONMENTS = new Map([
   ['document', documentEnv],
@@ -2513,6 +3125,7 @@ const ENVIRONMENTS = new Map([
  * @see Text.Pandoc.Readers.LaTeX.blockCommands
  * @param {string} field
  * @param {Parser<Inlines>} p
+ * @returns {Parser<[]>}
  */
 function metaTokOr(field, p) {
   return alt(
@@ -2538,6 +3151,7 @@ function metaTokOr(field, p) {
  * @see Text.Pandoc.Readers.LaTeX.packageDefinition
  * @param {string} name
  * @param {Parser<unknown>} args
+ * @returns {BlockCommand}
  */
 function packageDefinition(name, args) {
   return (ctx, start) => {
@@ -2549,7 +3163,12 @@ function packageDefinition(name, args) {
   };
 }
 
-/** @see Text.Pandoc.Readers.LaTeX.definitionArg */
+/**
+ * A definition's braced argument, spaces before it.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.definitionArg
+ * @type {Parser<Tok[]>}
+ */
 function definitionArg(ctx) {
   return spaces(ctx) === FAIL ? FAIL : braced(ctx);
 }
@@ -2559,6 +3178,7 @@ function definitionArg(ctx) {
  * `[init options]{name}[number of arguments][default]{options}`.
  *
  * @see Text.Pandoc.Readers.LaTeX.tcolorboxDefinition
+ * @type {Parser<undefined>}
  */
 function tcolorboxDefinition(ctx) {
   return inTurn(skipopts, definitionArg, skipopts, definitionArg)(ctx);
@@ -2568,8 +3188,9 @@ function tcolorboxDefinition(ctx) {
  * `\centerline{…}`: a centered div of its blocks, or a paragraph.
  *
  * @see Text.Pandoc.Readers.LaTeX.blockCommands
- * @param {object} ctx
+ * @param {Context} ctx
  * @param {number} start
+ * @returns {Blocks | typeof FAIL}
  */
 function centerline(ctx, start) {
   if (skipopts(ctx) === FAIL) return FAIL;
@@ -2588,6 +3209,7 @@ function centerline(ctx, start) {
  *
  * @see Text.Pandoc.Readers.LaTeX.blockCommands
  * @param {string} field
+ * @returns {Parser<[]>}
  */
 function metaTok(field) {
   return (ctx) => {
@@ -2599,7 +3221,12 @@ function metaTok(field) {
   };
 }
 
-// `\and` as a line break.
+/**
+ * `\and` as a line break.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.blockCommands
+ * @type {Parser<Inlines>}
+ */
 function andBreak(ctx) {
   const t = controlSeq('and')(ctx);
   return t === FAIL ? FAIL : B.linebreak(t.start, t.end);
@@ -2609,7 +3236,7 @@ function andBreak(ctx) {
  * `\author{A \and B}`: the authors into the metadata.
  *
  * @see Text.Pandoc.Readers.LaTeX.authors
- * @param {object} ctx
+ * @type {Parser<[]>}
  */
 function authors(ctx) {
   return andList('author')(ctx);
@@ -2621,6 +3248,7 @@ function authors(ctx) {
  *
  * @see Text.Pandoc.Readers.LaTeX.andList
  * @param {string} field
+ * @returns {Parser<[]>}
  */
 function andList(field) {
   const and = controlSeq('and');
@@ -2647,7 +3275,7 @@ function andList(field) {
  * An item outside a list: nothing.
  *
  * @see Text.Pandoc.Readers.LaTeX.looseItem
- * @param {object} ctx
+ * @type {Parser<[]>}
  */
 function looseItem(ctx) {
   if (ctx.state.s.inListItem) return FAIL;
@@ -2658,8 +3286,9 @@ function looseItem(ctx) {
  * `\epigraph{quote}{source}`.
  *
  * @see Text.Pandoc.Readers.LaTeX.epigraph
- * @param {object} ctx
+ * @param {Context} ctx
  * @param {number} start
+ * @returns {Blocks | typeof FAIL}
  */
 function epigraph(ctx, start) {
   const p1 = groupedBlock(ctx);
@@ -2669,6 +3298,12 @@ function epigraph(ctx, start) {
   return B.divWith(['', ['epigraph'], []], [...p1, ...p2], start, ctx.state.at);
 }
 
+/**
+ * A `\label` right after a heading: its name.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.section
+ * @type {Parser<string>}
+ */
 const sectionLabel = attempt((ctx) => {
   if (spaces(ctx) === FAIL || controlSeq('label')(ctx) === FAIL) return FAIL;
   if (skipopts(ctx) === FAIL || spaces(ctx) === FAIL) return FAIL;
@@ -2677,12 +3312,13 @@ const sectionLabel = attempt((ctx) => {
 });
 
 /**
- * A sectioning command at level `lvl`: numbered unless `unnumbered`, its
- * number the label's text, which follows it or is its identifier.
+ * A sectioning command at level `lvl`: numbered unless `unnumbered`, its number
+ * the label's text, which follows it or is its identifier.
  *
  * @see Text.Pandoc.Readers.LaTeX.section
- * @param {[string, string[], [string, string][]]} attr
+ * @param {Attr} attr
  * @param {number} lvl
+ * @returns {BlockCommand}
  */
 function section([ident, classes, kvs], lvl) {
   return (ctx, start) => {
@@ -2711,7 +3347,14 @@ function section([ident, classes, kvs], lvl) {
   };
 }
 
-// A paragraph of an argument, trimmed.
+/**
+ * A paragraph of an argument, trimmed.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.blockCommands
+ * @param {Context} ctx
+ * @param {number} start
+ * @returns {Blocks | typeof FAIL}
+ */
 function centered(ctx, start) {
   if (skipopts(ctx) === FAIL) return FAIL;
   const ils = tok(ctx);
@@ -2719,7 +3362,13 @@ function centered(ctx, start) {
   return B.para(B.trimInlines(ils), start, ctx.state.at);
 }
 
-// An author's inlines, where they are blocks of one paragraph.
+/**
+ * An author's inlines, where they are blocks of one paragraph; else none.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.extractInlines
+ * @param {{t: string, c: Node[]}} value A `MetaValue`.
+ * @returns {Inlines}
+ */
 function extractInlines(value) {
   if (value.t !== 'MetaBlocks' || value.c.length !== 1) return [];
   const [b] = value.c;
@@ -2730,8 +3379,9 @@ function extractInlines(value) {
  * A letter's `\closing{…}`, the authors' signatures after it.
  *
  * @see Text.Pandoc.Readers.LaTeX.closing
- * @param {object} ctx
+ * @param {Context} ctx
  * @param {number} start
+ * @returns {Blocks | typeof FAIL}
  */
 function closing(ctx, start) {
   const contents = tok(ctx);
@@ -2759,7 +3409,7 @@ function closing(ctx, start) {
  * `\parbox[pos]{width}{…}`: its blocks, read as outside a table cell.
  *
  * @see Text.Pandoc.Readers.LaTeX.parbox
- * @param {object} ctx
+ * @type {Parser<Blocks>}
  */
 function parbox(ctx) {
   return attempt((c) => (optsThenBraced(c) === FAIL ? FAIL : blockGroup(c)))(
@@ -2772,8 +3422,9 @@ function parbox(ctx) {
  * which fixes spacing.
  *
  * @see Text.Pandoc.Readers.LaTeX.rule
- * @param {object} ctx
+ * @param {Context} ctx
  * @param {number} start
+ * @returns {Blocks | typeof FAIL}
  */
 function rule(ctx, start) {
   if (skipopts(ctx) === FAIL) return FAIL;
@@ -2787,7 +3438,13 @@ function rule(ctx, start) {
   return zero ? [] : B.horizontalRule(start, ctx.state.at);
 }
 
-// A horizontal rule after `n` braced arguments: memoir's breaks.
+/**
+ * A horizontal rule after `n` braced arguments: memoir's breaks.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.blockCommands
+ * @param {number} n
+ * @returns {BlockCommand}
+ */
 function bracedRule(n) {
   return (ctx, start) => {
     for (let k = 0; k < n; k++) if (braced(ctx) === FAIL) return FAIL;
@@ -2795,7 +3452,14 @@ function bracedRule(n) {
   };
 }
 
-// `path` with its extension `ext`, as `System.FilePath.replaceExtension`.
+/**
+ * A file name with `ext` in place of its extension, or added where it has none.
+ *
+ * @see System.FilePath.Posix.replaceExtension
+ * @param {string} path
+ * @param {string} ext Without its dot.
+ * @returns {string}
+ */
 function replaceExtension(path, ext) {
   const slash = path.lastIndexOf('/');
   const dot = path.lastIndexOf('.');
@@ -2804,17 +3468,23 @@ function replaceExtension(path, ext) {
 }
 
 /**
- * Bibliography files, each as `.bib`.
+ * The bibliography files `t` lists between commas, each as `.bib`.
  *
  * @see Text.Pandoc.Readers.LaTeX.splitBibs
  * @param {string} t
+ * @returns {Inlines[]}
  */
 const splitBibs = (t) =>
   splitTextBy((c) => c === ',', t).map((x) =>
     B.str(replaceExtension(trim(x), 'bib')),
   );
 
-// `\bibliography{a,b}` and `\addbibresource{…}`: the files in the metadata.
+/**
+ * `\bibliography{a,b}` and `\addbibresource{…}`: the files in the metadata.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.blockCommands
+ * @type {Parser<[]>}
+ */
 function bibliography(ctx) {
   if (skipopts(ctx) === FAIL) return FAIL;
   const t = braced(ctx);
@@ -2828,7 +3498,7 @@ function bibliography(ctx) {
  * `\endinput`: the rest of the file it is in skipped.
  *
  * @see Text.Pandoc.Readers.LaTeX.skipSameFileToks
- * @param {object} ctx
+ * @type {Parser<[]>}
  */
 function skipSameFileToks(ctx) {
   const source = ctx.state.input?.tok.source;
@@ -2841,8 +3511,9 @@ function skipSameFileToks(ctx) {
  * section it holds, named so already.
  *
  * @see Text.Pandoc.Readers.LaTeX.hypertargetBlock
- * @param {object} ctx
+ * @param {Context} ctx
  * @param {number} start
+ * @returns {Blocks | typeof FAIL}
  */
 function hypertargetBlock(ctx, start) {
   return attempt((c) => {
@@ -2869,6 +3540,7 @@ function hypertargetBlock(ctx, start) {
  *
  * @see Text.Pandoc.Readers.LaTeX.coloredBlock
  * @param {string} stylename
+ * @returns {BlockCommand}
  */
 function coloredBlock(stylename) {
   const notInlines = notFollowedBy(groupedInlines);
@@ -2884,6 +3556,12 @@ function coloredBlock(stylename) {
     })(ctx);
 }
 
+/**
+ * Fail before `\begin{document}`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.preamble
+ * @type {Parser<undefined>}
+ */
 const notDocument = notFollowedBy(begin_('document'));
 
 /**
@@ -2891,7 +3569,7 @@ const notDocument = notFollowedBy(begin_('document'));
  * read; the rest skipped.
  *
  * @see Text.Pandoc.Readers.LaTeX.preamble
- * @param {object} ctx
+ * @type {Parser<Blocks>}
  */
 function preamble(ctx) {
   const preambleBlock = alt(
@@ -2911,7 +3589,7 @@ function preamble(ctx) {
  * `\begin{filecontents}{name}…`: the file's text, kept for `\input`.
  *
  * @see Text.Pandoc.Readers.LaTeX.filecontents
- * @param {object} ctx
+ * @type {Parser<[]>}
  */
 function filecontents(ctx) {
   return attempt((c) => {
@@ -2934,7 +3612,20 @@ function filecontents(ctx) {
   })(ctx);
 }
 
+/**
+ * Inlines in brackets, joined.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.blockquote
+ * @type {Parser<Inlines>}
+ */
 const bracketedInlines = bracketed((ctx) => inline(ctx), B.concat);
+
+/**
+ * The punctuation after a block quote, if any.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.blockquote
+ * @type {Parser<undefined>}
+ */
 const closingPunct = optional(symbolIn('.:;?!'));
 
 /**
@@ -2944,7 +3635,7 @@ const closingPunct = optional(symbolIn('.:;?!'));
  * @see Text.Pandoc.Readers.LaTeX.blockquote
  * @param {boolean} cvariant Whether its citation is a cite, not text.
  * @param {string | null} mblang
- * @returns {(ctx: object, start: number) => Blocks | typeof FAIL}
+ * @returns {BlockCommand}
  */
 function blockquote(cvariant, mblang) {
   const citation = cites((ctx) => inline(ctx), { t: 'NormalCitation' }, false);
@@ -2975,7 +3666,13 @@ function blockquote(cvariant, mblang) {
   };
 }
 
-// A block quote in the language its braced argument names.
+/**
+ * A block quote in the language its braced argument names.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.blockCommands
+ * @param {boolean} cvariant Whether its citation is a cite, not text.
+ * @returns {BlockCommand}
+ */
 function foreignBlockquote(cvariant) {
   return (ctx, start) => {
     const name = braced(ctx);
@@ -2984,10 +3681,21 @@ function foreignBlockquote(cvariant) {
   };
 }
 
-/** @see Text.Pandoc.Readers.LaTeX.isBlockCommand */
+/**
+ * Whether the command `s` may be a block: read as one, or raw.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.isBlockCommand
+ * @param {string} s
+ * @returns {boolean}
+ */
 const isBlockCommand = (s) => BLOCK_COMMANDS.has(s) || TREAT_AS_BLOCK.has(s);
 
-/** @see Text.Pandoc.Readers.LaTeX.treatAsBlock */
+/**
+ * Commands Pandoc does not read, raw as blocks.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.treatAsBlock
+ * @type {Set<string>}
+ */
 const TREAT_AS_BLOCK = new Set([
   'special',
   'pdfannot',
@@ -3016,10 +3724,21 @@ const TREAT_AS_BLOCK = new Set([
   'write',
 ]);
 
-/** @see Text.Pandoc.Readers.LaTeX.isInlineCommand */
+/**
+ * Whether the command `s` may be an inline: read as one, or raw.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.isInlineCommand
+ * @param {string} s
+ * @returns {boolean}
+ */
 const isInlineCommand = (s) => INLINE_COMMANDS.has(s) || TREAT_AS_INLINE.has(s);
 
-/** @see Text.Pandoc.Readers.LaTeX.treatAsInline */
+/**
+ * Commands Pandoc does not read, raw as inlines, blocks or not.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.treatAsInline
+ * @type {Set<string>}
+ */
 const TREAT_AS_INLINE = new Set([
   'index',
   'hspace',
@@ -3037,6 +3756,11 @@ const TREAT_AS_INLINE = new Set([
  * The first of `names` `table` holds, else `d`.
  *
  * @see Text.Pandoc.Readers.LaTeX.lookupListDefault
+ * @template V, D
+ * @param {D} d
+ * @param {string[]} names
+ * @param {Map<string, V>} table
+ * @returns {V | D}
  */
 function lookupListDefault(d, names, table) {
   for (const name of names) {
@@ -3046,18 +3770,40 @@ function lookupListDefault(d, names, table) {
   return d;
 }
 
+/**
+ * The star after an inline command's name, or an empty string.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.inlineCommand'
+ * @type {Parser<string>}
+ */
 const starAfter = option('', (ctx) =>
   symbol('*')(ctx) === FAIL || sp(ctx) === FAIL ? FAIL : '*',
 );
+
+/**
+ * A beamer overlay specification after a command, or an empty string.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.inlineCommand'
+ * @type {Parser<string>}
+ */
 const overlay = option('', overlaySpecification);
 
-// The names a command is looked up by: as written, then plain.
+/**
+ * The names a command is looked up by: as written, then plain.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.inlineCommand'
+ * @see Text.Pandoc.Readers.LaTeX.blockCommand
+ * @param {string} name
+ * @param {string} written With its star, and an inline command's overlay.
+ * @returns {string[]}
+ */
 const namesOf = (name, written) =>
   written === name ? [name] : [written, name];
 
 /**
- * A command not `\begin`, `\end`, `\and` or a group's delimiter: by the
- * table where it has an entry, else raw where `raw_tex` is on and it is no block command.
+ * A command not `\begin`, `\end`, `\and` or a group's delimiter: by the table
+ * where it has an entry; else, unless it is only a block command, raw where
+ * `raw_tex` is on and nothing where it is off.
  *
  * @see Text.Pandoc.Readers.LaTeX.inlineCommand'
  * @type {Parser<Inlines>}
@@ -3090,7 +3836,20 @@ const inlineCommandPrime = attempt((ctx) => {
   return p === null ? raw(ctx) : p(ctx, start);
 });
 
+/**
+ * Commands that open a group.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.isGroupOpener
+ * @type {Set<string>}
+ */
 const GROUP_OPENERS = new Set(['begingroup', 'bgroup']);
+
+/**
+ * Commands that close a group.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.isGroupCloser
+ * @type {Set<string>}
+ */
 const GROUP_CLOSERS = new Set(['endgroup', 'egroup']);
 
 /**
@@ -3099,11 +3858,18 @@ const GROUP_CLOSERS = new Set(['endgroup', 'egroup']);
  *
  * @see Text.Pandoc.Readers.LaTeX.isGroupDelimiter
  * @param {string} name
+ * @returns {boolean}
  */
 const isGroupDelimiter = (name) =>
   GROUP_OPENERS.has(name) || GROUP_CLOSERS.has(name);
 
-// The name in `{name}`, its tokens next in the input.
+/**
+ * The name in `{name}`, its tokens next in the input; null where they are not.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.closedGroupAhead
+ * @param {TokList} list
+ * @returns {string | null}
+ */
 function nameInBraces(list) {
   const word = list?.tok.text === '{' ? tail(list) : null;
   const close = word?.tok.type === 'Word' ? tail(word) : null;
@@ -3116,7 +3882,7 @@ function nameInBraces(list) {
  * an environment that is a macro, a group once expanded, counts as one.
  *
  * @see Text.Pandoc.Readers.LaTeX.closedGroupAhead
- * @param {object} ctx
+ * @type {Parser<undefined>}
  */
 function closedGroupAhead(ctx) {
   const first = ctx.state.input;
@@ -3145,29 +3911,65 @@ function closedGroupAhead(ctx) {
  * goes on.
  *
  * @see Text.Pandoc.Readers.LaTeX.unmatchedGroupDelimiter
+ * @type {Parser<[]>}
  */
 const unmatchedGroupDelimiter = discarding(
   satisfyTok((t) => t.type === 'CtrlSeq' && isGroupDelimiter(t.name)),
 );
 
+/**
+ * A `\start…` command: it may start a raw ConTeXt environment.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.startCommand
+ * @type {Parser<Tok>}
+ */
 const startCommand = attempt((ctx) => {
   const t = anyControlSeq(ctx);
   return t === FAIL || !t.name.startsWith('start') ? FAIL : t;
 });
+
+/**
+ * Fail before a `\start…`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.blockCommand
+ * @type {Parser<undefined>}
+ */
 const notStart = notFollowedBy(startCommand);
+
+/**
+ * The block commands next, to a `\start…`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.blockCommand
+ * @type {Parser<Blocks[]>}
+ */
 const moreBlockCommands = many((ctx) =>
   notStart(ctx) === FAIL ? FAIL : blockCommand(ctx),
 );
+
+/**
+ * Succeed before a blank line or a `\start…`: the commands before it are
+ * blocks.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.blockCommand
+ * @type {Parser<Tok | undefined>}
+ */
 const blockEnds = lookAhead(alt(blankline, startCommand));
+
+/**
+ * The star after a block command's name, or an empty string.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.blockCommand
+ * @type {Parser<string>}
+ */
 const blockStar = option('', (ctx) =>
   symbol('*')(ctx) === FAIL || sp(ctx) === FAIL ? FAIL : '*',
 );
 
 /**
- * A command not `\begin`, `\end` or a group's delimiter, as a block: by the table
- * where it has an entry; else raw where it is a block command, or where
- * it is no inline command and block commands follow it to a blank line or
- * a `\start…` (raw ConTeXt).
+ * A command not `\begin`, `\end` or a group's delimiter, as a block: by the
+ * table where it has an entry; else raw where it is a block command, or where
+ * it is no inline command and block commands follow it to a blank line or a
+ * `\start…` (raw ConTeXt). What is raw is nothing where `raw_tex` is off.
  *
  * @see Text.Pandoc.Readers.LaTeX.blockCommand
  * @type {Parser<Blocks>}
@@ -3205,12 +4007,18 @@ export const blockCommand = attempt((ctx) => {
 // ---------------------------------------------------------------------
 // Environments
 
+/**
+ * An environment's `\begin`, without its name.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.environment
+ * @type {Parser<Tok>}
+ */
 const begin = controlSeq('begin');
 
 /**
- * `\begin{name}` to `\end{name}`: by the table, as a theorem, or else raw
- * where `raw_tex` is on and a div where it is off; an inline environment
- * is no block.
+ * `\begin{name}` to `\end{name}`: by the table, else a babel language's or a
+ * theorem's, else raw where `raw_tex` is on and a div where it is off; an
+ * inline environment is no block.
  *
  * @see Text.Pandoc.Readers.LaTeX.environment
  * @type {Parser<Blocks>}
@@ -3233,7 +4041,14 @@ export const environment = attempt((ctx) => {
   )(ctx);
 });
 
-// An environment's blocks made into others by `f`, spanning it all.
+/**
+ * An environment's blocks made into others by `f`, spanning it all.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.environments
+ * @param {string} name
+ * @param {(bs: Blocks, start: number, end: number) => Blocks} f
+ * @returns {BlockCommand}
+ */
 function envOf(name, f) {
   return (ctx, start) => {
     const bs = env(name, blocks)(ctx);
@@ -3245,7 +4060,7 @@ function envOf(name, f) {
  * `document`: its blocks; what follows it skipped.
  *
  * @see Text.Pandoc.Readers.LaTeX.environments
- * @param {object} ctx
+ * @type {Parser<Blocks>}
  */
 function documentEnv(ctx) {
   const bs = env('document', blocks)(ctx);
@@ -3256,7 +4071,7 @@ function documentEnv(ctx) {
  * `abstract`: its blocks into the metadata.
  *
  * @see Text.Pandoc.Readers.LaTeX.environments
- * @param {object} ctx
+ * @type {Parser<[]>}
  */
 function abstractEnv(ctx) {
   const bs = env('abstract', blocks)(ctx);
@@ -3269,8 +4084,9 @@ function abstractEnv(ctx) {
  * `minipage[pos]{width}`: a div of its blocks.
  *
  * @see Text.Pandoc.Readers.LaTeX.environments
- * @param {object} ctx
+ * @param {Context} ctx
  * @param {number} start
+ * @returns {Blocks | typeof FAIL}
  */
 function minipage(ctx, start) {
   const bs = env('minipage', (c) => {
@@ -3286,8 +4102,9 @@ function minipage(ctx, start) {
  * `adjustbox{options}`: a div of its blocks.
  *
  * @see Text.Pandoc.Readers.LaTeX.environments
- * @param {object} ctx
+ * @param {Context} ctx
  * @param {number} start
+ * @returns {Blocks | typeof FAIL}
  */
 function adjustbox(ctx, start) {
   const bs = env('adjustbox', boxed([braced], blocks))(ctx);
@@ -3300,7 +4117,7 @@ function adjustbox(ctx, start) {
  * `\closing`.
  *
  * @see Text.Pandoc.Readers.LaTeX.letterContents
- * @param {object} ctx
+ * @type {Parser<Blocks>}
  */
 function letterContents(ctx) {
   const start = ctx.state.at;
@@ -3318,7 +4135,14 @@ function letterContents(ctx) {
   return [...addr, ...bs];
 }
 
-// The caption's image placeholder dropped: the figure has the caption.
+/**
+ * A figure's image without the caption `image`, a placeholder, and as plain
+ * text: the figure has the caption. Any other block as it is.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.figure'
+ * @param {Node} x
+ * @returns {Node}
+ */
 const dropImageCaption = (x) => {
   if (x.t !== 'Para' || x.c.length !== 1) return x;
   const [img] = x.c;
@@ -3329,6 +4153,12 @@ const dropImageCaption = (x) => {
   return new Node('Plain', [image], x.start, x.end);
 };
 
+/**
+ * A figure's blocks, each one's own list; null for a label.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.figure'
+ * @type {Parser<(Blocks | null)[]>}
+ */
 const figureContent = many(
   alt(
     attempt((ctx) => (label(ctx) === FAIL ? FAIL : null)),
@@ -3343,6 +4173,7 @@ const figureContent = many(
  * @see Text.Pandoc.Readers.LaTeX.figure'
  * @param {string} name
  * @param {boolean} sub
+ * @returns {BlockCommand}
  */
 function figureEnv(name, sub) {
   const figure = attempt((ctx) => {
@@ -3390,6 +4221,7 @@ function figureEnv(name, sub) {
  *
  * @see Text.Pandoc.Readers.LaTeX.alltt
  * @param {Blocks} bs
+ * @returns {Blocks}
  */
 function alltt(bs) {
   return walk(
@@ -3409,9 +4241,27 @@ function alltt(bs) {
   );
 }
 
-// Options as attributes: `firstnumber` as `startFrom`.
+/**
+ * Options as attributes: `firstnumber` as `startFrom`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.fancyverbEnv
+ * @see Text.Pandoc.Readers.LaTeX.mintedAttr
+ * @see Text.Pandoc.Readers.LaTeX.parseListingsOptions
+ * @param {KeyVals} options
+ * @returns {KeyVals}
+ */
 const renamedKvs = (options) =>
   options.map(([k, v]) => [k === 'firstnumber' ? 'startFrom' : k, v]);
+
+/**
+ * Options of code, none by default.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.fancyverbEnv
+ * @see Text.Pandoc.Readers.LaTeX.mintedAttr
+ * @see Text.Pandoc.Readers.LaTeX.inputListing
+ * @see Text.Pandoc.Readers.LaTeX.environments
+ * @type {Parser<KeyVals>}
+ */
 const optionalKeyvals = option([], keyvals);
 
 /**
@@ -3419,6 +4269,7 @@ const optionalKeyvals = option([], keyvals);
  *
  * @see Text.Pandoc.Readers.LaTeX.fancyverbEnv
  * @param {string} name
+ * @returns {BlockCommand}
  */
 function fancyverbEnv(name) {
   return (ctx, start) => {
@@ -3437,7 +4288,8 @@ function fancyverbEnv(name) {
  * listings' options as attributes: its label, line numbers and language.
  *
  * @see Text.Pandoc.Readers.LaTeX.parseListingsOptions
- * @param {[string, string][]} options
+ * @param {KeyVals} options
+ * @returns {Attr}
  */
 function parseListingsOptions(options) {
   const classes = [];
@@ -3450,7 +4302,14 @@ function parseListingsOptions(options) {
   return [ident, classes, renamedKvs(options)];
 }
 
-// `lstlisting`: code with listings' options.
+/**
+ * `lstlisting`: code with listings' options.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.environments
+ * @param {Context} ctx
+ * @param {number} start
+ * @returns {Blocks | typeof FAIL}
+ */
 function lstlisting(ctx, start) {
   const options = optionalKeyvals(ctx);
   if (options === FAIL) return FAIL;
@@ -3468,7 +4327,7 @@ function lstlisting(ctx, start) {
  * minted's options and language as attributes.
  *
  * @see Text.Pandoc.Readers.LaTeX.mintedAttr
- * @param {object} ctx
+ * @type {Parser<Attr>}
  */
 function mintedAttr(ctx) {
   const options = optionalKeyvals(ctx);
@@ -3483,7 +4342,14 @@ function mintedAttr(ctx) {
   return ['', classes, renamedKvs(options)];
 }
 
-/** @see Text.Pandoc.Readers.LaTeX.minted */
+/**
+ * `minted[options]{language}`: code.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.minted
+ * @param {Context} ctx
+ * @param {number} start
+ * @returns {Blocks | typeof FAIL}
+ */
 function minted(ctx, start) {
   const attr = mintedAttr(ctx);
   if (attr === FAIL) return FAIL;
@@ -3497,8 +4363,9 @@ function minted(ctx, start) {
  * `obeylines`: a paragraph, its line breaks hard, none at either end.
  *
  * @see Text.Pandoc.Readers.LaTeX.obeylines
- * @param {object} ctx
+ * @param {Context} ctx
  * @param {number} start
+ * @returns {Blocks | typeof FAIL}
  */
 function obeylines(ctx, start) {
   const ils = env('obeylines', inlines)(ctx);
@@ -3522,7 +4389,7 @@ function obeylines(ctx, start) {
  * An item of a list: what precedes `\item` dropped.
  *
  * @see Text.Pandoc.Readers.LaTeX.item
- * @param {object} ctx
+ * @type {Parser<Blocks>}
  */
 function item(ctx) {
   if (blocks(ctx) === FAIL || controlSeq('item')(ctx) === FAIL) return FAIL;
@@ -3533,7 +4400,7 @@ function item(ctx) {
  * An item of a description: its term in brackets, its blocks.
  *
  * @see Text.Pandoc.Readers.LaTeX.descItem
- * @param {object} ctx
+ * @type {Parser<[Inlines, Blocks[]]>}
  */
 function descItem(ctx) {
   if (optional(spaces1)(ctx) === FAIL) return FAIL;
@@ -3548,8 +4415,10 @@ function descItem(ctx) {
  * A list environment, its items read as in a list item.
  *
  * @see Text.Pandoc.Readers.LaTeX.listenv
+ * @template T
  * @param {string} name
- * @param {Parser<unknown>} p
+ * @param {Parser<T>} p
+ * @returns {Parser<T>}
  */
 function listenv(name, p) {
   return attempt((ctx) => {
@@ -3562,7 +4431,16 @@ function listenv(name, p) {
   });
 }
 
-// A list of `item`s made by `f`.
+/**
+ * A list environment: its items, each read by `itemParser`, made a list by `f`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.environments
+ * @template T
+ * @param {string} name
+ * @param {(items: T[], start: number, end: number) => Blocks} f
+ * @param {Parser<T>} itemParser
+ * @returns {BlockCommand}
+ */
 function listOf(name, f, itemParser) {
   const items = listenv(name, many(itemParser));
   return (ctx, start) => {
@@ -3571,6 +4449,13 @@ function listOf(name, f, itemParser) {
   };
 }
 
+/**
+ * A list's marker as an option gives it, such as `[(a)]`: its attributes; the
+ * default ones where it is no marker, logged as skipped.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.orderedList'
+ * @type {Parser<ListAttributes>}
+ */
 const markerSpec = (ctx) => {
   const from = ctx.state.at;
   if (symbol('[')(ctx) === FAIL) return FAIL;
@@ -3583,6 +4468,13 @@ const markerSpec = (ctx) => {
   skipped(ctx, `[${text}]`, from);
   return [1, DefaultStyle, DefaultDelim];
 };
+
+/**
+ * A `\setlength{\itemindent}{…}` before a list's items, if any.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.orderedList'
+ * @type {Parser<undefined>}
+ */
 const itemindent = optional(
   attempt((ctx) => {
     if (controlSeq('setlength')(ctx) === FAIL) return FAIL;
@@ -3592,6 +4484,14 @@ const itemindent = optional(
     return g === FAIL ? FAIL : braced(ctx);
   }),
 );
+
+/**
+ * A list's first number, one past what `\setcounter{enumi}{…}` sets: 1 without
+ * one, and where it sets no number, logged as skipped.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.orderedList'
+ * @type {Parser<number>}
+ */
 const setcounter = option(
   1,
   attempt((ctx) => {
@@ -3612,6 +4512,13 @@ const setcounter = option(
     return 1;
   }),
 );
+
+/**
+ * An `enumerate`'s items, to its `\end`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.orderedList'
+ * @type {Parser<Blocks[]>}
+ */
 const enumerateItems = listenv('enumerate', many(item));
 
 /**
@@ -3619,8 +4526,9 @@ const enumerateItems = listenv('enumerate', many(item));
  * `\setcounter`.
  *
  * @see Text.Pandoc.Readers.LaTeX.orderedList'
- * @param {object} ctx
+ * @param {Context} ctx
  * @param {number} start
+ * @returns {Blocks | typeof FAIL}
  */
 function orderedListEnv(ctx, start) {
   return attempt((c) => {
@@ -3637,8 +4545,25 @@ function orderedListEnv(ctx, start) {
   })(ctx);
 }
 
+/**
+ * A div's attributes for the language `l`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.blockquote
+ * @see Text.Pandoc.Readers.LaTeX.otherlanguageEnv
+ * @see Text.Pandoc.Readers.LaTeX.langEnvironment
+ * @param {Lang} l
+ * @returns {Attr}
+ */
 const langAttr = (l) => ['', [], [['lang', renderLang(l)]]];
 
+/**
+ * An `otherlanguage`'s language, null where babel does not know it, and its
+ * blocks, to its `\end`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.otherlanguageEnv
+ * @see Text.Pandoc.Readers.LaTeX.environments
+ * @type {Parser<[Lang | null, Blocks]>}
+ */
 const otherlanguageBody = env('otherlanguage', (ctx) => {
   if (skipopts(ctx) === FAIL) return FAIL;
   const name = braced(ctx);
@@ -3651,8 +4576,9 @@ const otherlanguageBody = env('otherlanguage', (ctx) => {
  * `otherlanguage`: a div in the language where babel knows it.
  *
  * @see Text.Pandoc.Readers.LaTeX.otherlanguageEnv
- * @param {object} ctx
+ * @param {Context} ctx
  * @param {number} start
+ * @returns {Blocks | typeof FAIL}
  */
 function otherlanguageEnv(ctx, start) {
   const read = otherlanguageBody(ctx);
@@ -3679,6 +4605,12 @@ function langEnvironment(name, start) {
   };
 }
 
+/**
+ * An environment's options, each as written.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.rawEnv
+ * @type {Parser<string[]>}
+ */
 const rawopts = many(rawopt);
 
 /**
@@ -3744,6 +4676,12 @@ function rawVerbEnv(name, start) {
 // ---------------------------------------------------------------------
 // Blocks
 
+/**
+ * One or more inlines, each one's own list.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.paragraph
+ * @type {Parser<Inlines[]>}
+ */
 const someInlines = many1(inline);
 
 /**
@@ -3759,7 +4697,20 @@ function paragraph(ctx) {
   return x.length === 0 ? [] : B.para(x, x[0].start, x.at(-1).end);
 }
 
+/**
+ * Spaces, newlines and comments: nothing.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.block
+ * @type {Parser<[]>}
+ */
 const skipSpaces = (ctx) => (spaces1(ctx) === FAIL ? FAIL : []);
+
+/**
+ * What a control sequence but `\begin` starts among blocks.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.block
+ * @type {Parser<Blocks>}
+ */
 const ctrlSeqBlock = alt(
   macroDef((t, start, end) => B.rawBlock('latex', t, start, end)),
   blockCommand,
@@ -3798,12 +4749,32 @@ export function block(ctx) {
   )(ctx);
 }
 
+/**
+ * Succeed before `\end{document}`.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.endOfDocument
+ * @type {Parser<undefined>}
+ */
 const endOfDocument = lookAhead(end_('document'));
+
+/**
+ * A group's end, or the document's, the group's macro table popped.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.groupedBlocks
+ * @type {Parser<Tok | undefined>}
+ */
 const groupEnd = alt(egroup, (ctx) => {
   if (endOfDocument(ctx) === FAIL) return FAIL;
   popGroupMacros(ctx);
   return undefined;
 });
+
+/**
+ * The blocks to a group's end, each one's own list.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.groupedBlocks
+ * @type {Parser<Blocks[]>}
+ */
 const toGroupEnd = manyTill(block, groupEnd);
 
 /**
@@ -3819,9 +4790,17 @@ const groupedBlocks = attempt((ctx) => {
   return bs === FAIL ? FAIL : bs.flat();
 });
 
+/**
+ * Each block's own list: one may give none, or several.
+ *
+ * @see Text.Pandoc.Readers.LaTeX.blocks
+ * @type {Parser<Blocks[]>}
+ */
 const manyBlocks = many(block);
 
 /**
+ * Zero or more blocks, joined.
+ *
  * @see Text.Pandoc.Readers.LaTeX.blocks
  * @type {Parser<Blocks>}
  */
