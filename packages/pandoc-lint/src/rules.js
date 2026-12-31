@@ -2,6 +2,8 @@
 // misread (`misreads.js`). Rule ids are the types in kebab case; Pandoc's
 // INFO messages are `info`, off unless asked for.
 
+/** @typedef {import('./openers.js').Repair} Repair */
+
 /**
  * What a rule reads a message against: where an offset is, as
  * `path:line:column`; the source's text between two offsets; and the
@@ -41,6 +43,12 @@
  * @property {{}} SkippedContent
  * @property {{block: string, escaped: string}} BlockInParagraph The block a
  *   paragraph swallows, `div fence`, and its marker, written as text.
+ * @property {{escaped: string, first: boolean, repair: Repair}} DivOpenerAsText
+ *   An opening fence, written as text; whether its line starts the paragraph;
+ *   and the line that was meant.
+ * @property {{name: string, escaped: string, repair: Repair | null}} DivOpenerAsClass
+ *   The class Pandoc reads; the fence, written as text; and the line that was
+ *   meant, null where unknown.
  * @property {{colons: number, opener: {colons: number, start: number, end: number}}} DivFenceLength
  *   A closing fence's length, and the fence it closes.
  * @property {{label: string, kind: 'link' | 'image'}} UndefinedReference
@@ -88,6 +96,111 @@ const defineIn = (read, definition) =>
         see: 'https://keystone.knight-owl.dev/shortcuts/writing-shortcuts/#how-a-template-is-read',
       }
     : { remedy: `Define it, as ${definition}, in any file of the manuscript.` };
+
+/**
+ * The remedy for a block in a span template, which holds one paragraph.
+ *
+ * @param {Read} read
+ * @param {string} escaped Its marker, written as text.
+ * @returns {string}
+ */
+const escapeInSpan = (read, escaped) =>
+  `A span is one paragraph: write ${read.written(escaped)} instead.`;
+
+/**
+ * The remedy for a block read as paragraph text: `remedy`, or its marker
+ * escaped where text is meant, as in a span's one paragraph.
+ *
+ * @param {Read} read
+ * @param {string} remedy
+ * @param {string} escaped
+ * @returns {string}
+ */
+const orAsText = (read, remedy, escaped) =>
+  read.template === 'span'
+    ? escapeInSpan(read, escaped)
+    : `${remedy}; if it is meant as text, write ${read.written(escaped)} instead.`;
+
+// What to do about an opening line that can be read as more than one.
+const UNCLEAR = {
+  braces: 'close its braces after its last attribute',
+  value:
+    'put a value of more than one word in quotes, and spaces, not commas, between attributes',
+};
+
+/**
+ * What to do about an opening line: the one to write, and what becomes of an
+ * indent and of the text after it.
+ *
+ * @param {Read} read
+ * @param {Repair} repair
+ * @returns {string}
+ */
+const mend = (read, { line, unclear, indented, trailing, closed }) =>
+  [
+    line === null
+      ? UNCLEAR[unclear ?? 'braces']
+      : `write ${read.written(line)}`,
+    indented &&
+      ' and line it and its closing fence up with the text around them',
+    trailing && ' and move the text after it to the next line',
+    closed && ', with the closing fence on a line of its own',
+  ]
+    .filter(Boolean)
+    .join('');
+
+/**
+ * `text`, as a sentence starts.
+ *
+ * @param {string} text
+ * @returns {string}
+ */
+const sentence = (text) => text[0].toUpperCase() + text.slice(1);
+
+// Why a line that looks right isn't.
+const NO_BREAK = 'Pandoc reads a no-break space as part of a word.';
+
+// Why a class such as `2col` can't follow a dot, nor `a/b` a hash.
+const MARKS =
+  'A dot or a hash takes letters, digits, hyphens, underscores, colons and periods, and a dot a letter first.';
+
+/**
+ * Why Pandoc reads an opening line as text.
+ *
+ * @param {Repair} repair
+ * @returns {string}
+ */
+function whyText({ byKey, trailing, noBreak }) {
+  if (byKey && !trailing) return MARKS;
+  if (noBreak) return NO_BREAK;
+  return 'A div opens with no indent of its own, then one word after its colons, or .class, #id and key=value in one pair of braces, and nothing more.';
+}
+
+/**
+ * Why Pandoc reads an opening line as the class `name`.
+ *
+ * @param {string} name
+ * @param {Repair | null} repair
+ * @returns {string}
+ */
+function whyClass(name, repair) {
+  if (repair?.byKey) return MARKS;
+  if (name.includes('\u00a0')) return NO_BREAK;
+  return 'Without braces Pandoc can read, the word after the colons is the class, as written.';
+}
+
+/**
+ * The remedy for an opening line read as a class; empty where none is known.
+ *
+ * @param {Read} read
+ * @param {Repair | null} repair
+ * @param {string} escaped
+ * @returns {string}
+ */
+function asClass(read, repair, escaped) {
+  if (read.template === 'span') return escapeInSpan(read, escaped);
+  return repair === null ? '' : `${sentence(mend(read, repair))}.`;
+}
 
 // The characters TeX escapes with a backslash alone.
 const ESCAPED = new Set('&#%$_{}');
@@ -241,10 +354,33 @@ export const RULES = {
     callouts: (msg, read) => ({
       problem: `${msg.block} is read as paragraph text`,
       because: `A paragraph runs on to the next blank line: a ${msg.block} on the line after its text is part of it.`,
-      remedy:
-        read.template === 'span'
-          ? `A span is one paragraph: write ${read.written(msg.escaped)} instead.`
-          : `Put a blank line before it; if it is meant as text, write ${read.written(msg.escaped)} instead.`,
+      remedy: orAsText(read, 'Put a blank line before it', msg.escaped),
+    }),
+  },
+  DivOpenerAsText: {
+    rule: 'div-opener-as-text',
+    severity: 'error',
+    // As a block in a paragraph is.
+    spanSeverity: 'warn',
+    callouts: ({ escaped, first, repair }, read) => ({
+      problem: 'div fence is read as text',
+      because: whyText(repair),
+      remedy: orAsText(
+        read,
+        first
+          ? sentence(mend(read, repair))
+          : `Put a blank line before it and ${mend(read, repair)}`,
+        escaped,
+      ),
+    }),
+  },
+  DivOpenerAsClass: {
+    rule: 'div-opener-as-class',
+    severity: 'warn',
+    callouts: ({ name, escaped, repair }, read) => ({
+      problem: `div's class is read as ${name}`,
+      because: whyClass(name, repair),
+      remedy: asClass(read, repair, escaped),
     }),
   },
   DivFenceLength: {

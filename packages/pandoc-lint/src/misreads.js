@@ -1,12 +1,14 @@
 // What Pandoc reads other than as written, and logs nothing of: a block
-// a paragraph swallows, and a div's closing fence that pairs with another
-// opener than its length shows. Found in the parser's read, so Pandoc's
-// rules decide, not a pattern.
+// a paragraph swallows, a div's opening line read as text or as another class,
+// and a div's closing fence that pairs with another opener than its length
+// shows. Found in the parser's read, so Pandoc's rules decide, not a pattern.
 
 import { readMarkdown } from '@knight-owl-llc/pandoc-parser';
+import { readAsClass, readAsText } from './openers.js';
 
 /** @typedef {import('@knight-owl-llc/pandoc-parser').Content} Content */
 /** @typedef {import('@knight-owl-llc/pandoc-parser').Node} Node */
+/** @typedef {import('./openers.js').ReadOptions} ReadOptions */
 
 /**
  * A misread, as the log's messages are: its type, span and fields.
@@ -19,6 +21,13 @@ import { readMarkdown } from '@knight-owl-llc/pandoc-parser';
  * and back out.
  *
  * @typedef {{text: string, inner: (offset: number) => number, outer: (offset: number) => number}} View
+ */
+
+/**
+ * A line of a paragraph: its text, where it starts in the view's text, and
+ * whether it is the paragraph's first.
+ *
+ * @typedef {{line: string, from: number, first: boolean}} Line
  */
 
 /**
@@ -37,10 +46,20 @@ import { readMarkdown } from '@knight-owl-llc/pandoc-parser';
 
 /**
  * What a walk of the read collects: the misreads found, and the lines to read
- * alone; and where the divs never closed start.
+ * alone; where the divs never closed start; the text, and how it was read; and
+ * whether the walk is in a table's caption.
  *
- * @typedef {{out: Misread[], unclosed: Set<number>, candidates: Candidate[]}} Found
+ * @typedef {{out: Misread[], unclosed: Set<number>, candidates: Candidate[], options: ReadOptions, text: string, caption?: boolean}} Found
  */
+
+/**
+ * What the problem calls a div's fence, and the marker of the line `s` opening
+ * with one, escaped.
+ *
+ * @param {string} s
+ * @returns {[string, string]}
+ */
+const fenceMarker = (s) => ['div fence', s.replace(/^(:+).*/s, '\\$1')];
 
 /**
  * The blocks a paragraph swallows: the name the problem gives each, and the
@@ -51,10 +70,7 @@ import { readMarkdown } from '@knight-owl-llc/pandoc-parser';
  * @type {Record<string, (s: string) => [string, string] | undefined>}
  */
 const SWALLOWED = {
-  Div: (s) =>
-    s.startsWith(':')
-      ? ['div fence', s.replace(/^(:+).*/s, '\\$1')]
-      : ['div', '\\<'],
+  Div: (s) => (s.startsWith(':') ? fenceMarker(s) : ['div', '\\<']),
   CodeBlock: (s) => {
     const fence = /^(`{3,}|~{3,})/.exec(s)?.[0];
     if (fence === undefined) return undefined;
@@ -70,6 +86,9 @@ const SWALLOWED = {
 // a list's number or letter. A line that starts otherwise is not read.
 const OPENS = /^\s*(?:[:~#>*+\-(<@]|\d|[A-Za-z]{1,4}[.)])/;
 
+// A note's label, and the space after it.
+const LABEL = /\[\^[^\]\s]+\]:[ \t]*$/;
+
 // Inlines a line may start inside of without being one.
 const FLAT = new Set(['Str', 'Space', 'SoftBreak', 'LineBreak']);
 
@@ -78,7 +97,7 @@ const FLAT = new Set(['Str', 'Space', 'SoftBreak', 'LineBreak']);
  *
  * @param {{blocks: Node[], log: {type: string, start: number}[]}} doc
  * @param {string} text
- * @param {{tabStop?: number, extensions?: string[]}} options
+ * @param {ReadOptions} options
  * @returns {Misread[]}
  */
 export function misreads(doc, text, options) {
@@ -92,7 +111,7 @@ export function misreads(doc, text, options) {
     outer: (offset) => offset,
   };
   const candidates = [];
-  visit(doc.blocks, top, [], { out, unclosed, candidates });
+  visit(doc.blocks, top, [], { out, unclosed, candidates, options, text });
   out.push(...readAlone(candidates, options));
   return out;
 }
@@ -108,7 +127,7 @@ const APART = '\n\n:::\n\n</div>\n\n';
  * blank line.
  *
  * @param {Candidate[]} candidates
- * @param {{tabStop?: number, extensions?: string[]}} options
+ * @param {ReadOptions} options
  * @returns {Misread[]}
  */
 function readAlone(candidates, options) {
@@ -176,21 +195,72 @@ function report(out, c, block) {
  */
 function visit(blocks, view, open, at) {
   for (const block of blocks) {
-    if (block?.t === 'Para' || block?.t === 'Plain') swallowed(block, view, at);
-    if (block?.t === 'Div') {
-      const fence = fenceOf(block, view, open);
-      if (fence !== null) closerOf(block, fence, view, at);
-      const inside = fence === null ? open : [...open, fence];
-      children(block.c, view, inside, at);
-    } else if (block?.t === 'Figure') {
-      // A lone image's figure: its caption is the alt text, read inside
-      // the image, where its body reads it.
-      children(block.c[2], view, open, at);
-    } else if (block?.t !== undefined) {
-      children(block.c, view, open, at);
+    if (block?.t === undefined) continue;
+    inLines(block, view, at);
+    const fence = block.t === 'Div' ? fenceOf(block, view, open) : null;
+    if (fence !== null) {
+      openerAsClass(block, fence, view, at);
+      closerOf(block, fence, view, at);
     }
+    descend(block, view, fence === null ? open : [...open, fence], at);
   }
 }
+
+/**
+ * Collect the misreads in the lines of a paragraph or heading.
+ *
+ * @param {Node} block
+ * @param {View} view
+ * @param {Found} at
+ */
+function inLines(block, view, at) {
+  if (block.t === 'Para' || block.t === 'Plain') {
+    for (const line of linesOf(block, view)) {
+      const reported = openerAsText(block, line, view, at);
+      if (!line.first && !reported) swallowed(line, view, at);
+    }
+  } else if (block.t === 'Header') {
+    // A line under an opener's makes a heading of it.
+    const [line] = linesOf(block, view);
+    if (line !== undefined) openerAsText(block, line, view, at);
+  }
+}
+
+/**
+ * Visit what a block holds.
+ *
+ * @param {Node} block
+ * @param {View} view
+ * @param {Fence[]} open
+ * @param {Found} at
+ */
+function descend(block, view, open, at) {
+  if (block.t === 'Note' && isInline(block, view)) {
+    // Its lines open no block, and no blank line fits there; a footnote in it
+    // has lines of its own.
+    for (const para of block.c) children(para.c, view, open, at);
+  } else if (block.t === 'Note') {
+    children(block.c, view, open, { ...at, caption: false });
+  } else if (block.t === 'Figure') {
+    // A lone image's figure: its caption is the alt text, read inside
+    // the image, where its body reads it.
+    children(block.c[2], view, open, at);
+  } else if (block.t === 'Table') {
+    // Only its caption is walked, which holds no div.
+    children(block.c, view, open, { ...at, caption: true });
+  } else {
+    children(block.c, view, open, at);
+  }
+}
+
+/**
+ * Whether a note is written in the text, `^[note]`.
+ *
+ * @param {Node} note
+ * @param {View} view
+ * @returns {boolean}
+ */
+const isInline = (note, view) => view.text[view.inner(note.start)] === '^';
 
 /**
  * Visit each block list among `value`'s, in its contents' view where it has
@@ -220,41 +290,141 @@ function children(value, view, open, at) {
 }
 
 /**
- * Collect each line of a paragraph after its first that might open a block, for
- * `readAlone` to read as a blank line before it would have it read.
+ * The lines of a paragraph, each whole though the paragraph may end within it,
+ * but those that start inside an inline.
  *
  * @param {Node} para
  * @param {View} view
- * @param {Found} at
+ * @returns {Line[]}
  */
-function swallowed(para, view, { candidates }) {
-  const from = view.inner(para.start);
+function linesOf(para, view) {
+  const start = view.inner(para.start);
   const to = view.inner(para.end);
   const spans = inlineSpans(para.c);
-  for (
-    let nl = view.text.indexOf('\n', from);
-    nl !== -1 && nl + 1 < to;
-    nl = view.text.indexOf('\n', nl + 1)
-  ) {
-    const lineStart = nl + 1;
-    const start = view.outer(lineStart);
-    if (spans.some(([s, e]) => s < start && start < e)) continue;
-    const lineEnd = view.text.indexOf('\n', lineStart);
-    const line = view.text.slice(lineStart, lineEnd === -1 ? to : lineEnd);
-    if (!OPENS.test(line)) continue;
-    const fence = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
-    const rest =
-      fence === undefined ? null : fenced(view.text, lineStart, fence);
-    // An unclosed fence is paragraph text after a blank line too.
-    if (rest === '') continue;
-    candidates.push({
-      line,
-      start,
-      end: view.outer(lineStart + line.length),
-      rest,
-    });
+  const lines = [];
+  for (let from = start; from < to; ) {
+    const nl = view.text.indexOf('\n', from);
+    const lineEnd = nl === -1 ? to : nl;
+    const at = view.outer(from);
+    if (from === start || !spans.some(([s, e]) => s < at && at < e)) {
+      const line = view.text.slice(from, lineEnd);
+      lines.push({ line, from, first: from === start });
+    }
+    from = lineEnd + 1;
   }
+  return lines;
 }
+
+/**
+ * Collect a line that might open a block, for `readAlone` to read as a blank
+ * line before it would have it read.
+ *
+ * @param {Line} at A line past its paragraph's first.
+ * @param {View} view
+ * @param {Found} found
+ */
+function swallowed({ line, from }, view, { candidates }) {
+  if (!OPENS.test(line)) return;
+  const fence = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
+  const rest = fence === undefined ? null : fenced(view.text, from, fence);
+  // An unclosed fence is paragraph text after a blank line too.
+  if (rest === '') return;
+  const [start, end] = [view.outer(from), view.outer(from + line.length)];
+  candidates.push({ line, start, end, rest });
+}
+
+/**
+ * What is before `offset` on its line.
+ *
+ * @param {string} text
+ * @param {number} offset
+ * @returns {string}
+ */
+const lineBefore = (text, offset) =>
+  text.slice(text.lastIndexOf('\n', offset - 1) + 1, offset);
+
+/**
+ * Collect a line meant to open a div that opens none, even after a blank line.
+ *
+ * @param {Node} para
+ * @param {Line} at
+ * @param {View} view
+ * @param {Found} found
+ * @returns {boolean} Whether it did.
+ */
+function openerAsText(para, at, view, found) {
+  if (!mayOpenDiv(para, at, view, found)) return false;
+  const { line, from, first } = at;
+  const after = view.text.slice(from + line.length, view.inner(para.end));
+  const opening = indentOf(view.text, from) + line;
+  const repair = readAsText(opening, after, found.options);
+  if (repair === null) return false;
+  const [start, end] = spanOf(line, from, view);
+  const [, escaped] = fenceMarker(line.trimStart());
+  const type = 'DivOpenerAsText';
+  found.out.push({ type, start, end, escaped, first, repair });
+  return true;
+}
+
+/**
+ * Whether a div could open on a line: not in a table's caption, on the line of
+ * a note's label, or on one that goes on past the paragraph, as to an HTML tag.
+ *
+ * @param {Node} para
+ * @param {Line} at
+ * @param {View} view
+ * @param {Found} found
+ * @returns {boolean}
+ */
+function mayOpenDiv(para, { line, from }, view, { text, caption }) {
+  const [start] = spanOf(line, from, view);
+  const past = line.slice(view.inner(para.end) - from);
+  return !caption && !LABEL.test(lineBefore(text, start)) && past.trim() === '';
+}
+
+/**
+ * The indent before `offset`; empty where other text is before it.
+ *
+ * @param {string} text
+ * @param {number} offset
+ * @returns {string}
+ */
+function indentOf(text, offset) {
+  const before = lineBefore(text, offset);
+  return before.trim() === '' ? before : '';
+}
+
+/**
+ * Collect a div whose bare class was meant as attributes.
+ *
+ * @param {Node} div
+ * @param {Fence} fence
+ * @param {View} view
+ * @param {Found} found
+ */
+function openerAsClass(div, fence, view, { out, options }) {
+  const from = view.inner(div.start);
+  const line = view.text.slice(from, view.inner(fence.end));
+  const after = view.text.slice(view.inner(fence.end), view.inner(div.end));
+  const misread = readAsClass(line, after, div.c[0], options);
+  if (misread === null) return;
+  const [start, end] = spanOf(line, from, view);
+  const [, escaped] = fenceMarker(line);
+  out.push({ type: 'DivOpenerAsClass', start, end, escaped, ...misread });
+}
+
+/**
+ * Where a line's text is in the source, the space around it aside.
+ *
+ * @param {string} line
+ * @param {number} from Where the line starts, in the view's text.
+ * @param {View} view
+ * @returns {[number, number]}
+ */
+const spanOf = (line, from, view) => [
+  view.outer(from + line.search(/\S/)),
+  view.outer(from + line.trimEnd().length),
+];
 
 /**
  * The text from a fence at `from` through the line closing it, a fence of its

@@ -232,11 +232,13 @@ function merged(read) {
  *
  * @param {string} text
  * @param {import('yaml').Scalar.Parsed & {value: string}} markdown
- * @returns {{line: number, column: number, indent?: number, pinned?: boolean, doubleQuoted?: boolean}}
+ * @returns {{line: number, column: number, indent?: number, pinned?: boolean, quote?: '"' | "'"}}
  *   `lintSnippet`'s options.
  */
 function placement(text, markdown) {
-  const doubleQuoted = markdown.type === 'QUOTE_DOUBLE';
+  /** @type {Record<string, '"' | "'" | undefined>} */
+  const quotes = { QUOTE_DOUBLE: '"', QUOTE_SINGLE: "'" };
+  const quote = quotes[markdown.type ?? ''];
   const [start, end] = markdown.range;
   if (markdown.type === 'BLOCK_LITERAL') {
     const contentStart = text.indexOf('\n', start) + 1;
@@ -252,8 +254,8 @@ function placement(text, markdown) {
   const written = text.slice(start + quoted, end - quoted);
   const at = lineAndColumn(text, start);
   return !written.includes('\n') && written === markdown.value
-    ? { ...at, column: at.column + quoted, doubleQuoted }
-    : { ...at, pinned: true, doubleQuoted };
+    ? { ...at, column: at.column + quoted, quote }
+    : { ...at, pinned: true, quote };
 }
 
 /**

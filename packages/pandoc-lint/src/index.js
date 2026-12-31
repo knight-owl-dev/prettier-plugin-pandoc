@@ -88,13 +88,13 @@ export { lintShortcuts } from './shortcuts.js';
  * How a shortcut's template is read: the reader's extensions changed, as
  * Pandoc's `+name` and `-name`; which template it is, read on its own;
  * whether its lines are not the file's, so that all of it is at its start;
- * and whether it is a double-quoted scalar, which writes a backslash twice.
+ * and the quote around its scalar, which escapes that quote in it.
  *
  * @typedef {object} TemplateOptions
  * @property {string[]} [extensions]
  * @property {'body' | 'span'} [template]
  * @property {boolean} [pinned]
- * @property {boolean} [doubleQuoted]
+ * @property {'"' | "'"} [quote]
  */
 
 /**
@@ -320,7 +320,7 @@ function diagnose(
     sources,
     template,
     pinned = false,
-    doubleQuoted = false,
+    quote,
     info = false,
     noMetadata = false,
     encodings = [],
@@ -362,8 +362,7 @@ function diagnose(
     definitions: doc.definitions,
     firstWithId: (id, before) => firstWithId(doc.blocks, id, before),
     toKey,
-    written: (markdown) =>
-      doubleQuoted ? markdown.replaceAll('\\', '\\\\') : markdown,
+    written: (markdown) => inScalar(markdown, quote),
     ...how,
   };
   const seen = new Set();
@@ -386,6 +385,20 @@ function diagnose(
     out.push(diagnostic(rule, known, read, place, text, how));
   }
   return { doc, diagnostics: out };
+}
+
+/**
+ * `markdown` as its YAML scalar writes it: a backslash escapes in double
+ * quotes, and a quote is doubled in single ones.
+ *
+ * @param {string} markdown
+ * @param {'"' | "'" | undefined} quote The quote around the scalar, if any.
+ * @returns {string}
+ */
+function inScalar(markdown, quote) {
+  if (quote === '"') return markdown.replace(/[\\"]/g, '\\$&');
+  if (quote === "'") return markdown.replaceAll("'", "''");
+  return markdown;
 }
 
 /**

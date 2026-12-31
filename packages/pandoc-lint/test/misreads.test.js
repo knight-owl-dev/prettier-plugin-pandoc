@@ -1,6 +1,7 @@
 // Misreads: a block a paragraph swallows, found where Pandoc reads the line
 // as text and the fix, a blank line before it, makes Pandoc read otherwise;
-// a closing fence whose length pairs it with another opener than Pandoc's.
+// a div's opening line read as text or as another class, where Pandoc reads
+// the line the remedy gives as the div meant; a closing fence whose length pairs it with another opener than Pandoc's.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -8,7 +9,7 @@ import {
   pandocAst,
   TAB_STOPS,
 } from '../../pandoc-parser/test/helpers/oracle.js';
-import { lint } from '../src/index.js';
+import { lint, lintSnippet } from '../src/index.js';
 
 // Each: the text, the problem at each line it reports, the text fixed,
 // and the marker the first's remedy escapes.
@@ -202,5 +203,618 @@ for (const [name, [text, lines]] of Object.entries(FENCES)) {
       .filter((d) => d.rule === 'div-fence-length')
       .map((d) => d.line);
     assert.deepEqual(found, lines);
+  });
+}
+
+/** @typedef {[string, string[], [string, string][]]} Attr */
+
+// Each: an opening line Pandoc reads as text, the one the remedy gives, and
+// the attributes Pandoc reads from that.
+/** @type {Record<string, [string, string, Attr]>} */
+const AS_TEXT = {
+  'attributes after a word': [
+    '::: align {style=right}',
+    '::: {.align style=right}',
+    ['', ['align'], [['style', 'right']]],
+  ],
+  'attributes without braces': [
+    '::: align style="far right"',
+    '::: {.align style="far right"}',
+    ['', ['align'], [['style', 'far right']]],
+  ],
+  'classes without braces': [
+    '::: .a .b #c',
+    '::: {.a .b #c}',
+    ['c', ['a', 'b'], []],
+  ],
+  'two pairs of braces, and colons after': [
+    '::::{.a}{b=c} ::::',
+    ':::: {.a b=c}',
+    ['', ['a'], [['b', 'c']]],
+  ],
+  'braces never closed': [
+    '::: {.a b=c',
+    '::: {.a b=c}',
+    ['', ['a'], [['b', 'c']]],
+  ],
+  'a class no dot can write': [
+    '::: {.2col b=c}',
+    '::: {class=2col b=c}',
+    ['', ['2col'], [['b', 'c']]],
+  ],
+  'a word and a spaced equals sign in braces': [
+    '::: {.note warning title = "x"}',
+    '::: {.note .warning title="x"}',
+    ['', ['note', 'warning'], [['title', 'x']]],
+  ],
+  'commas between attributes': [
+    '::: {.note, .warning, a=b, c=d}',
+    '::: {.note .warning a=b c=d}',
+    [
+      '',
+      ['note', 'warning'],
+      [
+        ['a', 'b'],
+        ['c', 'd'],
+      ],
+    ],
+  ],
+  'colons against a pair': [
+    '::: a b=c:::',
+    '::: {.a b=c}',
+    ['', ['a'], [['b', 'c']]],
+  ],
+  'quotes Pandoc takes as text': [
+    '::: a {b=“it’s c” d=„e f“ g=«h i»}',
+    '::: {.a b="it’s c" d="e f" g="h i"}',
+    [
+      '',
+      ['a'],
+      [
+        ['b', 'it’s c'],
+        ['d', 'e f'],
+        ['g', 'h i'],
+      ],
+    ],
+  ],
+  'a value of two words, and one after a space': [
+    '::: a {b=c d e= 50%}',
+    '::: {.a b="c d" e=50%}',
+    [
+      '',
+      ['a'],
+      [
+        ['b', 'c d'],
+        ['e', '50%'],
+      ],
+    ],
+  ],
+  'an empty value, then a class': [
+    '::: a {b= .c d=\\ e}',
+    '::: {.a b= .c d=\\ e}',
+    [
+      '',
+      ['a', 'c'],
+      [
+        ['b', ''],
+        ['d', ' e'],
+      ],
+    ],
+  ],
+  'escaped quotes, an apostrophe and a dash': [
+    '::: a {b="\\"c\\"" d=it\'s -}',
+    '::: {.a b="\\"c\\"" d=it\'s -}',
+    [
+      '',
+      ['a', 'unnumbered'],
+      [
+        ['b', '"c"'],
+        ['d', "it's"],
+      ],
+    ],
+  ],
+  'text after braces, and a closing fence': [
+    '::: {.note} Title :::',
+    '::: {.note}',
+    ['', ['note'], []],
+  ],
+  'an identifier no hash can write': [
+    '::: {#fig:a/b .c}',
+    '::: {id=fig:a/b .c}',
+    ['fig:a/b', ['c'], []],
+  ],
+  'text after braces': [
+    '::: {.note} A *title*',
+    '::: {.note}',
+    ['', ['note'], []],
+  ],
+  'text after braces, with braces and colons of its own': [
+    '::: {.note a="{b} c"} Title [x]{.y} :::',
+    '::: {.note a="{b} c"}',
+    ['', ['note'], [['a', '{b} c']]],
+  ],
+  'text after braces, against them': [
+    '::: {.note}Title',
+    '::: {.note}',
+    ['', ['note'], []],
+  ],
+  'text after braces, written as attributes': [
+    '::: {.note} #5 E=mc2',
+    '::: {.note}',
+    ['', ['note'], []],
+  ],
+  'text after a word and braces': [
+    '::: a {.b} Title',
+    '::: {.a .b}',
+    ['', ['a', 'b'], []],
+  ],
+  'attributes against a quoted value': [
+    '::: a {b="c",d="e".f}',
+    '::: {.a b="c" d="e" .f}',
+    [
+      '',
+      ['a', 'f'],
+      [
+        ['b', 'c'],
+        ['d', 'e'],
+      ],
+    ],
+  ],
+  'a pair, then one with a spaced equals sign': [
+    '::: {.a b=50% c = "d"}',
+    '::: {.a b=50% c="d"}',
+    [
+      '',
+      ['a'],
+      [
+        ['b', '50%'],
+        ['c', 'd'],
+      ],
+    ],
+  ],
+  'numbers after a space': [
+    '::: {.a b= .5 c= -5px d= 1}',
+    '::: {.a b=.5 c=-5px d=1}',
+    [
+      '',
+      ['a'],
+      [
+        ['b', '.5'],
+        ['c', '-5px'],
+        ['d', '1'],
+      ],
+    ],
+  ],
+  'semicolons between attributes': [
+    '::: {.a; .b; c=d; e="f";}',
+    '::: {.a .b c=d e="f"}',
+    [
+      '',
+      ['a', 'b'],
+      [
+        ['c', 'd'],
+        ['e', 'f'],
+      ],
+    ],
+  ],
+  'an identifier against a word': [
+    '::: a#b {c=d}',
+    '::: {.a #b c=d}',
+    ['b', ['a'], [['c', 'd']]],
+  ],
+  'a value of words, over a dash': [
+    '::: {.a b=Hello world - again c=d}',
+    '::: {.a b="Hello world - again" c=d}',
+    [
+      '',
+      ['a'],
+      [
+        ['b', 'Hello world - again'],
+        ['c', 'd'],
+      ],
+    ],
+  ],
+  'commas against pairs without quotes': [
+    '::: {.a,b=50%,c="d e",f=1,2,.g}',
+    '::: {.a b=50% c="d e" f=1,2 .g}',
+    [
+      '',
+      ['a', 'g'],
+      [
+        ['b', '50%'],
+        ['c', 'd e'],
+        ['f', '1,2'],
+      ],
+    ],
+  ],
+  'curly quotes without braces': [
+    '::: a b=“c d”',
+    '::: {.a b="c d"}',
+    ['', ['a'], [['b', 'c d']]],
+  ],
+  'text after two pairs of braces': [
+    '::: {.a} {b=c} Title',
+    '::: {.a b=c}',
+    ['', ['a'], [['b', 'c']]],
+  ],
+  'text after empty braces': ['::: {} Title', '::: {}', ['', [], []]],
+  'text after a class no dot can write': [
+    '::: {.2col} Title',
+    '::: {class=2col}',
+    ['', ['2col'], []],
+  ],
+};
+
+// Each: an opening line, the class Pandoc reads from it, the line the remedy
+// gives, and the attributes Pandoc reads from that.
+/** @type {Record<string, [string, string, string, Attr]>} */
+const AS_CLASS = {
+  'a dot without braces': ['::: .a', '.a', '::: {.a}', ['', ['a'], []]],
+  'a hash without braces': ['::: #a', '#a', '::: {#a}', ['a', [], []]],
+  'a pair without braces': [
+    '::: a=b',
+    'a=b',
+    '::: {a=b}',
+    ['', [], [['a', 'b']]],
+  ],
+  'braces on a word': [
+    '::: a{.b}',
+    'a{.b}',
+    '::: {.a .b}',
+    ['', ['a', 'b'], []],
+  ],
+  'braces on a word, and colons against them': [
+    '::: a{.b}:::',
+    'a{.b}:::',
+    '::: {.a .b}',
+    ['', ['a', 'b'], []],
+  ],
+  'colons against a word': [
+    ':::note:::',
+    'note:::',
+    '::: {.note}',
+    ['', ['note'], []],
+  ],
+  'commas between classes': [
+    '::: {.a,.b}',
+    '{.a,.b}',
+    '::: {.a .b}',
+    ['', ['a', 'b'], []],
+  ],
+  'a no-break space before braces': [
+    ':::\u00a0{.a}',
+    '\u00a0{.a}',
+    '::: {.a}',
+    ['', ['a'], []],
+  ],
+  'an identifier no hash can write, alone': [
+    '::: #a/b',
+    '#a/b',
+    '::: {id=a/b}',
+    ['a/b', [], []],
+  ],
+  'a class no dot can write, alone': [
+    '::: {.2col}',
+    '{.2col}',
+    '::: {class=2col}',
+    ['', ['2col'], []],
+  ],
+};
+
+// Each: an opening line that is what it was meant to be, or prose.
+const OPENERS = {
+  'a word': '::: a',
+  'a word with a dot in it': '::: a.b',
+  'a word starting with a digit': '::: 2col',
+  braces: '::: {.a b=c}',
+  'a class of marks, in braces': '::: {class=".a"}',
+  'braces over two lines': '::: {.a\nb=c}',
+  'empty braces': '::: {}',
+  'prose with braces': '::: opens a div, as in {.a}',
+  'a word, then text': '::: note Title',
+  'a word, then text after a dash': '::: note - Title',
+  'a word, then an ellipsis': '::: note ...',
+  'a pair, then text': '::: a b=c Title here',
+  'a word, then words in braces, then text': '::: divs {like this} are',
+  'a colon for an equals sign': '::: {.a width:50%}',
+  'an indented ellipsis': '  ::: ...',
+  'one HTML element to a line': '<div>::: {.a} b</div>',
+  'a word, then a number': '::: closes #12',
+  'an apostrophe, in braces over two lines': "Text\n::: {.a\nb=it's}",
+  'a line in an inline note': 'x^[t\n::: a {b=c}\nq]',
+  "a note's first line": 'x[^1]\n\n[^1]: ::: a {b=c}',
+  'code but for a blank line': 'Text\n        ::: a {b=c}',
+  "a table's cell": '| a |\n|---|\n| ::: a {b=c} |',
+  'a value with braces in it': '::: {.a b={2} c={3}}',
+  'a class that is a brace': '::: {class="{"}',
+  "a table's caption": '| a |\n|---|\n| b |\n\nTable: ::: a {b=c}',
+  "a note's first line, in a list": '- [^1]: ::: a {b=c}\n\nx[^1]',
+  'text after a raw format': '::: {=html} text',
+  'prose with an equals sign': '::: a = b',
+  'colons later in a line': 'A fence is ::: a {b=c}',
+  'an escaped fence': '\\::: a {b=c}',
+  'a code sample': '~~~\n::: a {b=c}\n~~~',
+};
+
+/**
+ * A div opened by `line`, or what Pandoc makes of it.
+ *
+ * @param {string} line
+ * @returns {string}
+ */
+const divOf = (line) => `${line}\n\ntext\n\n:::\n`;
+
+/**
+ * What the lint says of a div's opening line.
+ *
+ * @param {string} text
+ * @param {number} tabStop
+ * @returns {import('../src/index.js').Diagnostic[]}
+ */
+const openers = (text, tabStop) =>
+  lint([{ path: 'a.md', text }], { tabStop }).filter((d) =>
+    d.rule.startsWith('div-opener-'),
+  );
+
+for (const tabStop of TAB_STOPS) {
+  for (const [name, [line, fixed, attr]] of Object.entries(AS_TEXT)) {
+    test(`an opener read as text: ${name} (tab stop ${tabStop})`, () => {
+      assert.equal(pandocAst(divOf(line), tabStop).blocks[0].t, 'Para');
+      const [d, ...rest] = openers(divOf(line), tabStop);
+      assert.deepEqual(rest, []);
+      assert.equal(d.rule, 'div-opener-as-text');
+      assert.equal(d.severity, 'error');
+      assert.deepEqual([d.start, d.end], [0, line.length]);
+      const move = name.startsWith('text after')
+        ? ` and move the text after it to the next line${line.endsWith(':::') ? ', with the closing fence on a line of its own' : ''}`
+        : '';
+      assert.ok(
+        d.callouts.remedy?.startsWith(`Write ${fixed}${move}; if it is`),
+      );
+      const [div] = pandocAst(divOf(fixed), tabStop).blocks;
+      assert.deepEqual([div.t, div.c[0]], ['Div', attr]);
+      assert.deepEqual(openers(divOf(fixed), tabStop), []);
+    });
+  }
+  for (const [name, [line, read, fixed, attr]] of Object.entries(AS_CLASS)) {
+    test(`an opener read as a class: ${name} (tab stop ${tabStop})`, () => {
+      const [misread] = pandocAst(divOf(line), tabStop).blocks;
+      assert.deepEqual([misread.t, misread.c[0]], ['Div', ['', [read], []]]);
+      const [d, ...rest] = openers(divOf(line), tabStop);
+      assert.deepEqual(rest, []);
+      assert.equal(d.rule, 'div-opener-as-class');
+      assert.equal(d.severity, 'warn');
+      assert.deepEqual([d.start, d.end], [0, line.length]);
+      assert.equal(d.callouts.remedy, `Write ${fixed}.`);
+      const [div] = pandocAst(divOf(fixed), tabStop).blocks;
+      assert.deepEqual([div.t, div.c[0]], ['Div', attr]);
+      assert.deepEqual(openers(divOf(fixed), tabStop), []);
+    });
+  }
+  for (const [name, line] of Object.entries(OPENERS)) {
+    test(`silent opener: ${name} (tab stop ${tabStop})`, () => {
+      assert.deepEqual(openers(divOf(line), tabStop), []);
+    });
+  }
+}
+
+test('an opener read as text: after text, in a list and a quote', () => {
+  const [after] = openers('Text\n::: a {b=c}\n', 4);
+  assert.deepEqual([after.line, after.column], [2, 1]);
+  assert.match(
+    after.callouts.remedy ?? '',
+    /^Put a blank line before it and write ::: \{\.a b=c\};/,
+  );
+  const [item] = openers('- ::: a {b=c}\n', 4);
+  assert.deepEqual([item.line, item.column, item.endColumn], [1, 3, 14]);
+  const [quote] = openers('> x\n>\n> ::: a {b=c}\n', 4);
+  assert.deepEqual([quote.line, quote.column, quote.endColumn], [3, 3, 14]);
+});
+
+test('an opener whose braces close on the next line: a block in text', () => {
+  const text = 'Text\n::: {.a\nb="{c}"}\nx\n:::\n';
+  assert.deepEqual(openers(text, 4), []);
+});
+
+// Each: text, what Pandoc makes of its first line, and the remedy's start.
+/** @type {Record<string, [string, string, string]>} */
+const LINES = {
+  'an indent': [
+    divOf('  ::: {.a b=c}'),
+    'Para',
+    'Write ::: {.a b=c} and line it and its closing fence up with the text around them; if it is',
+  ],
+  'an indent before a word': [
+    divOf(' ::: a'),
+    'Para',
+    'Write ::: a and line it and its closing fence up with the text around them; if it is',
+  ],
+  'a word before braces over two lines': [
+    divOf('::: a {b=c\nd=e}'),
+    'Para',
+    'Write ::: {.a b=c d=e}; if it is',
+  ],
+  'a class no dot can write, in braces over two lines': [
+    divOf('::: {.2col\nb=c}'),
+    'Div',
+    'Write ::: {class=2col b=c}.',
+  ],
+  'braces that never close, and another later': [
+    divOf('::: {.2col\n\nb}'),
+    'Div',
+    'Write ::: {class=2col}.',
+  ],
+  'an indent before what the repair would change': [
+    divOf('  ::: {.a b=c{d}'),
+    'Para',
+    'Write ::: {.a b=c{d} and line it and its closing fence up',
+  ],
+  'braces over two lines, colons after them': [
+    divOf('::: a {b=c\nd=e} :::'),
+    'Para',
+    'Write ::: {.a b=c d=e}; if it is',
+  ],
+  'a brace in a quoted value, and braces over two lines': [
+    divOf('::: a {b="{c}"\nd=e}'),
+    'Para',
+    'Write ::: {.a b="{c}" d=e}; if it is',
+  ],
+  'a quoted value over two lines': [
+    divOf('::: a {b="c\nd"}'),
+    'Para',
+    'Write ::: {.a b="c d"}; if it is',
+  ],
+  'a comma in an unquoted value or after it': [
+    divOf('::: {.a b=Hello, world}'),
+    'Para',
+    'Put a value of more than one word in quotes, and spaces, not commas, between attributes; if it is meant as text',
+  ],
+  'that comma, then a class only a key writes': [
+    divOf('::: {.a b=Hello, world,.2col}'),
+    'Para',
+    'Put a value of more than one word in quotes, and spaces, not commas, between attributes; if it is meant as text',
+  ],
+  'that comma, then a class': [
+    divOf('::: {.a b=Hello, world,.wide}'),
+    'Para',
+    'Put a value of more than one word in quotes, and spaces, not commas, between attributes; if it is meant as text',
+  ],
+  'a semicolon there': [
+    divOf('::: {.a b=c; wide}'),
+    'Para',
+    'Put a value of more than one word in quotes, and spaces, not commas, between attributes; if it is meant as text',
+  ],
+  'braces that close in the text below': [
+    divOf('::: {.a b="c"\nThe set ends at }.'),
+    'Para',
+    'Close its braces after its last attribute; if it is meant as text',
+  ],
+  'braces that close in the text below, as a class': [
+    divOf('::: {.a\nThe set ends at }.'),
+    'Div',
+    'Close its braces after its last attribute.',
+  ],
+  'a line under it that makes a heading': [
+    divOf('::: {.a} Title\n---'),
+    'Header',
+    'Write ::: {.a} and move the text after it to the next line; if it is',
+  ],
+  'carriage returns, as text': [
+    divOf('::: a {b=c}').replaceAll('\n', '\r\n'),
+    'Para',
+    'Write ::: {.a b=c}; if it is',
+  ],
+  'carriage returns, as a class': [
+    divOf('::: {.2col}').replaceAll('\n', '\r\n'),
+    'Div',
+    'Write ::: {class=2col}.',
+  ],
+};
+
+for (const [name, [text, block, remedy]] of Object.entries(LINES)) {
+  test(`a misread opener: ${name}`, () => {
+    assert.equal(pandocAst(text).blocks[0].t, block);
+    const [d, ...rest] = openers(text, 4);
+    assert.deepEqual(rest, []);
+    assert.deepEqual(
+      [d.start, d.end],
+      [text.indexOf(':'), text.search(/\r?\n/)],
+    );
+    assert.ok(d.callouts.remedy?.startsWith(remedy), d.callouts.remedy);
+  });
+}
+
+// Each: text whose second line a blank line makes no block of, or whose one
+// finding is the opener's.
+/** @type {Record<string, [string, string[]]>} */
+const ONE_RULE = {
+  "a line that ends in an HTML element's tag": ['<div>a\n# b</div>\n', []],
+  "a table caption's attributes": [
+    '| a |\n|---|\n| b |\n\nTable: c\n::: a {b=c}\n',
+    [],
+  ],
+  'an opener over two lines, a brace in its quoted value': [
+    'Text\n::: {a="{b}"\n.c}\nx\n:::\n',
+    ['block-in-paragraph'],
+  ],
+  'an opener over two lines, with text after': [
+    'Text\n::: {.a\nb=c} T\nx\n:::\n',
+    ['div-opener-as-text'],
+  ],
+};
+
+for (const [name, [text, rules]] of Object.entries(ONE_RULE)) {
+  test(`a line's one finding: ${name}`, () => {
+    const found = lint([{ path: 'a.md', text }]);
+    assert.deepEqual(
+      found.map((d) => d.rule),
+      rules,
+    );
+  });
+}
+
+test("an opener in a note only a table's caption holds", () => {
+  const text =
+    '| a |\n|---|\n| b |\n\nTable: c[^1]\n\n[^1]: n\n\n    ::: a {b=c}\n';
+  assert.deepEqual(
+    openers(text, 4).map((d) => d.line),
+    [9],
+  );
+});
+
+test('fenced divs turned off: no opener to report', () => {
+  for (const line of ['::: {.a} b', '::: .a .b', '::: a {.b c=d}']) {
+    const read = { extensions: ['-fenced_divs'] };
+    assert.deepEqual(lintSnippet(divOf(line), read), []);
+  }
+});
+
+test("an opener after an HTML div's tag", () => {
+  const [d] = openers('<div>::: a {b=c}\n\nx\n\n</div>\n', 4);
+  assert.deepEqual([d.rule, d.column], ['div-opener-as-text', 6]);
+  assert.deepEqual(openers('<div>::: {.a b=c}\nx\n:::\n</div>\n', 4), []);
+});
+
+test('a misread opener: a no-break space, named', () => {
+  for (const line of [':::\u00a0{.a}', '::: {.a}\u00a0', '::: a\u00a0b']) {
+    const [d] = openers(divOf(line), 4);
+    assert.equal(
+      d.callouts.because,
+      'Pandoc reads a no-break space as part of a word.',
+    );
+  }
+});
+
+test('a heading in an inline note: no blank line to put before it', () => {
+  const text = 'x^[t[^1]\n# Head\nq]\n\n[^1]: Text\n    # Head\n';
+  const found = lint([{ path: 'a.md', text }]);
+  assert.deepEqual(
+    found.map((d) => [d.rule, d.line]),
+    [['block-in-paragraph', 6]],
+  );
+});
+
+test("an opener with an indent past its list item's", () => {
+  const [d] = openers('- item\n\n   ::: {.a}\n', 4);
+  assert.deepEqual([d.line, d.column], [3, 4]);
+  assert.deepEqual(openers('- item\n\n  ::: {.a}\n\n  :::\n', 4), []);
+});
+
+test('an opener read as a class: text against its braces', () => {
+  const text = divOf('::: {.2col}Title');
+  assert.deepEqual(pandocAst(text).blocks[0].c[0], ['', ['{.2col}Title'], []]);
+  const [d] = openers(text, 4);
+  assert.equal(d.rule, 'div-opener-as-class');
+  assert.equal(
+    d.callouts.remedy,
+    'Write ::: {class=2col} and move the text after it to the next line.',
+  );
+});
+
+for (const line of ['::: {=html}', '::: a\u00a0b']) {
+  test(`an opener read as a class: no div to suggest for ${line}`, () => {
+    const [d] = openers(divOf(line), 4);
+    assert.equal(d.rule, 'div-opener-as-class');
+    assert.equal(d.callouts.remedy, undefined);
   });
 }
