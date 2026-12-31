@@ -76,7 +76,9 @@ what is missing and a wrong type, not a wrong description.
   the plugin's `test/expected/`; a snapshot not matched yet stays in
   `expected.test.js`'s `TODO` set so it runs.
 - **`pandoc-parser` is a port.** Its modules and functions follow Pandoc's; it
-  imports no prettier.
+  imports no prettier. It stays intact, its parsers internal: what a consumer
+  needs is a function of our own around them, in its adapter, `queries.js`,
+  exported as public API.
 - **Probe Pandoc before encoding a rule**, at more than one tab stop when the
   rule involves indentation.
 - **Structure from the AST, text from spans; what reads differently prints as

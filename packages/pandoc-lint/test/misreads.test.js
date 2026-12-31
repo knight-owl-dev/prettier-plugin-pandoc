@@ -15,6 +15,36 @@ import { lint, lintSnippet } from '../src/index.js';
 // and the marker the first's remedy escapes.
 /** @type {Record<string, [string, Record<number, string>, string, string]>} */
 const SWALLOWED = {
+  'a div whose braces run over two lines': [
+    'Text\n::: {.a b=c\nd=e}\nx\n:::\n',
+    { 2: 'div fence is read as paragraph text' },
+    'Text\n\n::: {.a b=c\nd=e}\nx\n:::\n',
+    '\\:::',
+  ],
+  'a div whose value runs over two lines': [
+    'Text\n::: {.a b="c\n> d"}\nx\n:::\n',
+    { 2: 'div fence is read as paragraph text' },
+    'Text\n\n::: {.a b="c\n> d"}\nx\n:::\n',
+    '\\:::',
+  ],
+  'a div whose braces run over two lines, then colons': [
+    'Text\n::: {.a b=c\n#d} :::\nx\n:::\n',
+    { 2: 'div fence is read as paragraph text' },
+    'Text\n\n::: {.a b=c\n#d} :::\nx\n:::\n',
+    '\\:::',
+  ],
+  'braces over two lines in a list': [
+    '- Text\n  ::: {.a b=c\n  d=e}\n  x\n  :::\n',
+    { 2: 'div fence is read as paragraph text' },
+    '- Text\n\n  ::: {.a b=c\n  d=e}\n  x\n  :::\n',
+    '\\:::',
+  ],
+  'braces over two lines in a quote': [
+    '> Text\n> ::: {.a b=c\n> d=e}\n> x\n> :::\n',
+    { 2: 'div fence is read as paragraph text' },
+    '> Text\n>\n> ::: {.a b=c\n> d=e}\n> x\n> :::\n',
+    '\\:::',
+  ],
   'a div fence after text': [
     'Some text\n::: d\nx\n:::\n',
     { 2: 'div fence is read as paragraph text' },
@@ -82,6 +112,10 @@ const SILENT = {
   'a heading inside code': 'Text `a\n# b` c\n',
   'a heading inside emphasis': 'Text *a\n# b* c\n',
   "a heading inside a lone image's alt text": '![a\n# b](x.png)\n',
+  'braces over lines, then an HTML tag':
+    'Text\n::: {.a b=c\nd=e} <div>\nx\n</div>\n',
+  'braces over lines that a heading underline is in':
+    'Text\n::: {note: see below\n---\nx}\n',
   "a div fence inside a lone image's alt text": '![a\n::: b](x.png)\n',
   "a list inside a lone image's alt text": '![a\n- b](x.png)\n',
   'no space after the hash': 'Text\n#hashtag\n',
@@ -775,6 +809,52 @@ test("an opener after an HTML div's tag", () => {
   assert.deepEqual(openers('<div>::: {.a b=c}\nx\n:::\n</div>\n', 4), []);
 });
 
+test("a swallowed opener's later lines open nothing", () => {
+  const text = 'Text\n::: {.a b=c\n- d=e}\n- x\n:::\n';
+  assert.deepEqual(Object.keys(problems(text, 4)), ['2', '4']);
+});
+
+test('a swallowed opener of one line, a brace closing below: its content', () => {
+  const text = 'Text\n::: {.a\nb\n# H\nc}\n:::\n';
+  assert.deepEqual(Object.keys(problems(text, 4)), ['2', '4']);
+});
+
+test("a swallowed code fence's lines are code", () => {
+  const code = '~~~ sh\n# a\n::: {.a b=c\nd=e}\n- b\n~~~\n';
+  const text = `Text\n${code}More\n# H\n`;
+  assert.deepEqual(Object.keys(problems(text, 4)), ['2', '9']);
+});
+
+test("a swallowed code fence's lines after a blank one are code too", () => {
+  const code = '~~~ sh\na\n\nb\n# c\n::: a {b=c}\n\n::: .d\n:::\n\n~~~\n';
+  const found = lint([{ path: 'a.md', text: `Text\n${code}More\n# H\n` }]);
+  assert.deepEqual(
+    found.map((d) => d.line),
+    [2, 14],
+  );
+});
+
+test("a note's code, defined below, hides nothing above it", () => {
+  const text = 'a[^1]\n\nb\n# H\n\n[^1]: c\n    ~~~\n    # d\n    ~~~\n';
+  assert.deepEqual(Object.keys(problems(text, 4)), ['4', '7']);
+});
+
+test('two pairs of braces, the second over lines', () => {
+  for (const line of ['::: {.a} {b=c\nd=e}', '::: a {b=c}{\nd=e}']) {
+    const [d] = openers(divOf(line), 4);
+    assert.ok(d.callouts.remedy?.startsWith('Write ::: {.a b=c d=e}'));
+  }
+});
+
+test('an opener before an HTML tag, its braces on one line or two', () => {
+  for (const braces of ['{.a b=c d=e}', '{.a b=c\nd=e}']) {
+    for (const before of ['', 'Text\n']) {
+      const text = `${before}::: ${braces} <div>\nx\n</div>\n`;
+      assert.deepEqual(lint([{ path: 'a.md', text }]), []);
+    }
+  }
+});
+
 test('a misread opener: a no-break space, named', () => {
   for (const line of [':::\u00a0{.a}', '::: {.a}\u00a0', '::: a\u00a0b']) {
     const [d] = openers(divOf(line), 4);
@@ -818,3 +898,18 @@ for (const line of ['::: {=html}', '::: a\u00a0b']) {
     assert.equal(d.callouts.remedy, undefined);
   });
 }
+
+test("braces over lines leave the paragraphs' other blocks found", () => {
+  const text =
+    '> Text\n> ::: {.a\n> b <!-- }\n\nText\n# H\n\nText\n# H --> c\n';
+  assert.deepEqual(Object.keys(problems(text, 4)), ['2', '6', '9']);
+});
+
+test('braces over lines that Pandoc stops reading at', () => {
+  for (const text of [
+    'Text\n::: {.a\n---\nb: c }\n',
+    'Text\n::: {.a\n\\\n---\nb: c: d\n---\n}\n',
+  ]) {
+    assert.doesNotThrow(() => lint([{ path: 'a.md', text }]));
+  }
+});

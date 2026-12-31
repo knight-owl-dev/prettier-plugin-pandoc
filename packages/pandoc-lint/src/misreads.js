@@ -3,8 +3,8 @@
 // and a div's closing fence that pairs with another opener than its length
 // shows. Found in the parser's read, so Pandoc's rules decide, not a pattern.
 
-import { readMarkdown } from '@knight-owl-llc/pandoc-parser';
-import { readAsClass, readAsText } from './openers.js';
+import { fencedCodeEnd, readMarkdown } from '@knight-owl-llc/pandoc-parser';
+import { openerLength, openingOf, readAsClass, readAsText } from './openers.js';
 
 /** @typedef {import('@knight-owl-llc/pandoc-parser').Content} Content */
 /** @typedef {import('@knight-owl-llc/pandoc-parser').Node} Node */
@@ -24,17 +24,16 @@ import { readAsClass, readAsText } from './openers.js';
  */
 
 /**
- * A line of a paragraph: its text, where it starts in the view's text, and
- * whether it is the paragraph's first.
+ * A line of a paragraph: its text; the text after it, through the paragraph's
+ * last line; where it starts in the view's text; and whether it is the first.
  *
- * @typedef {{line: string, from: number, first: boolean}} Line
+ * @typedef {{line: string, after: string, from: number, first: boolean}} Line
  */
 
 /**
- * A paragraph's line that might open a block: its text and span, and for a
- * fence the text through its closer, else null.
+ * A paragraph's line that might open a block: its text and span.
  *
- * @typedef {{line: string, start: number, end: number, rest: string | null}} Candidate
+ * @typedef {{line: string, start: number, end: number}} Candidate
  */
 
 /**
@@ -46,10 +45,11 @@ import { readAsClass, readAsText } from './openers.js';
 
 /**
  * What a walk of the read collects: the misreads found, and the lines to read
- * alone; where the divs never closed start; the text, and how it was read; and
- * whether the walk is in a table's caption.
+ * alone; where the divs never closed start; the text, and how it was read; the
+ * lines of the last block reported that open nothing of their own, as a swallowed
+ * fence's code; and whether the walk is in a table's caption.
  *
- * @typedef {{out: Misread[], unclosed: Set<number>, candidates: Candidate[], options: ReadOptions, text: string, caption?: boolean}} Found
+ * @typedef {{out: Misread[], unclosed: Set<number>, candidates: Candidate[], options: ReadOptions, text: string, own: {start: number, end: number}, caption?: boolean}} Found
  */
 
 /**
@@ -111,7 +111,9 @@ export function misreads(doc, text, options) {
     outer: (offset) => offset,
   };
   const candidates = [];
-  visit(doc.blocks, top, [], { out, unclosed, candidates, options, text });
+  const own = { start: 0, end: 0 };
+  const found = { out, unclosed, candidates, options, text, own };
+  visit(doc.blocks, top, [], found);
   out.push(...readAlone(candidates, options));
   return out;
 }
@@ -132,24 +134,19 @@ const APART = '\n\n:::\n\n</div>\n\n';
  */
 function readAlone(candidates, options) {
   const out = [];
-  const batch = [];
+  const starts = [];
   let joined = '';
-  for (const c of candidates) {
-    if (c.rest !== null) {
-      const [first] = readMarkdown(c.rest, options).blocks;
-      if (first?.start === 0) report(out, c, first);
-      continue;
-    }
-    batch.push({ ...c, at: joined.length });
-    joined += c.line + APART;
+  for (const { line } of candidates) {
+    starts.push(joined.length + line.search(/\S/));
+    joined += line + APART;
   }
-  if (batch.length === 0) return out;
+  if (joined === '') return out;
   const firsts = new Map();
   outermost(readMarkdown(joined, options).blocks, firsts);
-  for (const c of batch) {
-    const block = firsts.get(c.at + c.line.search(/\S/));
-    if (block !== undefined) report(out, c, block);
-  }
+  candidates.forEach((c, i) => {
+    const block = firsts.get(starts[i]);
+    if (block !== undefined) report(out, c, block.t);
+  });
   return out;
 }
 
@@ -169,19 +166,19 @@ function outermost(value, firsts) {
 }
 
 /**
- * Add a candidate the block `block` starts at, where it is one a paragraph
+ * Add a candidate that opens a block of type `type`, where it is one a paragraph
  * swallows.
  *
  * @param {Misread[]} out Where it goes.
  * @param {Candidate} c
- * @param {Node} block
+ * @param {string} type
  */
-function report(out, c, block) {
-  const marker = SWALLOWED[block.t]?.(c.line.trimStart());
+function report(out, c, type) {
+  const marker = SWALLOWED[type]?.(c.line.trimStart());
   if (marker === undefined) return;
-  const [name, escaped] = marker;
+  const [block, escaped] = marker;
   const { start, end } = c;
-  out.push({ type: 'BlockInParagraph', start, end, block: name, escaped });
+  out.push({ type: 'BlockInParagraph', start, end, block, escaped });
 }
 
 /**
@@ -198,7 +195,7 @@ function visit(blocks, view, open, at) {
     if (block?.t === undefined) continue;
     inLines(block, view, at);
     const fence = block.t === 'Div' ? fenceOf(block, view, open) : null;
-    if (fence !== null) {
+    if (fence !== null && !isOwned(block.start, at)) {
       openerAsClass(block, fence, view, at);
       closerOf(block, fence, view, at);
     }
@@ -216,15 +213,26 @@ function visit(blocks, view, open, at) {
 function inLines(block, view, at) {
   if (block.t === 'Para' || block.t === 'Plain') {
     for (const line of linesOf(block, view)) {
+      if (isOwned(view.outer(line.from), at)) continue;
       const reported = openerAsText(block, line, view, at);
       if (!line.first && !reported) swallowed(line, view, at);
     }
   } else if (block.t === 'Header') {
     // A line under an opener's makes a heading of it.
     const [line] = linesOf(block, view);
-    if (line !== undefined) openerAsText(block, line, view, at);
+    if (line === undefined || isOwned(view.outer(line.from), at)) return;
+    openerAsText(block, line, view, at);
   }
 }
+
+/**
+ * Whether `offset` is in the lines of a reported block that open nothing.
+ *
+ * @param {number} offset
+ * @param {Found} at
+ * @returns {boolean}
+ */
+const isOwned = (offset, { own }) => own.start <= offset && offset < own.end;
 
 /**
  * Visit what a block holds.
@@ -301,6 +309,8 @@ function linesOf(para, view) {
   const start = view.inner(para.start);
   const to = view.inner(para.end);
   const spans = inlineSpans(para.c);
+  const nl = view.text.indexOf('\n', to - 1);
+  const last = nl === -1 ? view.text.length : nl;
   const lines = [];
   for (let from = start; from < to; ) {
     const nl = view.text.indexOf('\n', from);
@@ -308,7 +318,8 @@ function linesOf(para, view) {
     const at = view.outer(from);
     if (from === start || !spans.some(([s, e]) => s < at && at < e)) {
       const line = view.text.slice(from, lineEnd);
-      lines.push({ line, from, first: from === start });
+      const after = view.text.slice(lineEnd, last);
+      lines.push({ line, after, from, first: from === start });
     }
     from = lineEnd + 1;
   }
@@ -317,21 +328,62 @@ function linesOf(para, view) {
 
 /**
  * Collect a line that might open a block, for `readAlone` to read as a blank
- * line before it would have it read.
+ * line before it would have it read; or report one that opens a block over
+ * lines, read by itself, as those would run on into the other candidates.
  *
  * @param {Line} at A line past its paragraph's first.
  * @param {View} view
  * @param {Found} found
  */
-function swallowed({ line, from }, view, { candidates }) {
+function swallowed(at, view, { out, candidates, options, own }) {
+  const { line, from } = at;
   if (!OPENS.test(line)) return;
-  const fence = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
-  const rest = fence === undefined ? null : fenced(view.text, from, fence);
-  // An unclosed fence is paragraph text after a blank line too.
-  if (rest === '') return;
   const [start, end] = [view.outer(from), view.outer(from + line.length)];
-  candidates.push({ line, start, end, rest });
+  const candidate = { line, start, end };
+  const block = overLines(at, view, options);
+  if (block === null) candidates.push(candidate);
+  if (block === null || block.length === null) return;
+  report(out, candidate, block.type);
+  Object.assign(own, { start, end: view.outer(from + block.length) });
 }
+
+/**
+ * The block a line opens over the lines after it, a blank line before it: fenced
+ * code, or a div whose braces run over lines, and how much is its own, a div's
+ * contents aside. Its length is null where none opens after all, as at a fence
+ * never closed; null for a line to read alone.
+ *
+ * @param {Line} at
+ * @param {View} view
+ * @param {ReadOptions} options
+ * @returns {{type: string, length: number | null} | null}
+ */
+function overLines({ line, after, from }, view, options) {
+  if (isCodeFence(line)) {
+    const length = fencedCodeEnd(view.text.slice(from), options);
+    return { type: 'CodeBlock', length };
+  }
+  if (!isDivFence(line)) return null;
+  const opening = openingOf(line, after, options);
+  if (opening === line) return null;
+  return { type: 'Div', length: openerLength(line, opening, options) };
+}
+
+/**
+ * Whether a line starts as a code fence does.
+ *
+ * @param {string} line
+ * @returns {boolean}
+ */
+const isCodeFence = (line) => /^\s*(?:~{3}|`{3})/.test(line);
+
+/**
+ * Whether a line starts as a div's fence does.
+ *
+ * @param {string} line
+ * @returns {boolean}
+ */
+const isDivFence = (line) => /^\s*:{3}/.test(line);
 
 /**
  * What is before `offset` on its line.
@@ -425,26 +477,6 @@ const spanOf = (line, from, view) => [
   view.outer(from + line.search(/\S/)),
   view.outer(from + line.trimEnd().length),
 ];
-
-/**
- * The text from a fence at `from` through the line closing it, a fence of its
- * character at least as long; empty where none closes it.
- *
- * @param {string} text
- * @param {number} from
- * @param {string} fence
- * @returns {string}
- */
-function fenced(text, from, fence) {
-  const closer = new RegExp(
-    `\\n[ \\t]*${fence[0]}{${fence.length},}[ \\t]*(?:\\n|$)`,
-    'g',
-  );
-  closer.lastIndex = text.indexOf('\n', from);
-  if (closer.lastIndex === -1) return '';
-  const m = closer.exec(text);
-  return m === null ? '' : text.slice(from, m.index + m[0].length);
-}
 
 /**
  * The spans of inlines a line may not start inside of.
