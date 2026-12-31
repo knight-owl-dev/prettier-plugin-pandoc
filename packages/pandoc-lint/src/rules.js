@@ -126,6 +126,10 @@ const UNCLEAR = {
   braces: 'close its braces after its last attribute',
   value:
     'put a value of more than one word in quotes, and spaces, not commas, between attributes',
+  colon:
+    "write each word with a colon as .class, #id or key=value, or in a value's quotes, with only spaces between attributes",
+  lines:
+    'close its braces after its last attribute, and write each word with a colon before that as .class, #id or key=value, with only spaces between attributes',
 };
 
 /**

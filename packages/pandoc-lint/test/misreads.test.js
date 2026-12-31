@@ -461,6 +461,138 @@ const AS_TEXT = {
       ],
     ],
   ],
+  'a colon for an equals sign': [
+    '::: {.a width:50%}',
+    '::: {.a width=50%}',
+    ['', ['a'], [['width', '50%']]],
+  ],
+  'a class in braces after empty ones': [
+    '::: {} {a}',
+    '::: {.a}',
+    ['', ['a'], []],
+  ],
+  'colons for equals signs, by spaces, commas and semicolons': [
+    '::: a {b:50% c:"d e",f:5%;g: h i; j : -5px; .k #l m=n}',
+    '::: {.a b=50% c="d e" f=5% g="h i" j=-5px .k #l m=n}',
+    [
+      'l',
+      ['a', 'k'],
+      [
+        ['b', '50%'],
+        ['c', 'd e'],
+        ['f', '5%'],
+        ['g', 'h i'],
+        ['j', '-5px'],
+        ['m', 'n'],
+      ],
+    ],
+  ],
+  'classes and a pair, then a colon in braces': [
+    '::: .a #b c=d {width:50%} {.e}',
+    '::: {.a #b c=d width=50% .e}',
+    [
+      'b',
+      ['a', 'e'],
+      [
+        ['c', 'd'],
+        ['width', '50%'],
+      ],
+    ],
+  ],
+  'percentages after a space, and before one': [
+    '::: {.a b: 50% c : 20% .d}',
+    '::: {.a b=50% c=20% .d}',
+    [
+      '',
+      ['a', 'd'],
+      [
+        ['b', '50%'],
+        ['c', '20%'],
+      ],
+    ],
+  ],
+  'text after a word, a class and a colon for an equals sign': [
+    '::: a .b {width:50%} Title',
+    '::: {.a .b width=50%}',
+    ['', ['a', 'b'], [['width', '50%']]],
+  ],
+  'a colon for an equals sign, then a brace in later braces': [
+    '::: a {width:50%} {.b c="{d}"}',
+    '::: {.a width=50% .b c="{d}"}',
+    [
+      '',
+      ['a', 'b'],
+      [
+        ['width', '50%'],
+        ['c', '{d}'],
+      ],
+    ],
+  ],
+  'text after a class and a colon for an equals sign': [
+    '::: .a {width:50%} Title',
+    '::: {.a width=50%}',
+    ['', ['a'], [['width', '50%']]],
+  ],
+  'a colon for an equals sign after a class, its braces never closed': [
+    '::: .a {width:50%',
+    '::: {.a width=50%}',
+    ['', ['a'], [['width', '50%']]],
+  ],
+  'text after a colon for an equals sign': [
+    '::: {.a width:50%} Title: b',
+    '::: {.a width=50%}',
+    ['', ['a'], [['width', '50%']]],
+  ],
+  'text after braces, in braces with a colon': [
+    '::: {.a} {Note: draft} Title',
+    '::: {.a}',
+    ['', ['a'], []],
+  ],
+  'a colon in a value or a key': [
+    '::: a {style=color:red;width:50% hx-on::b="c()" title=See http://d.e}',
+    '::: {.a style=color:red;width:50% hx-on::b="c()" title="See http://d.e"}',
+    [
+      '',
+      ['a'],
+      [
+        ['style', 'color:red;width:50%'],
+        ['hx-on::b', 'c()'],
+        ['title', 'See http://d.e'],
+      ],
+    ],
+  ],
+  'CSS with a space in it': [
+    '::: a {style=color:red;margin:0 auto}',
+    '::: {.a style="color:red;margin:0 auto"}',
+    ['', ['a'], [['style', 'color:red;margin:0 auto']]],
+  ],
+  'an escape after a comma in a value': [
+    '::: a {b=c,\\* d}',
+    '::: {.a b="c,\\* d"}',
+    ['', ['a'], [['b', 'c,* d']]],
+  ],
+  'an escaped space and a time in a value': [
+    '::: a {b=x\\ c:d e=at 12:30}',
+    '::: {.a b=x\\ c:d e="at 12:30"}',
+    [
+      '',
+      ['a'],
+      [
+        ['b', 'x c:d'],
+        ['e', 'at 12:30'],
+      ],
+    ],
+  ],
+  'an identifier with a colon against a word': [
+    '::: a {b#fig:c}',
+    '::: {.a .b #fig:c}',
+    ['fig:c', ['a', 'b'], []],
+  ],
+  'a word with a colon, then a pair without braces': [
+    '::: a:b c=d',
+    '::: {.a:b c=d}',
+    ['', ['a:b'], [['c', 'd']]],
+  ],
   'curly quotes without braces': [
     '::: a b=“c d”',
     '::: {.a b="c d"}',
@@ -521,6 +653,12 @@ const AS_CLASS = {
     '::: {.a}',
     ['', ['a'], []],
   ],
+  'a colon for an equals sign, alone': [
+    '::: {width:50%}',
+    '{width:50%}',
+    '::: {width=50%}',
+    ['', [], [['width', '50%']]],
+  ],
   'an identifier no hash can write, alone': [
     '::: #a/b',
     '#a/b',
@@ -550,7 +688,21 @@ const OPENERS = {
   'a word, then an ellipsis': '::: note ...',
   'a pair, then text': '::: a b=c Title here',
   'a word, then words in braces, then text': '::: divs {like this} are',
-  'a colon for an equals sign': '::: {.a width:50%}',
+  'a class and an identifier with a colon': '::: {#fig:x .a:b xml:lang=en}',
+  'a colon out of braces': '::: a width:50%',
+  'a word, then words with a colon in braces, then text':
+    '::: note {see: above} for the rest',
+  'a word, then a mark after a colon in braces, then text':
+    '::: note {see: section #intro} for more',
+  'a word, then a class and a colon in braces, then text':
+    '::: a {.b width:50%} Title',
+  'a word, then words with a colon in braces never closed':
+    '::: note {see: above for the rest',
+  'a word, then words with a colon in braces over two lines, then text':
+    '::: note {see: above\nand below} for the rest',
+  'text, then words with a colon in braces': '::: note Title {see: above}',
+  'a word, then a word with a colon in braces, then text':
+    '::: divs {like:this} are',
   'an indented ellipsis': '  ::: ...',
   'one HTML element to a line': '<div>::: {.a} b</div>',
   'a word, then a number': '::: closes #12',
@@ -713,10 +865,70 @@ const LINES = {
     'Para',
     'Put a value of more than one word in quotes, and spaces, not commas, between attributes; if it is meant as text',
   ],
+  'a comma after an escaped value': [
+    divOf('::: a {b=\\* , wide}'),
+    'Para',
+    'Put a value of more than one word in quotes, and spaces, not commas, between attributes; if it is meant as text',
+  ],
   'a semicolon there': [
     divOf('::: {.a b=c; wide}'),
     'Para',
     'Put a value of more than one word in quotes, and spaces, not commas, between attributes; if it is meant as text',
+  ],
+  'a word with a colon, alone': [
+    divOf('::: {a:b}'),
+    'Div',
+    "Write each word with a colon as .class, #id or key=value, or in a value's quotes, with only spaces between attributes.",
+  ],
+  'later braces that close in the text below': [
+    divOf('::: {.a b:5%} {.c\nNote: the set ends at }'),
+    'Para',
+    'Close its braces after its last attribute, and write each word with a colon',
+  ],
+  'colons for equals signs over two lines, then a title': [
+    divOf('::: {.a width:50%\nheight:20%} Title'),
+    'Para',
+    'Close its braces after its last attribute, and write each word with a colon before that as .class, #id or key=value, with only spaces between attributes; if it is',
+  ],
+  'an apostrophe after a colon, and one in the text below': [
+    divOf("::: a {b=c\ntitle: 'tis d}\nIt's x"),
+    'Para',
+    'Close its braces after its last attribute, and write each word with a colon before that as .class, #id or key=value, with only spaces between attributes; if it is',
+  ],
+  'a colon for an equals sign, braces over two lines': [
+    divOf('::: a {b=c\nmargin: 0 auto;}'),
+    'Para',
+    'Close its braces after its last attribute, and write each word with a colon before that as .class, #id or key=value, with only spaces between attributes; if it is',
+  ],
+  'a brace in a quoted value after a colon, over two lines': [
+    divOf('::: a {b:"{c}"\nd=e}'),
+    'Para',
+    'Close its braces after its last attribute, and write each word with a colon before that as .class, #id or key=value, with only spaces between attributes; if it is',
+  ],
+  'braces that close in the text below, after a quoted word': [
+    divOf('::: {.a b=c\nBob: "hi" }.'),
+    'Para',
+    'Close its braces after its last attribute, and write each word with a colon before that as .class, #id or key=value, with only spaces between attributes; if it is meant as text',
+  ],
+  'colons for equals signs, a space after them, over two lines': [
+    divOf('::: {.a width: 50%;\nheight: 20%;}'),
+    'Para',
+    'Close its braces after its last attribute, and write each word with a colon before that as .class, #id or key=value, with only spaces between attributes; if it is',
+  ],
+  'braces that close in the text below, after a quote never closed': [
+    divOf("::: {.a b=c\nHe said: 'tis the end }."),
+    'Para',
+    'Close its braces after its last attribute, and write each word with a colon before that as .class, #id or key=value, with only spaces between attributes; if it is meant as text',
+  ],
+  'braces that close in the text below, after a colon': [
+    divOf('::: {.a b=c\nNote: the set ends at }.'),
+    'Para',
+    'Close its braces after its last attribute, and write each word with a colon before that as .class, #id or key=value, with only spaces between attributes; if it is meant as text',
+  ],
+  'colons against a word, its braces never closed': [
+    divOf('::: {a:::\n}'),
+    'Div',
+    'Close its braces after its last attribute.',
   ],
   'braces that close in the text below': [
     divOf('::: {.a b="c"\nThe set ends at }.'),
@@ -744,6 +956,80 @@ const LINES = {
     'Write ::: {class=2col}.',
   ],
 };
+
+// Openers with a word in braces that may be a pair, a class or an identifier.
+const COLONS = [
+  '::: {.a b:c}',
+  '::: {.a fig:b .c}',
+  '::: {.a b:}',
+  '::: {.a b: .c}',
+  '::: {.a b: #c}',
+  '::: {.a http://b.c}',
+  '::: {.a 12:30}',
+  '::: {.a b::c}',
+  '::: {.a b=See c: "d"}',
+  '::: {.a b: See c: "d"}',
+  '::: {.a b=c d : e}',
+  '::: {.a b: c d : e}',
+  '::: {.a b: c d: e}',
+  '::: {.a b:c:50%}',
+  '::: {.a xml:lang:"en"}',
+  '::: {.a id:#b}',
+  '::: {.a b: 0 .5em}',
+  '::: {.a b: 0 -5px}',
+  '::: {.a b=5 c: -5px}',
+  '::: {.a b=See c: d}',
+  '::: {.a b=50%;c: 20%}',
+  '::: {.a b=50%,c: .5}',
+  '::: {.a b=5;c: "d"}',
+  '::: {.a b=5;c : 6}',
+  '::: {.a b:"c}',
+  '::: {.a b: “c d”}',
+  '::: {.a b: R&amp;}',
+  '::: {.a md:w-1/2}',
+  '::: {.a border: 1px solid #ccc; width: 50%}',
+  '::: {.a b:50% #fff}',
+  '::: {.a b: 50% wide}',
+  '::: {.a b: 50%, #fff}',
+  '::: {.a b:" c"}',
+  '::: {.a b:50%} {c:60%',
+  '::: {b: Learn .NET}',
+  '::: {.a b.c:50%}',
+  '::: {.a b:50%} {c:20%}',
+  '::: a {b:50%} {c: d}',
+  '::: {.a b:c,b:d}',
+  '::: {.a b:c,wide}',
+  '::: {.a b:5;c:6}',
+  '::: {.a b: c,d:e}',
+  '::: {.a b::50%}',
+  '::: {.a href:http://b.c?d=1}',
+  '::: {.a href: http://b.c}',
+  '::: {.a b: c, d}',
+  '::: {.a b:c d=e}',
+  '::: {.a b=50% c:d}',
+];
+
+test('many quoted values before a brace take no time', () => {
+  for (const pair of ['"k": "v", ', 'k="v" ', "k:'v' "]) {
+    const text = divOf(`::: {${pair.repeat(200)}{"y": 1}}`);
+    const start = performance.now();
+    openers(text, 4);
+    assert.ok(performance.now() - start < 5000);
+  }
+});
+
+for (const line of COLONS) {
+  test(`an opener with an unclear colon: ${line}`, () => {
+    const text = divOf(line);
+    assert.equal(pandocAst(text).blocks[0].t, 'Para');
+    const [d, ...rest] = openers(text, 4);
+    assert.deepEqual(rest, []);
+    assert.equal(
+      d.callouts.remedy,
+      "Write each word with a colon as .class, #id or key=value, or in a value's quotes, with only spaces between attributes; if it is meant as text, write \\::: instead.",
+    );
+  });
+}
 
 for (const [name, [text, block, remedy]] of Object.entries(LINES)) {
   test(`a misread opener: ${name}`, () => {
