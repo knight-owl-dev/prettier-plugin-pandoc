@@ -2,7 +2,11 @@
 // and the line that was meant: its class and attributes in one pair of braces.
 // The parser says what each line reads as, the one meant included.
 
-import { readMarkdown } from '@knight-owl-llc/pandoc-parser';
+import {
+  attributesEnd,
+  PandocParseError,
+  readMarkdown,
+} from '@knight-owl-llc/pandoc-parser';
 import { attributesOf, BRACES } from './attributes.js';
 
 /** @typedef {import('@knight-owl-llc/pandoc-parser').Attr} Attr */
@@ -49,10 +53,28 @@ const MARKED = /\s|^[.#]|[{}=]|:::$/;
  */
 export function readAsText(line, after, options) {
   if (!OPENER.test(line)) return null;
-  const opening = throughBraces(line, after);
+  const opening = openingOf(line, after, options);
   const read = blockOf(opening, options)?.t;
   if (read === 'Div' || read === 'CodeBlock') return null;
   return unindented(opening, options) ?? meantBy(line, opening, options);
+}
+
+/**
+ * How much of `opening` Pandoc reads as a div's opener after a blank line: all
+ * of it, or its first line where that opens the same div alone, as braces Pandoc
+ * can't read are a class. Null where it opens none.
+ *
+ * @param {string} line
+ * @param {string} opening `line` through its braces.
+ * @param {ReadOptions} options
+ * @returns {number | null}
+ */
+export function openerLength(line, opening, options) {
+  const div = blockOf(opening, options);
+  if (div?.t !== 'Div') return null;
+  const alone = blockOf(line, options);
+  const isSame = alone?.t === 'Div' && alone.c[0][1][0] === div.c[0][1][0];
+  return isSame ? line.length : opening.length;
 }
 
 /**
@@ -69,7 +91,7 @@ export function readAsClass(line, after, attr, options) {
   const [, [name = '']] = attr;
   if (!MARKED.test(name) || !isAlone(name, line)) return null;
   const [paragraph] = after.split(/\n\s*\n/, 1);
-  const opening = throughBraces(line, paragraph);
+  const opening = openingOf(line, paragraph, options);
   return { name, repair: meantBy(line, opening, options) };
 }
 
@@ -143,25 +165,41 @@ function unindented(opening, options) {
 }
 
 /**
- * `line`, through the line that closes its braces where that is a later one.
+ * An opening line, through the later one its braces close on.
  *
  * @param {string} line
  * @param {string} after
+ * @param {ReadOptions} options
  * @returns {string}
  */
-function throughBraces(line, after) {
+export function openingOf(line, after, options) {
   const text = line + after;
   let open = line.indexOf('{');
   while (open !== -1) {
-    BRACES.lastIndex = open;
-    if (!BRACES.test(text)) return line;
-    const close = BRACES.lastIndex;
-    if (close > line.length) {
-      return text.slice(0, close) + text.slice(close).split('\n', 1)[0];
+    const end = bracesEnd(text, open, options);
+    if (end === null) return line;
+    if (end > line.length) {
+      return text.slice(0, end) + text.slice(end).split('\n', 1)[0];
     }
-    open = line.indexOf('{', close);
+    open = line.indexOf('{', end);
   }
   return line;
+}
+
+/**
+ * Where the braces that open at `open` close: where Pandoc reads them to, or,
+ * where it can't, where they look to have been meant to. Null for neither.
+ *
+ * @param {string} text
+ * @param {number} open
+ * @param {ReadOptions} options
+ * @returns {number | null}
+ */
+function bracesEnd(text, open, options) {
+  const read = attributesEnd(text.slice(open), options);
+  if (read !== null) return open + read;
+  BRACES.lastIndex = open;
+  return BRACES.test(text) ? BRACES.lastIndex : null;
 }
 
 /**
@@ -225,11 +263,19 @@ function isMarked(marked, options) {
 }
 
 /**
- * The block an opening line starts, read with nothing in the div.
+ * The block an opening line starts, read with nothing in the div; undefined
+ * where Pandoc stops reading, as at a line of its braces that ends metadata.
  *
  * @param {string} line
  * @param {ReadOptions} options
  * @returns {Node | undefined}
  */
-const blockOf = (line, options) =>
-  readMarkdown(`${line.replace(/[ \t\r]+$/, '')}\n\n:::\n`, options).blocks[0];
+function blockOf(line, options) {
+  const text = `${line.replace(/[ \t\r]+$/, '')}\n\n:::\n`;
+  try {
+    return readMarkdown(text, options).blocks[0];
+  } catch (e) {
+    if (e instanceof PandocParseError) return undefined;
+    throw e;
+  }
+}

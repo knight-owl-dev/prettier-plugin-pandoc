@@ -144,6 +144,10 @@ For each behavior entry:
 5. Commit it alone, its subject the change: "Keep a bracketed span's inner
    spaces, as Pandoc 3.13 does".
 
+`queries.js` is the port's adapter, ours and cited `none`: where a port it asks
+has changed, check its answers, and fix the adapter, not the port, to suit its
+callers.
+
 After each area, run `make test` and that area's fuzzers. A test helper changed
 on the way has callers in `tools/` as well, so `git grep` for them across the
 repo.
