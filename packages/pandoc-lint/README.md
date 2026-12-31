@@ -164,32 +164,33 @@ Diagnostics are ordered by file, as given, then by where they start.
 
 ## Rules
 
-`block-in-paragraph`, `div-fence-length`, `undefined-reference` and
-`undefined-note` find misreads Pandoc gives no warning for.
-`metadata-in-markdown` holds a project to keeping metadata out of its Markdown.
-The rest are Pandoc's own messages, in kebab case; `pandoc-parse-error`, where
-Pandoc stops reading, is reported alone, but for `not-utf8-encoded`. A shortcut
-reference `[text]` nothing defines goes unreported, since prose writes `[sic]`
-that way.
+The rules above `metadata-in-markdown` find misreads Pandoc gives no warning
+for. `metadata-in-markdown` holds a project to keeping metadata out of its
+Markdown. The rest are Pandoc's own messages, in kebab case;
+`pandoc-parse-error`, where Pandoc stops reading, is reported alone, but for
+`not-utf8-encoded`. A shortcut reference `[text]` nothing defines goes
+unreported, since prose writes `[sic]` that way.
 
-| Rule                        | Severity | What it finds                                                                             |
-| --------------------------- | -------- | ----------------------------------------------------------------------------------------- |
-| `block-in-paragraph`        | error    | A div or code fence, heading, quote or list after paragraph text; warn in a span template |
-| `div-fence-length`          | warn     | A closing fence whose length differs from its opener's, in a nest of such lengths         |
-| `undefined-reference`       | warn     | A reference link or image, `[t][r]` or `[t][]`, whose label nothing defines               |
-| `undefined-note`            | warn     | A note reference whose label nothing defines                                              |
-| `metadata-in-markdown`      | error    | A YAML metadata block or title block; with `--no-metadata` only                           |
-| `pandoc-parse-error`        | error    | A YAML metadata block Pandoc cannot read                                                  |
-| `not-utf8-encoded`          | warn     | A file Pandoc reads as Latin-1, at its first byte that is not UTF-8                       |
-| `unclosed-div`              | warn     | A div closed only by the document's end                                                   |
-| `duplicate-link-reference`  | warn     | A reference defined again                                                                 |
-| `duplicate-note-reference`  | warn     | A note defined again                                                                      |
-| `note-defined-but-not-used` | warn     | A note no reference uses                                                                  |
-| `duplicate-identifier`      | warn     | An identifier already in use                                                              |
-| `macro-already-defined`     | warn     | A macro or environment defined again                                                      |
-| `undefined-toggle`          | warn     | `\iftoggle` on a toggle nothing defines                                                   |
-| `parsing-unescaped`         | info     | A TeX special character left unescaped                                                    |
-| `skipped-content`           | info     | Raw TeX Pandoc drops                                                                      |
+| Rule                        | Severity | What it finds                                                                                        |
+| --------------------------- | -------- | ---------------------------------------------------------------------------------------------------- |
+| `block-in-paragraph`        | error    | A div or code fence, heading, quote or list after paragraph text; warn in a span template            |
+| `div-opener-as-text`        | error    | A div's opening line Pandoc reads as text, `::: a {b=c}` or `::: {.a} text`; warn in a span template |
+| `div-opener-as-class`       | warn     | A div's opening line Pandoc reads whole as a class, `::: .a` or `::: {.2col}`                        |
+| `div-fence-length`          | warn     | A closing fence whose length differs from its opener's, in a nest of such lengths                    |
+| `undefined-reference`       | warn     | A reference link or image, `[t][r]` or `[t][]`, whose label nothing defines                          |
+| `undefined-note`            | warn     | A note reference whose label nothing defines                                                         |
+| `metadata-in-markdown`      | error    | A YAML metadata block or title block; with `--no-metadata` only                                      |
+| `pandoc-parse-error`        | error    | A YAML metadata block Pandoc cannot read                                                             |
+| `not-utf8-encoded`          | warn     | A file Pandoc reads as Latin-1, at its first byte that is not UTF-8                                  |
+| `unclosed-div`              | warn     | A div closed only by the document's end                                                              |
+| `duplicate-link-reference`  | warn     | A reference defined again                                                                            |
+| `duplicate-note-reference`  | warn     | A note defined again                                                                                 |
+| `note-defined-but-not-used` | warn     | A note no reference uses                                                                             |
+| `duplicate-identifier`      | warn     | An identifier already in use                                                                         |
+| `macro-already-defined`     | warn     | A macro or environment defined again                                                                 |
+| `undefined-toggle`          | warn     | `\iftoggle` on a toggle nothing defines                                                              |
+| `parsing-unescaped`         | info     | A TeX special character left unescaped                                                               |
+| `skipped-content`           | info     | Raw TeX Pandoc drops                                                                                 |
 
 ## API
 

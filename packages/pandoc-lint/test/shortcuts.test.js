@@ -280,6 +280,46 @@ test("a remedy's backslash, as the template's YAML writes it", () => {
   assert.match(remedy('q:\n  body: |\n    a\n    ::: d\n'), /write \\::: /);
 });
 
+test("a remedy's quotes, as the template's YAML writes them", () => {
+  const remedy = (text) =>
+    lintShortcuts('s.yaml', text).find((d) => d.rule === 'div-opener-as-text')
+      ?.callouts.remedy ?? '';
+  assert.match(
+    remedy('q:\n  body: "::: a b=\\"c d\\"\\n\\nx\\n\\n:::\\n"\n'),
+    /^Write ::: \{\.a b=\\"c d\\"\};/,
+  );
+  assert.match(
+    remedy('q:\n  body: |\n    ::: a b="c d"\n\n    x\n\n    :::\n'),
+    /^Write ::: \{\.a b="c d"\};/,
+  );
+  assert.match(
+    remedy("q:\n  body: '::: a b=''c d'''\n"),
+    /^Write ::: \{\.a b=''c d''\};/,
+  );
+});
+
+test("a div's opening line in a span, as a class: escaped, not repaired", () => {
+  const [d] = lintShortcuts('s.yaml', "q:\n  span: '::: .a'\n").filter(
+    ({ rule }) => rule === 'div-opener-as-class',
+  );
+  assert.equal(
+    d.callouts.remedy,
+    'A span is one paragraph: write \\::: instead.',
+  );
+});
+
+test("a div's opening line in a span: escaped, not repaired", () => {
+  const [d] = lintShortcuts(
+    's.yaml',
+    'q:\n  span: |\n    ::: a b=c\n    []{.slot}\n',
+  );
+  assert.deepEqual([d.rule, d.severity], ['div-opener-as-text', 'warn']);
+  assert.equal(
+    d.callouts.remedy,
+    'A span is one paragraph: write \\::: instead.',
+  );
+});
+
 test('an aliased template: linted at its anchor, a finding once', () => {
   const text = [
     'a:',
