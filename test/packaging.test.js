@@ -1,7 +1,7 @@
 // The workspace's packaging rules: one version, each pin of pandoc-parser at
 // it (tools/release/stamp.sh writes both) and the workspace's copy loaded;
 // each package's notices the root's, its tarball only its notices, manifest,
-// README and sources, its entry points among them.
+// README and sources, its entry points among them, and the files it alone has.
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -20,8 +20,16 @@ const FIELDS = [
 const NOTICES = ['LICENSE', 'NOTICE.md'];
 const PACKED = [...NOTICES, 'package.json'];
 const PACKABLE = /^(LICENSE|NOTICE\.md|README\.md|package\.json|src\/.+)$/;
-// pandoc-parser's alone: the record of the Pandoc it follows.
-const UPSTREAM = 'upstream.json';
+/**
+ * What one package alone packs: the record of the Pandoc the parser follows, and
+ * the annotations' spec.
+ *
+ * @type {Record<string, string[]>}
+ */
+const OWN = {
+  [PARSER]: ['upstream.json'],
+  '@knight-owl-llc/pandoc-annotations': ['SPEC.md'],
+};
 const ROOT = new URL('../', import.meta.url);
 
 /**
@@ -138,7 +146,7 @@ test('each tarball packs its notices, manifest and sources, nothing else', () =>
     const { name } = manifest;
     const { files = [] } = packs.find((pack) => pack.name === name) ?? {};
     const paths = files.map((f) => f.path);
-    const own = name === PARSER ? [UPSTREAM] : [];
+    const own = OWN[name] ?? [];
     const required = [...PACKED, ...own, ...entries(manifest)];
     found[name] = {
       missing: required.filter((p) => !paths.includes(p)),

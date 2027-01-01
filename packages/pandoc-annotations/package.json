@@ -1,0 +1,30 @@
+{
+  "name": "@knight-owl-llc/pandoc-annotations",
+  "version": "0.9.0",
+  "description": "Read annotations that describe a Pandoc Markdown project's classes and attributes",
+  "keywords": [
+    "pandoc",
+    "markdown",
+    "annotations",
+    "classes",
+    "attributes"
+  ],
+  "license": "GPL-2.0-or-later",
+  "type": "module",
+  "exports": "./src/index.js",
+  "files": [
+    "src",
+    "SPEC.md",
+    "LICENSE",
+    "NOTICE.md"
+  ],
+  "dependencies": {
+    "@knight-owl-llc/pandoc-parser": "0.9.0",
+    "yaml": "^2.9.1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/knight-owl-dev/prettier-plugin-pandoc.git",
+    "directory": "packages/pandoc-annotations"
+  }
+}

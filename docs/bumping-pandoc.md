@@ -50,14 +50,15 @@ Pandoc's own cases).
 
 - `review.yaml`: the review log. An entry for each definition that changed
   beyond comments, by module, with where the port's `@see` names it; one for
-  each module's changed imports, each data file and each library. Run again,
-  `pandoc-drift` adds what is missing and leaves what the reviewer wrote. Where
-  the branch already records a library's new version in `upstream.json`, run it
-  with `FROM=origin/main`, or that library gets no entry.
+  each module's changed imports, each data file, the manual and each library.
+  Run again, `pandoc-drift` adds what is missing and leaves what the reviewer
+  wrote. Where the branch already records a library's new version in
+  `upstream.json`, run it with `FROM=origin/main`, or that library gets no
+  entry.
 - `definitions/`: by module, each of those definitions whole, its changes
   marked.
-- `README.md`: each ported module, data file and library that changed, with its
-  diff; Pandoc's dependencies added and dropped.
+- `README.md`: each ported module, data file and library that changed, and the
+  manual, each with its diff; Pandoc's dependencies added and dropped.
 - `changelog.md`: Pandoc's changelog since the reviewed release.
 
 The sources it diffed, both releases' and each changed library's, stay unpacked
@@ -97,6 +98,11 @@ The entries that are no definition's:
   yaml) is ported from its source.
 - **A generated table** is generated again once its source is restamped:
   `make tables` (playbook § Generate the tables again).
+- **The manual**, `MANUAL.txt`, is where `pandoc-annotations` takes most of
+  Pandoc's own classes and attributes from. Where its diff adds, changes or
+  drops one, the verdict is `behavior`: edit its `src/pandoc/annotations.md` to
+  match, then `make annotations` (playbook § Write Pandoc's annotations again).
+  Otherwise it is `unreached`.
 - **GHC** moving means checking `data-char.js` against its Unicode version.
 
 Three entries, judged; the last is a divergence kept on purpose:

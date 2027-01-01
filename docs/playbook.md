@@ -135,6 +135,17 @@ Writes the tables taken from upstream data (`*-table.js`, `abbreviations.js`,
 names, fetched from Hackage into `.scratch/hackage/`. Run with nothing moved, it
 rewrites each as it is.
 
+## Write Pandoc's annotations again
+
+```sh
+make annotations
+```
+
+Writes `pandoc-annotations/src/pandoc/annotations.md`, Pandoc's own classes and
+attributes, into `source.js` beside it, the module the package loads: a Bun
+binary carries modules, not files read at run time. Format the Markdown first; a
+test compares the two.
+
 ## Check the citations
 
 ```sh

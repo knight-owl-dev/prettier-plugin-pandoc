@@ -122,9 +122,15 @@ jobs:
           node-version: 26
           registry-url: https://registry.npmjs.org
 
-      # The parser first: the others depend on it, pinned at this version.
+      # The parser first: the others depend on it, pinned at this version. A package
+      # npm already has is skipped, so a run that stopped halfway can run again.
       - name: Publish
         run: |
-          for package in pandoc-parser pandoc-lint prettier-plugin-pandoc; do
+          for package in pandoc-parser pandoc-lint prettier-plugin-pandoc pandoc-annotations; do
+            spec="@knight-owl-llc/${package}@${GITHUB_REF_NAME#v}"
+            if [ -n "$(npm view "${spec}" version 2>/dev/null)" ]; then
+              echo "${spec} is published already"
+              continue
+            fi
             npm publish --workspace "packages/${package}" --access public --ignore-scripts
           done
