@@ -511,6 +511,166 @@ const AS_TEXT = {
       ],
     ],
   ],
+  'no closing quote': [
+    '::: {.a title="Foo bar}',
+    '::: {.a title="Foo bar"}',
+    ['', ['a'], [['title', 'Foo bar']]],
+  ],
+  'no closing quote, and a colon': [
+    '::: {.a title="One: foo bar}',
+    '::: {.a title="One: foo bar"}',
+    ['', ['a'], [['title', 'One: foo bar']]],
+  ],
+  'no closing single quote, and an apostrophe': [
+    "::: {.a title='It's here}",
+    '::: {.a title="It\'s here"}',
+    ['', ['a'], [['title', "It's here"]]],
+  ],
+  'no opening quote': [
+    '::: {.a title=Foo bar"}',
+    '::: {.a title="Foo bar"}',
+    ['', ['a'], [['title', 'Foo bar']]],
+  ],
+  'an apostrophe in single quotes': [
+    "::: {.a title='It's here'}",
+    '::: {.a title="It\'s here"}',
+    ['', ['a'], [['title', "It's here"]]],
+  ],
+  'a plural possessive in single quotes': [
+    "::: {.a title='the dogs' bowls'}",
+    '::: {.a title="the dogs\' bowls"}',
+    ['', ['a'], [['title', "the dogs' bowls"]]],
+  ],
+  'double quotes in double quotes': [
+    '::: {.a title="The "best" one"}',
+    '::: {.a title="The \\"best\\" one"}',
+    ['', ['a'], [['title', 'The "best" one']]],
+  ],
+  'two closing curly quotes': [
+    '::: {.a title=”The best one”}',
+    '::: {.a title="The best one"}',
+    ['', ['a'], [['title', 'The best one']]],
+  ],
+  'an apostrophe in curly single quotes': [
+    '::: {.a title=‘Alex’s note’}',
+    '::: {.a title="Alex’s note"}',
+    ['', ['a'], [['title', 'Alex’s note']]],
+  ],
+  'double quotes in curly ones': [
+    '::: {.a title=“The "best" one”}',
+    '::: {.a title="The \\"best\\" one"}',
+    ['', ['a'], [['title', 'The "best" one']]],
+  ],
+  'a curly quote and a straight one': [
+    '::: {.a title=“Foo bar"}',
+    '::: {.a title="Foo bar"}',
+    ['', ['a'], [['title', 'Foo bar']]],
+  ],
+  'a slip in the quotes of the second value': [
+    '::: {.a b="c d" title="Foo bar}',
+    '::: {.a b="c d" title="Foo bar"}',
+    [
+      '',
+      ['a'],
+      [
+        ['b', 'c d'],
+        ['title', 'Foo bar'],
+      ],
+    ],
+  ],
+  'no closing quote, and an entity at the end': [
+    '::: {.a title="Foo &quot;bar&quot;}',
+    '::: {.a title="Foo &quot;bar&quot;"}',
+    ['', ['a'], [['title', 'Foo "bar"']]],
+  ],
+  'two curly inches': [
+    '::: {.a title=Photo 5” x 7”}',
+    '::: {.a title="Photo 5” x 7”"}',
+    ['', ['a'], [['title', 'Photo 5” x 7”']]],
+  ],
+  'an identifier and an apostrophe no mark takes': [
+    '::: {.a .dogs’}',
+    '::: {.a class=dogs’}',
+    ['', ['a', 'dogs’'], []],
+  ],
+  'inches by a curly quote': [
+    '::: {.a title=Size 5” wide}',
+    '::: {.a title="Size 5” wide"}',
+    ['', ['a'], [['title', 'Size 5” wide']]],
+  ],
+  'a comma, and a brace in a value': [
+    '::: {.a, title="Smile :} here", width=5}',
+    '::: {.a title="Smile :} here" width=5}',
+    [
+      '',
+      ['a'],
+      [
+        ['title', 'Smile :} here'],
+        ['width', '5'],
+      ],
+    ],
+  ],
+  'a word, and a value in single quotes against a pair': [
+    "::: a {title='Foo bar'width=50%}",
+    "::: {.a title='Foo bar' width=50%}",
+    [
+      '',
+      ['a'],
+      [
+        ['title', 'Foo bar'],
+        ['width', '50%'],
+      ],
+    ],
+  ],
+  'a space after the first quote': [
+    '::: {.a title=" Foo bar"}',
+    '::: {.a title="Foo bar"}',
+    ['', ['a'], [['title', 'Foo bar']]],
+  ],
+  'a brace in a value, and no closing quote in the next': [
+    '::: {.a b="x}" title="Foo bar}',
+    '::: {.a b="x}" title="Foo bar"}',
+    [
+      '',
+      ['a'],
+      [
+        ['b', 'x}'],
+        ['title', 'Foo bar'],
+      ],
+    ],
+  ],
+  'a brace in a value, and a colon for an equals sign': [
+    '::: {.a b="Smile :} here" width:50%}',
+    '::: {.a b="Smile :} here" width=50%}',
+    [
+      '',
+      ['a'],
+      [
+        ['b', 'Smile :} here'],
+        ['width', '50%'],
+      ],
+    ],
+  ],
+  'a class that ends in an apostrophe, after a value in quotes': [
+    '::: {.a b="c d" .e’}',
+    '::: {.a b="c d" class=e’}',
+    ['', ['a', 'e’'], [['b', 'c d']]],
+  ],
+  'text after a word with no closing single quote': [
+    "::: {.a b='Foo} Text",
+    '::: {.a b="Foo"}',
+    ['', ['a'], [['b', 'Foo']]],
+  ],
+  'low quotes in a value of two words': [
+    '::: {.a b=(„c“) d}',
+    '::: {.a b="(„c“) d"}',
+    ['', ['a'], [['b', '(„c“) d']]],
+  ],
+  'text after no closing quote': [
+    '::: {.a title="Foo bar} Title',
+    '::: {.a title="Foo bar"}',
+    ['', ['a'], [['title', 'Foo bar']]],
+  ],
   'text after a word, a class and a colon for an equals sign': [
     '::: a .b {width:50%} Title',
     '::: {.a .b width=50%}',
@@ -690,6 +850,19 @@ const OPENERS = {
   'a word, then words in braces, then text': '::: divs {like this} are',
   'a class and an identifier with a colon': '::: {#fig:x .a:b xml:lang=en}',
   'a colon out of braces': '::: a width:50%',
+  'prose in braces, with an equals sign and quotes':
+    '::: {We set x = 5 and call it "five"}',
+  'prose in braces, with a condition and quotes':
+    "::: {if a = b, print 'c'} prose",
+  'that, with no space about the equals sign':
+    '::: {if a="b", print \'c\'} prose',
+  'values in quotes, and a slash': '::: {.a b="c" / d="e"}',
+  'a value in quotes, and a slash against it': '::: {.a b="c"/}',
+  'values in quotes, one with no key Pandoc takes': '::: {.a b="c" 2x="d"}',
+  'prose in braces, with no space about its equals sign':
+    '::: {set x=5, or "five"}',
+  'a word, then no closing quote in braces, then text':
+    '::: a {title="Foo bar} for more',
   'a word, then words with a colon in braces, then text':
     '::: note {see: above} for the rest',
   'a word, then a mark after a colon in braces, then text':
@@ -935,6 +1108,86 @@ const LINES = {
     'Para',
     'Close its braces after its last attribute; if it is meant as text',
   ],
+  'no closing quote, and a quote and a brace in the text below': [
+    divOf('::: {.a b="c d}\nSee [x]{.y z="w"} for it.'),
+    'Para',
+    'Write ::: {.a b="c d"}; if it is',
+  ],
+  'a brace in a value after a colon, and braces over two lines': [
+    divOf('::: {.a b="c" d: "e}"\nf=g}'),
+    'Para',
+    'Close its braces after its last attribute, and write each word with a colon',
+  ],
+  'an indent, a brace in a value, and one word with no closing quote': [
+    divOf('  ::: {.a b="/{c}" d="e}'),
+    'Para',
+    'Write ::: {.a b="/{c}" d="e"} and line it and its closing fence up',
+  ],
+  'an indent, and a brace in a value never closed': [
+    divOf('  ::: {.a b="c{d}'),
+    'Para',
+    'Put each value in one pair of straight quotes, with a backslash before any such quote inside it and line it',
+  ],
+  'a brace in a value, and a colon below': [
+    divOf('::: {.a b="c :} d"\nwidth: 50%}'),
+    'Para',
+    'Close its braces after its last attribute, and write each word with a colon',
+  ],
+  'an indent, and one word with no closing quote': [
+    divOf('  ::: {.a b="c}'),
+    'Para',
+    'Write ::: {.a b="c"} and line it and its closing fence up with the text around them; if it is',
+  ],
+  'one word with no closing quote, and quotes in the text below': [
+    '::: {.a b="c}\nUse the "safe" mode.\n:::\n',
+    'Para',
+    'Write ::: {.a b="c"}; if it is',
+  ],
+  'one word with no closing quote, and quotes in the code right below': [
+    '::: {.a b="c}\n```bash\necho "d"\n```\n:::\n',
+    'Para',
+    'Write ::: {.a b="c"}; if it is',
+  ],
+  'a brace in a value in the wrong quotes, and a colon before it': [
+    divOf("::: {.a b='It's :} c' d=5}"),
+    'Para',
+    'Write each word with a colon',
+  ],
+  'a brace in a value with no closing quote': [
+    divOf('::: {.a b="c } d}'),
+    'Para',
+    'Put each value in one pair of straight quotes, with a backslash before any such quote inside it; if it is',
+  ],
+  'a brace in a value over two lines, and a colon': [
+    divOf('::: {.a b="c} d\ne" f: 50%}'),
+    'Para',
+    'Close its braces after its last attribute, and write each word with a colon',
+  ],
+  'a brace in a value never closed, and quotes in the text below': [
+    '::: {.a b="c{d}\nUse "x" now.\n:::\n',
+    'Para',
+    'Put each value in one pair of straight quotes, with a backslash before any such quote inside it; if it is',
+  ],
+  'one with no closing single quote, and an apostrophe below': [
+    "::: {.a b='c}\nIt's here.\n:::\n",
+    'Para',
+    'Write ::: {.a b="c"}; if it is',
+  ],
+  'a brace in a value over two lines, and a comma': [
+    divOf('::: {.a b="c d}\ne", f=5}'),
+    'Para',
+    'Write ::: {.a b="c d} e" f=5}; if it is',
+  ],
+  'unclear quotes, and more braces': [
+    divOf('::: {.a b="c d .e}{.f}'),
+    'Para',
+    'Put each value in one pair of straight quotes, with a backslash before any such quote inside it; if it is',
+  ],
+  'no closing quote, and those below, after a word': [
+    divOf('::: a {b="c d}\nSee [x]{.y z="w"} for it.'),
+    'Para',
+    'Write ::: {.a b="c d"}; if it is',
+  ],
   'braces that close in the text below, as a class': [
     divOf('::: {.a\nThe set ends at }.'),
     'Div',
@@ -985,6 +1238,8 @@ const COLONS = [
   '::: {.a b=5;c : 6}',
   '::: {.a b:"c}',
   '::: {.a b: “c d”}',
+  '::: {.a b=50% c: d e"}',
+  "::: {.a b='c d'e:50%}",
   '::: {.a b: R&amp;}',
   '::: {.a md:w-1/2}',
   '::: {.a border: 1px solid #ccc; width: 50%}',
@@ -1009,12 +1264,173 @@ const COLONS = [
   '::: {.a b=50% c:d}',
 ];
 
-test('many quoted values before a brace take no time', () => {
-  for (const pair of ['"k": "v", ', 'k="v" ', "k:'v' "]) {
-    const text = divOf(`::: {${pair.repeat(200)}{"y": 1}}`);
+test('many attributes before what is none take no time', () => {
+  const pairs = [
+    '"k": "v", ',
+    'k="v" ',
+    "k:'v' ",
+    'k:v;',
+    'k=v;',
+    'k:l=m; ',
+    '.k; ',
+  ];
+  for (const pair of pairs) {
+    for (const end of ['{"y": 1}}', '(x)}', '"x .y}']) {
+      const text = divOf(`::: {.a ${pair.repeat(200)}${end}`);
+      const start = performance.now();
+      openers(text, 4);
+      assert.ok(performance.now() - start < 5000);
+    }
+  }
+});
+
+test('long text with carriage returns takes no time', () => {
+  const paragraph = '::: a b c d.\r\n'.repeat(6) + '\r\n';
+  const unclosed = `::: {.a b=c}\r\n\r\n${'d e f.\r\n\r\n'.repeat(100)}`;
+  for (const text of [paragraph.repeat(1000), unclosed.repeat(400)]) {
     const start = performance.now();
     openers(text, 4);
-    assert.ok(performance.now() - start < 5000);
+    assert.ok(performance.now() - start < 3000);
+  }
+});
+
+test('many openers over quotes in the text below take no time', () => {
+  const text = "::: {.a b='c}\nIt's d.\n:::\n".repeat(200);
+  const start = performance.now();
+  openers(text, 4);
+  assert.ok(performance.now() - start < 3000);
+});
+
+// Openers whose value may end in more than one place.
+const QUOTES = [
+  '::: {.a b="c d .e}',
+  "::: {.a b=’the dogs' .NET’}",
+  '::: {.a b="c d="e f"}',
+  '::: {.a b="See .NET docs}',
+  "::: {.a b=the dogs'}",
+  '::: {.a b=Screen 5"}',
+  '::: {.a b=Screen 5”}',
+  '::: {.a b="c d"e}',
+  '::: {.a b="c d .2col}',
+  "::: {.a b='90s music}",
+  "::: {.a b='c d'wide}",
+  '::: {.a b="5"c=d e"}',
+  '::: {.a b="c d width:50%}',
+  '::: {.a b="5” x 7”}',
+  '::: {.a b="5" x 7"}',
+  '::: {.a b=‘90s music}',
+  "::: {.a b='Tis the season}",
+  '::: {.a b=’90s music}',
+  '::: {.a b:5% c="d e}',
+  '::: {note b="c d .e}',
+  '::: {.a - b="c d .e}',
+  '::: {.a b="c "d" e}',
+];
+
+for (const line of QUOTES) {
+  test(`an opener with unclear quotes: ${line}`, () => {
+    const text = divOf(line);
+    assert.equal(pandocAst(text).blocks[0].t, 'Para');
+    const [d, ...rest] = openers(text, 4);
+    assert.deepEqual(rest, []);
+    assert.equal(
+      d.callouts.remedy,
+      'Put each value in one pair of straight quotes, with a backslash before any such quote inside it; if it is meant as text, write \\::: instead.',
+    );
+  });
+}
+
+// Each: an opener, the value Pandoc reads, and the pairs the remedy gives: the
+// quote closed, and the quote meant.
+/** @type {Record<string, [string, string, string, string]>} */
+const IN_VALUE = {
+  'a double quote': ['::: {.a b="c}', '"c', 'b="c"', 'b="\\"c"'],
+  'a single quote': ["::: {.a b='c}", "'c", 'b="c"', 'b="\'c"'],
+  'a curly one at its end': ['::: {.a b="c”}', '"c”', 'b="c"', 'b="\\"c”"'],
+  'braces over two lines': ['::: {.a\nb="c}', '"c', 'b="c"', 'b="\\"c"'],
+  'one of the other kind at its end': [
+    '::: {.a b=\'c"}',
+    '\'c"',
+    'b="c"',
+    'b="\'c\\""',
+  ],
+};
+
+for (const [name, [line, value, closed, meant]] of Object.entries(IN_VALUE)) {
+  test(`a quote read in a value: ${name}`, () => {
+    const attrOf = (/** @type {string} */ opener) =>
+      pandocAst(divOf(opener)).blocks[0].c[0][2];
+    assert.deepEqual(attrOf(line), [['b', value]]);
+    const [d, ...rest] = lint([{ path: 'a.md', text: divOf(line) }]);
+    assert.deepEqual(rest, []);
+    assert.deepEqual([d.rule, d.severity], ['div-attribute-quote', 'warn']);
+    assert.deepEqual([d.start, d.end], [0, line.split('\n')[0].length]);
+    assert.equal(
+      d.callouts.remedy,
+      `Write ${closed}; if the quote is meant, write ${meant} instead.`,
+    );
+    assert.deepEqual(attrOf(`::: {${closed}}`), [['b', 'c']]);
+    assert.deepEqual(attrOf(`::: {${meant}}`), [['b', value]]);
+  });
+}
+
+test('a value with a quote never closed: what it may go on over, escaped', () => {
+  for (const [line, remedy] of [
+    ['::: {.a b="c #1}', 'Put each value in one pair of straight quotes'],
+    ['::: {.a b="c .d}', 'Put each value in one pair of straight quotes'],
+    ['::: {.a b="“c”}', 'Write b="“c”"; if the'],
+    ['::: {.a b="it’s”}', 'Write b="it’s"; if the'],
+    ['::: {.a b="c, d=5}', 'Write b="c"; if the'],
+    ['::: {.a b="c&trade;}', 'Write b="c&trade;"; if the'],
+    ['::: {.a b="c\\,}', 'Write b="c\\,"; if the'],
+    ['::: {.a b="c,d=5}', 'Put each value in one pair of straight quotes'],
+    ['::: {.a b="5\\"}', 'Put each value in one pair of straight quotes'],
+    ["::: {.a b='5”}", 'Put each value in one pair of straight quotes'],
+    ['::: {.a b="dogs\\\'}', 'Put each value in one pair of straight quotes'],
+    ['::: {.a b="R&D, c=d}', 'Write b="R&D"; if the'],
+    ['::: {.a b="c,.d}', 'Put each value in one pair of straight quotes'],
+    ['::: {.a b="6\'}', 'Put each value in one pair of straight quotes'],
+    ['::: {.a b=" d="5"}', 'Write b=""; if the'],
+    ['::: {.a b=\'5"}', 'Put each value in one pair of straight quotes'],
+    ['::: {.a b="dogs\'}', 'Put each value in one pair of straight quotes'],
+    ['::: {.a b="c:\\\\d\\\\}', 'Write b="c:\\\\d\\\\"; if the'],
+    ['::: {.a b="c:\\"}', 'Write b="c:\\\\"; if the'],
+    ['::: {.a b="\\LaTeX}', 'Write b="\\LaTeX"; if the'],
+    ['::: {.a b="c\u00a0d}', 'Write b="c\u00a0d"; if the'],
+  ]) {
+    assert.match(pandocAst(divOf(line)).blocks[0].c[0][2][0][1], /^["']/);
+    const [d, ...rest] = lint([{ path: 'a.md', text: divOf(line) }]);
+    assert.deepEqual(rest, []);
+    assert.equal(d.rule, 'div-attribute-quote');
+    assert.ok(d.callouts.remedy?.startsWith(remedy), d.callouts.remedy);
+  }
+});
+
+test('a quote read in a class, an identifier and an escaped value', () => {
+  for (const [line, remedy] of [
+    ['::: {class="b}', 'Write class="b"; if the'],
+    ['::: {.a id="b}', 'Write id="b"; if the'],
+    ['::: {.a b="c\\_d}', 'Write b="c\\_d"; if the'],
+  ]) {
+    const [d, ...rest] = lint([{ path: 'a.md', text: divOf(line) }]);
+    assert.deepEqual(rest, []);
+    assert.equal(d.rule, 'div-attribute-quote');
+    assert.ok(d.callouts.remedy?.startsWith(remedy), d.callouts.remedy);
+  }
+});
+
+test('a quote in a value, closed, escaped or after it: silent', () => {
+  for (const line of [
+    '::: {.a b="\'tis c"}',
+    '::: {.a b="\\"c\\" d"}',
+    '::: {.a b=5" c=d}',
+    '::: {.a b=c"}',
+    '::: {.a b="" c=\'\' id=""}',
+    '::: {.a b="\u00a0c"}',
+    '::: {.a b=\'"\' title="c"}',
+    '::: {.a b=\'"c\' d="cd"}',
+  ]) {
+    assert.deepEqual(lint([{ path: 'a.md', text: divOf(line) }]), []);
   }
 });
 

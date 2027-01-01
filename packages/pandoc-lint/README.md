@@ -176,6 +176,7 @@ unreported, since prose writes `[sic]` that way.
 | `block-in-paragraph`        | error    | A div or code fence, heading, quote or list after paragraph text; warn in a span template            |
 | `div-opener-as-text`        | error    | A div's opening line Pandoc reads as text, `::: a {b=c}` or `::: {.a} text`; warn in a span template |
 | `div-opener-as-class`       | warn     | A div's opening line Pandoc reads whole as a class, `::: .a` or `::: {.2col}`                        |
+| `div-attribute-quote`       | warn     | A div's attribute whose value starts with a quote never closed, `::: {.a title="Foo}`                |
 | `div-fence-length`          | warn     | A closing fence whose length differs from its opener's, in a nest of such lengths                    |
 | `undefined-reference`       | warn     | A reference link or image, `[t][r]` or `[t][]`, whose label nothing defines                          |
 | `undefined-note`            | warn     | A note reference whose label nothing defines                                                         |

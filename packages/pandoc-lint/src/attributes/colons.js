@@ -6,6 +6,7 @@
 import { pattern } from '../pattern.js';
 import { INSIDE, QUOTED } from './braces.js';
 import { attributesWithEquals } from './equals.js';
+import { mayBeProse } from './prose.js';
 
 /** @typedef {import('./braces.js').Attributes} Attributes */
 /** @typedef {import('./braces.js').Takes} Takes */
@@ -89,7 +90,7 @@ const COLON = /[\p{L}\p{N}_][^\s:]*[ \t]*:(?!::)/u;
 export function attributesWithColons(body, takes) {
   const braced = BRACED.exec(body)?.groups;
   if (braced === undefined || !hasColon(braced.inside)) return null;
-  if (mayBeText(braced, takes)) return null;
+  if (mayBeProse(braced.before, braced.text, takes)) return null;
   const { before, inside, more = '', text = '' } = braced;
   const unclear = (inside + more).includes('\n') ? 'lines' : 'colon';
   const isUnsure = unclear === 'lines' || hasColon(more);
@@ -102,26 +103,6 @@ export function attributesWithColons(body, takes) {
   }
   const trailing = unclear === 'colon' && text !== '';
   return { written: [], byKey: false, trailing, unclear };
-}
-
-/**
- * Whether braces may be in text: after what is no attributes, `as in {a: b}`; or
- * after bare words, and never closed or before more text, `note {see: above} for`.
- *
- * A compromise: attributes there are lost in silence, as in `a {.b width:50%}
- * Title`. Nothing certain tells them from prose, and reporting prose would fail
- * a build.
- *
- * @param {Record<string, string | undefined>} braced
- * @param {Takes} takes
- * @returns {boolean}
- */
-function mayBeText({ before = '', text }, takes) {
-  if (before.trim() === '') return false;
-  const isMarked = /(?:^|[\s,;])[.#]\p{L}|=/u.test(before);
-  return (
-    (text !== '' && !isMarked) || attributesWithEquals(before, takes) === null
-  );
 }
 
 /**
