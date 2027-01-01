@@ -98,6 +98,15 @@ const pins = ({ manifest }) =>
     manifest[field][PARSER],
   ]);
 
+test('a package is named for its folder, as the release tools have it', () => {
+  for (const { dir, manifest } of packages) {
+    assert.equal(
+      `packages/${manifest.name}`,
+      dir.replace('/', '/@knight-owl-llc/'),
+    );
+  }
+});
+
 test('the packages share one version', () => {
   for (const { dir, manifest } of packages) {
     assert.equal(manifest.version, version, dir);

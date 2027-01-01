@@ -1,0 +1,6 @@
+#!/bin/sh
+# An npm that does nothing: it records its arguments in $DIR/calls, and the manifest
+# it is to publish in $DIR/published, and fails at the command in $FAIL.
+echo "$*" >> "${DIR}/calls"
+if [ "$1" = publish ]; then cp package.json "${DIR}/published"; fi
+[ "$1" != "${FAIL}" ]
