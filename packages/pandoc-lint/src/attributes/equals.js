@@ -2,25 +2,11 @@
 // between them or a value in curly quotes, and as Pandoc takes them in braces.
 // Patterns alone tell them from text; the parser is the caller's to ask.
 
-import { pattern } from './pattern.js';
+import { pattern } from '../pattern.js';
+import { QUOTED } from './braces.js';
 
-/**
- * Whether braces take a class or identifier written by its mark, `.a` or `#a`.
- *
- * @typedef {(marked: string) => boolean} Takes
- */
-
-/**
- * Attributes, each as braces take it.
- *
- * @typedef {object} Attributes
- * @property {string[]} written
- * @property {boolean} byKey Whether one is a class or identifier its mark can't
- *   write, as `class=2col`.
- * @property {boolean} trailing Whether text follows them.
- * @property {boolean} unclear Whether a comma after an unquoted value may be in
- *   it or end it: `a=b, c`.
- */
+/** @typedef {import('./braces.js').Attributes} Attributes */
+/** @typedef {import('./braces.js').Takes} Takes */
 
 /**
  * A piece of an opening line: what `ATTRIBUTE` matched, nothing for other text;
@@ -50,10 +36,7 @@ const LONE = /[\p{L}\p{N}_][^\s{}"'=,;#]*/u;
 // A pair's key.
 const KEY = /\p{L}[^\s{}"'=,]*/u;
 
-// A value in the quotes Pandoc takes, a backslash escaping any character.
-const QUOTED = /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/u;
-
-// A value in the quotes it takes as text: curly, low or angled.
+// A value in the quotes Pandoc takes as text: curly, low or angled.
 const TYPOGRAPHIC = /“[^“”"]*”|„[^„“”"]*[“”]|‘[^‘’"]*’|«[^«»"]*»/u;
 
 // A value in none, which may run on over words: `Hello, world - again`.
@@ -94,12 +77,12 @@ const ATTRIBUTE = pattern('uy')`
   |(?<dash>-)(?=[\s{},;]|$)
 `;
 
-// A pair of braces, a quoted value in it holding any character.
-export const BRACES = pattern('uy')`
-  \{(?:
-    =\s*${QUOTED}
-    |(?!=\s*["'])[^{}]
-  )*\}
+// A word with a colon later in a value of several, or a colon at its end, but for
+// a web address: `a=b c:d` or `a=b;c: d`. Where the value starts with one too, a
+// comma or semicolon joins them, as in CSS: `style=color:red;margin:0 auto`.
+const COLON_WORD = pattern('u')`
+  ^(?=.*[ \t])(?:.*\s|(?!\p{L}[^\s:,;]*:).*[,;])\p{L}[^\s:,;]*[ \t]*:(?!\/\/)
+  |[\s,;]\p{L}[^\s:,;]*:$
 `;
 
 /**
@@ -111,7 +94,7 @@ export const BRACES = pattern('uy')`
  * @param {Takes} takes
  * @returns {Attributes | null}
  */
-export function attributesOf(body, takes) {
+export function attributesWithEquals(body, takes) {
   /** @type {Attribute[]} */
   const read = [];
   // How many were read when braces last closed, where text may follow.
@@ -168,7 +151,7 @@ const summary = (read, trailing) => ({
   written: read.map(({ text }) => text),
   byKey: read.some(isByKey),
   trailing,
-  unclear: read.some((one, i) => isUnclear(one, read[i + 1])),
+  unclear: unclearIn(read),
 });
 
 /**
@@ -189,15 +172,31 @@ const isByKey = ({ parts, text }) =>
   parts.key === undefined && /^(?:class|id)=/.test(text);
 
 /**
- * Whether a comma in or after an unquoted value leaves its end unclear.
+ * What can be read more than one way: a word with a colon in an unquoted value,
+ * as it may be a pair of its own; or a comma or semicolon in one or after it.
  *
- * @param {Attribute} attribute
- * @param {Attribute | undefined} next
- * @returns {boolean}
+ * @param {Attribute[]} read
+ * @returns {Attributes['unclear']}
  */
-const isUnclear = ({ parts: { value = '' } }, next) =>
-  /^[^"'“„‘«]/.test(value) &&
-  (/[,;][ \t]/.test(value) || (next !== undefined && isWord(next)));
+function unclearIn(read) {
+  const values = read.map(({ parts }) => unquoted(parts.value));
+  const bare = values.map((value) => value.replace(/\\./g, '_'));
+  if (bare.some((value) => COLON_WORD.test(value))) return 'colon';
+  const isUnclear = values.some(
+    (value, i) =>
+      /[,;][ \t]/.test(bare[i]) ||
+      (value !== '' && i + 1 < read.length && isWord(read[i + 1])),
+  );
+  return isUnclear ? 'value' : null;
+}
+
+/**
+ * A value in no quotes; empty for one in quotes.
+ *
+ * @param {string} [value]
+ * @returns {string}
+ */
+const unquoted = (value = '') => (/^["'“„‘«]/.test(value) ? '' : value);
 
 /**
  * One attribute as braces take it; null for text, as `...` or `#12` out of
@@ -214,7 +213,7 @@ function attributeOf({ parts, braced }, { marked, word }, takes) {
   if (parts.dash !== undefined) return braced ? parts.dash : null;
   if (parts.id !== undefined) return identifierOf(parts.id, marked, takes);
   if (parts.dotted !== undefined) return classOf(parts.dotted, marked, takes);
-  // `width:50%` in braces is a pair written some other way.
+  // `width:50%` in braces is one of `colons.js`.
   const isClass = word && !(braced && parts.word?.includes(':'));
   if (parts.word === undefined || !isClass) return null;
   return classOf(parts.word, marked, takes);

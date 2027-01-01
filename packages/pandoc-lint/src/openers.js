@@ -7,8 +7,11 @@ import {
   PandocParseError,
   readMarkdown,
 } from '@knight-owl-llc/pandoc-parser';
-import { attributesOf, BRACES } from './attributes.js';
+import { BRACES } from './attributes/braces.js';
+import { attributesWithColons } from './attributes/colons.js';
+import { attributesWithEquals } from './attributes/equals.js';
 
+/** @typedef {import('./attributes/braces.js').Attributes} Attributes */
 /** @typedef {import('@knight-owl-llc/pandoc-parser').Attr} Attr */
 /** @typedef {import('@knight-owl-llc/pandoc-parser').Node} Node */
 
@@ -24,8 +27,9 @@ import { attributesOf, BRACES } from './attributes.js';
  * @typedef {object} Repair
  * @property {string | null} line Null where the one written can be read as more
  *   than one, for the reason in `unclear`.
- * @property {'braces' | 'value' | null} unclear What has no certain end: the
- *   braces, which close in text below, or an unquoted value before a comma.
+ * @property {Attributes['unclear'] | 'braces'} unclear What can be read more
+ *   than one way: where the braces end, which close in text below; where an
+ *   unquoted value does, before a comma; or a word with a colon.
  * @property {boolean} indented Whether it leaves out an indent.
  * @property {boolean} byKey Whether it has a class or identifier its mark can't
  *   write, as `class=2col`.
@@ -112,8 +116,9 @@ function meantBy(line, opening, options) {
 }
 
 /**
- * An opening line with its attributes in one pair of braces. Null where it
- * holds other text, or where the result opens no div.
+ * An opening line with its attributes in one pair of braces, a colon in them for
+ * an equals sign only where they open no div otherwise. Null where it holds
+ * other text, or where the result opens no div.
  *
  * @param {string} opening
  * @param {ReadOptions} options
@@ -122,21 +127,47 @@ function meantBy(line, opening, options) {
 function repair(opening, options) {
   const [, colons, body] = OPENER.exec(opening) ?? [];
   if (body === undefined) return null;
-  const attributes = attributesOf(body, (marked) => isMarked(marked, options));
-  if (attributes === null) return null;
-  const { written, byKey, trailing, unclear } = attributes;
-  const braces = `{${oneLine(written.join(' '))}}`;
-  if (!opensDiv(colons, braces, options)) return null;
-  return {
-    line: unclear ? null : `${colons} ${braces}`,
-    unclear: unclear ? 'value' : null,
-    indented: /^\s/.test(opening),
-    byKey: byKey && !unclear,
-    trailing,
-    closed: trailing && /:{3,}\s*$/.test(opening),
-    noBreak: isNoBreak(opening, options),
-  };
+  /** @type {import('./attributes/braces.js').Takes} */
+  const takes = (marked) => isMarked(marked, options);
+  for (const read of [attributesWithEquals, attributesWithColons]) {
+    const attributes = read(body, takes);
+    const line = attributes && lineOf(colons, attributes, options);
+    if (line) return repairTo(line, attributes, opening, options);
+  }
+  return null;
 }
+
+/**
+ * An opening line of `attributes`; null where it opens no div.
+ *
+ * @param {string} colons
+ * @param {Attributes} attributes
+ * @param {ReadOptions} options
+ * @returns {string | null}
+ */
+function lineOf(colons, { written }, options) {
+  const braces = `{${oneLine(written.join(' '))}}`;
+  return opensDiv(colons, braces, options) ? `${colons} ${braces}` : null;
+}
+
+/**
+ * How `line`, the one meant, differs from `opening`.
+ *
+ * @param {string} line
+ * @param {Attributes} attributes
+ * @param {string} opening
+ * @param {ReadOptions} options
+ * @returns {Repair}
+ */
+const repairTo = (line, { byKey, trailing, unclear }, opening, options) => ({
+  line: unclear ? null : line,
+  unclear,
+  indented: /^\s/.test(opening),
+  byKey: byKey && !unclear,
+  trailing,
+  closed: trailing && /:{3,}\s*$/.test(opening),
+  noBreak: isNoBreak(opening, options),
+});
 
 /**
  * An opening line that is as it was meant but for its indent; null for any
