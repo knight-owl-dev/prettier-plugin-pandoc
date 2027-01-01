@@ -90,6 +90,27 @@ test('a diagnostic, framed', () => {
   );
 });
 
+test('a link reference defined first in a block quote, its label over lines', () => {
+  const text = '> [snowy\n> owl]: /a\n\n[Snowy Owl]: /b\n';
+  const [d] = lint([{ path: 'a.md', text }]);
+  assert.deepEqual(d.callouts.offenders, ['a.md:1:3: [snowy']);
+});
+
+test('link references defined again in metadata, each with its own first', () => {
+  const text =
+    '[a]: /0\n\n[b]: /1\n\n---\nabstract: |\n  [a]: /x\n\n  [b]: /y\n---\n';
+  assert.deepEqual(
+    lint([{ path: 'a.md', text }]).map((d) => d.callouts.offenders),
+    [['a.md:1:1: [a]: /0'], ['a.md:3:1: [b]: /1']],
+  );
+});
+
+test('a link reference defined first in metadata: the line its block starts at', () => {
+  const text = '---\nabstract: |\n  [a]: /x\n---\n\n[a]: /y\n';
+  const [d] = lint([{ path: 'a.md', text }]);
+  assert.deepEqual(d.callouts.offenders, ['a.md:1:1: ---']);
+});
+
 test('a span ends in the file it starts in', () => {
   const files = [
     { path: 'a.md', text: '::: d\ntext\n' },

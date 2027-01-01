@@ -1169,6 +1169,8 @@ const referenceKeyAt = attempt((ctx) => {
     logMessage(ctx, msg);
   }
   const definition = {
+    key,
+    raw: ref.raw,
     start,
     end: definitionEnd,
     label,

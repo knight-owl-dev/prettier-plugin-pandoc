@@ -107,9 +107,12 @@ if (what === 'parser' || what === 'all') {
   const line =
     'Paragraph with **strong** text, a [link](u) and `code` that runs on, ';
   const text = `${line}\n`.repeat(Math.ceil(380_000 / (line.length + 1)));
-  const { alt, anyChar, attempt, char, FAIL, letter, lookAhead, many } = parser;
-  const { many1, newline, notFollowedBy, oneOf, parse, skipMany, string } =
-    parser;
+  const core = await load('packages/pandoc-parser/src/core.js');
+  const { alt, attempt, FAIL, lookAhead, many, many1 } = core;
+  const { notFollowedBy, parse, skipMany } = core;
+  const { anyChar, char, letter, newline, oneOf, string } = await load(
+    'packages/pandoc-parser/src/char.js',
+  );
   const twoStars = string('**');
   const peekStars = lookAhead(twoStars);
   const notTick = notFollowedBy(char('`'));

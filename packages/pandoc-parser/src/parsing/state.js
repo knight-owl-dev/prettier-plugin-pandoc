@@ -67,10 +67,15 @@ import { lastStarting } from '../source-text.js';
  */
 
 /**
- * A reference definition's spans: the whole, from its label's bracket to
- * its last part, and each part; a title or attributes it lacks null.
+ * A reference definition: its key, its label's text, and its spans: the whole,
+ * from its label's bracket to its last part, and each part; a title or
+ * attributes it lacks null. In metadata, every span is the block's start.
  *
  * @typedef {object} Definition
+ * @property {string} key The label as references look it up, whatever its case
+ *   and spacing.
+ * @property {string} raw The label in its brackets, as Pandoc reads it: what
+ *   `DuplicateLinkReference` has for `contents`.
  * @property {number} start
  * @property {number} end
  * @property {[number, number]} label `[label]:`, its colon included.

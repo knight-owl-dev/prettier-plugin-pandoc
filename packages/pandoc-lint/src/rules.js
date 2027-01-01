@@ -18,9 +18,8 @@ import { pattern } from './pattern.js';
  * @typedef {object} Read
  * @property {(offset: number) => string} where
  * @property {(start: number, end: number) => string} slice
- * @property {{start: number, end: number, label: [number, number]}[]} definitions
+ * @property {{key: string, raw: string, start: number, end: number}[]} definitions
  * @property {(id: string, before: number) => {start: number, end: number} | null} firstWithId
- * @property {(label: string) => string} toKey
  * @property {'body' | 'span' | undefined} template
  * @property {boolean} pinned
  * @property {(markdown: string) => string} written
@@ -266,14 +265,17 @@ const escapeQuotes = (value) =>
 const ESCAPED = new Set('&#%$_{}');
 
 /**
- * The place a span starts, and its first line, as an offender.
+ * The place a span starts, and its first line, as an offender. A definition
+ * in metadata has no span, only its block's start: that line is shown.
  *
  * @param {Read} read
  * @param {{start: number, end: number}} span
  * @returns {string}
  */
-const offender = (read, { start, end }) =>
-  `${read.where(start)}: ${read.slice(start, end).split('\n')[0]}`;
+const offender = (read, { start, end }) => {
+  const text = read.slice(start, end > start ? end : Infinity);
+  return `${read.where(start)}: ${text.split(/\r?\n/, 1)[0]}`;
+};
 
 /**
  * Each rule, by the type of message it reports: Pandoc's, or the linter's own.
@@ -307,11 +309,9 @@ export const RULES = {
     rule: 'duplicate-link-reference',
     severity: 'warn',
     callouts: (msg, read) => {
-      const key = read.toKey(msg.contents);
+      const again = read.definitions.find((d) => d.raw === msg.contents);
       const first = read.definitions.find(
-        (d) =>
-          d.start < msg.start &&
-          read.toKey(read.slice(...d.label).replace(/:$/, '')) === key,
+        (d) => d.start < msg.start && d.key === again?.key,
       );
       return {
         problem: `link reference ${msg.contents} is defined again`,

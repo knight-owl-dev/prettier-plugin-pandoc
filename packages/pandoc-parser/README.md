@@ -15,8 +15,8 @@ JSON.stringify(withoutSpans(doc)); // what `pandoc -f markdown -t json` writes
 
 Build on these: they are the public API, and we keep them steady when Pandoc
 changes. The parsers behind them follow Pandoc's Haskell and change with it, in
-any release, so treat them as internal, even those that can still be imported.
-If you need something these don't give, open an issue.
+any release, so they stay internal. If you need something these don't give, open
+an issue.
 
 | Export                                            | What it is                                                                             |
 | ------------------------------------------------- | -------------------------------------------------------------------------------------- |
@@ -28,6 +28,7 @@ If you need something these don't give, open an issue.
 | `continuesParagraph(next, options)`               | Whether Pandoc reads a paragraph on into the line `next`                               |
 | `attributesEnd(source, options)`                  | Where the attributes in braces `source` starts with end, or null                       |
 | `fencedCodeEnd(source, options)`                  | Where the fenced code `source` starts with ends, or null                               |
+| `editorPositions(text)`                           | A function from an offset to its `line` and `column`, from 1, in UTF-16 code units     |
 | `DEFAULT_TAB_STOP`                                | Pandoc's default `--tab-stop`, 4                                                       |
 | `PandocParseError`                                | The error a read throws where Pandoc's fails: `start`, `end`, and any `detail`         |
 
@@ -40,7 +41,7 @@ A Markdown read also carries properties outside its JSON:
 
 | Property         | What it holds                                                                       |
 | ---------------- | ----------------------------------------------------------------------------------- |
-| `definitions`    | Each reference definition, with the span of each of its parts                       |
+| `definitions`    | Each reference definition: the `key` links find it by, its `raw` label, its spans   |
 | `log`            | The messages Pandoc logs reading it, in order, each with Pandoc's fields and a span |
 | `unresolved`     | Each reference and note looked up and not found: kind, form, label and span         |
 | `metadataBlocks` | Each YAML metadata block and title block read for metadata, with its span           |

@@ -16,6 +16,8 @@ export const ROOT = resolve(
  * The modules the tools take from the repo under test, by path from its root.
  *
  * @typedef {{
+ *   'packages/pandoc-parser/src/char.js': typeof import('../../packages/pandoc-parser/src/char.js'),
+ *   'packages/pandoc-parser/src/core.js': typeof import('../../packages/pandoc-parser/src/core.js'),
  *   'packages/pandoc-parser/src/index.js': typeof import('../../packages/pandoc-parser/src/index.js'),
  *   'packages/pandoc-parser/test/helpers/log.js': typeof import('../../packages/pandoc-parser/test/helpers/log.js'),
  *   'packages/pandoc-parser/test/helpers/oracle.js': typeof import('../../packages/pandoc-parser/test/helpers/oracle.js'),
