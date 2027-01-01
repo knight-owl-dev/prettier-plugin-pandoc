@@ -1,6 +1,6 @@
 // What moved upstream between the Pandoc the port was reviewed on
-// (`upstream.json`) and the one the oracle runs: each ported module's diff,
-// each followed library's at the version the new binary links, Pandoc's
+// (`upstream.json`) and the one the oracle runs: each ported module's diff, the
+// manual's, each followed library's at the version the new binary links, Pandoc's
 // dependencies added and dropped, and its changelog between the two. Sources
 // come from Hackage (`lib/hackage.mjs`). Writes `.scratch/pandoc-<to>/`: its
 // README.md is the summary the review in docs/bumping-pandoc.md starts from,
@@ -247,6 +247,8 @@ const listed = Object.keys({ ...upstream.modules, ...current.modules });
 const ported = [
   ...listed.map((m) => [m, `src/${m.replaceAll('.', '/')}.hs`]),
   ...Object.keys({ ...upstream.data, ...current.data }).map((p) => [p, p]),
+  // What pandoc-annotations takes most of Pandoc's classes and attributes from.
+  ['MANUAL.txt', 'MANUAL.txt'],
 ];
 const modules = [];
 for (const [name, path] of ported) {

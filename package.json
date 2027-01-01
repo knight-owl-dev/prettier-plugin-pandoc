@@ -5,6 +5,7 @@
   "workspaces": [
     "packages/pandoc-parser",
     "packages/pandoc-lint",
+    "packages/pandoc-annotations",
     "packages/prettier-plugin-pandoc"
   ],
   "devDependencies": {

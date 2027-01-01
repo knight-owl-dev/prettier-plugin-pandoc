@@ -14,7 +14,7 @@ DOCKER_TTY ?= $(if $(IS_TTY),-t)
 .PHONY: resolve test test-image lint lint-fix lint-actions lint-docker lint-js \
 	lint-js-fix lint-md lint-md-fix lint-md-fmt lint-md-fmt-fix lint-sh lint-spell help \
 	fuzz-print fuzz-parser shrink probe snapshots-diff snapshots-write bench \
-	bench-compare pandoc-drift pandoc-restamp pandoc-cases tables citations comments-only pandoc-lint \
+	bench-compare pandoc-drift pandoc-restamp pandoc-cases tables annotations citations comments-only pandoc-lint \
 	bun-check release lint-docs lint-types
 
 # Node, npm and Pandoc come from the compose services (docker-compose.yaml),
@@ -94,6 +94,10 @@ pandoc-cases: test-image node_modules/.package-lock.json
 # In the `fetch` service, then formatted as the linter wants them.
 tables: test-image node_modules/.package-lock.json
 	@$(COMPOSE) run --rm -T fetch node tools/tables.mjs
+	@$(LINT_RUNNER) lint-js-fix
+
+annotations: test-image node_modules/.package-lock.json
+	@$(COMPOSE) run --rm -T node tools/annotations.mjs
 	@$(LINT_RUNNER) lint-js-fix
 
 # In the `fetch` service: it reads Hackage.
@@ -237,6 +241,7 @@ help:
 	@echo "  make pandoc-restamp    Mark the port reviewed on the oracle's Pandoc, once every change has a verdict"
 	@echo "  make pandoc-cases      Read Pandoc's own test cases with both [MATCH SHOW]"
 	@echo "  make tables            Generate the tables taken from upstream data again"
+	@echo "  make annotations       Write Pandoc's own annotations into their module"
 	@echo "  make citations         Check each @see names what its Haskell module defines [SHOW]"
 	@echo "  make comments-only     Check a change is to comments alone, against REF (default main)"
 	@echo "  make pandoc-lint       Lint a manuscript (FILES=<file.md ...> [ARGS])"
