@@ -1,9 +1,10 @@
 name: Publish
 
 # Publishes the tag a merged release PR promotes (release.yml,
-# tag-release.yml): the pandoc-lint binaries, attested, on a GitHub Release,
-# then the packages on npm, with provenance. npm goes last: a release can be
-# made again, a published version cannot.
+# tag-release.yml): the pandoc-lint binaries and the VS Code
+# extension, attested, on a GitHub Release, then the packages on npm, with provenance, and
+# the extension in its marketplaces (marketplaces.yml). Those go last: a release
+# can be made again, a published version cannot.
 
 on:
   push:
@@ -78,12 +79,32 @@ jobs:
           path: dist/*.tar.gz
           if-no-files-found: error
 
+  # With no credential: it runs the marketplaces' tools, and npm trusts any job of
+  # this workflow that can ask for an OIDC token.
+  extension:
+    name: VS Code extension
+    needs: validate
+    runs-on: ubuntu-26.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Pack
+        run: make extension
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-extension
+          path: dist/*.vsix
+          if-no-files-found: error
+
   release:
     name: GitHub Release
-    needs: [validate, binaries]
+    needs: [validate, binaries, extension]
     runs-on: ubuntu-26.04-arm
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -91,9 +112,14 @@ jobs:
           path: dist
           merge-multiple: true
 
+      # What marketplaces.yml verifies before it publishes the file.
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*.vsix
+
       - name: Checksums
         working-directory: dist
-        run: sha256sum ./*.tar.gz > checksums.txt
+        run: sha256sum ./*.tar.gz ./*.vsix > checksums.txt
 
       - name: Publish
         env:
@@ -102,7 +128,7 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           gh release create "${TAG}" --verify-tag --title "${TAG}" --generate-notes \
-            dist/*.tar.gz dist/checksums.txt
+            dist/*.tar.gz dist/*.vsix dist/checksums.txt
 
   # npm's trusted publishing: the job's OIDC token is the credential, and the
   # provenance names this workflow and the tag. On the runner's Node rather
@@ -134,3 +160,18 @@ jobs:
             fi
             npm publish --workspace "packages/${package}" --access public --ignore-scripts
           done
+
+  # In a workflow of its own, for the same reason `extension` has no credential.
+  marketplaces:
+    name: Start Marketplaces
+    needs: [validate, release]
+    runs-on: ubuntu-26.04-arm
+    permissions:
+      actions: write
+    steps:
+      - name: Start
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: gh workflow run marketplaces.yml --ref "${TAG}"

@@ -15,7 +15,7 @@ DOCKER_TTY ?= $(if $(IS_TTY),-t)
 	lint-js-fix lint-md lint-md-fix lint-md-fmt lint-md-fmt-fix lint-sh lint-spell help \
 	fuzz-print fuzz-parser shrink probe snapshots-diff snapshots-write bench \
 	bench-compare pandoc-drift pandoc-restamp pandoc-cases tables annotations citations comments-only pandoc-lint \
-	bun-check release npm-check npm-claim lint-docs lint-types
+	bun-check release npm-check npm-claim extension vscode-grammars lint-docs lint-types
 
 # Node, npm and Pandoc come from the compose services (docker-compose.yaml),
 # never the host. They run as the invoking user, so node_modules on the mount
@@ -100,6 +100,10 @@ annotations: test-image node_modules/.package-lock.json
 	@$(COMPOSE) run --rm -T node tools/annotations.mjs
 	@$(LINT_RUNNER) lint-js-fix
 
+# In the `fetch` service: they come from VS Code's repo.
+vscode-grammars: test-image
+	@$(COMPOSE) run --rm -T fetch node tools/vscode/grammars.mjs
+
 # In the `fetch` service: it reads Hackage.
 citations: test-image
 	@$(COMPOSE) run --rm -T fetch node tools/citations.mjs '$(filter none,$(SHOW))'
@@ -123,6 +127,15 @@ BUN_CHECK_ARGS = --shortcuts=packages/pandoc-lint/test/fixtures/shortcuts.yaml \
 release:
 	@test -n "$(RELEASE)" || { echo "ERROR: name the release: RELEASE=patch, minor, major, or X.Y.Z" >&2; exit 1; }
 	@AUTOMERGE="$(AUTOMERGE)" tools/release/release.sh $(RELEASE)
+
+tools/vscode/node_modules/.package-lock.json: tools/vscode/package-lock.json | test-image
+	@$(COMPOSE) run --rm -T npm ci --prefix tools/vscode --ignore-scripts
+
+# The VS Code extension, packed in dist/ as the marketplaces and VS Code take it.
+extension: test-image node_modules/.package-lock.json tools/vscode/node_modules/.package-lock.json
+	@$(RUN) node tools/vscode/build.mjs
+	@$(RUN) sh -c 'cd dist/vscode && node ../../tools/vscode/node_modules/@vscode/vsce/vsce \
+		package --no-dependencies --no-rewrite-relative-links --out ../pandoc-language-tools.vsix'
 
 # npm in its container: the login's token isn't left here.
 NPM_TOOL = --entrypoint node npm tools/release
@@ -259,5 +272,7 @@ help:
 	@echo "  make bun-check         Compile pandoc-lint with Bun; check it lints as Node does"
 	@echo "  make release           Open a release PR (RELEASE=patch|minor|major|X.Y.Z, AUTOMERGE=1)"
 	@echo "  make npm-check         Check that npm has every package"
+	@echo "  make extension         Pack the VS Code extension into dist/"
+	@echo "  make vscode-grammars   Take VS Code's own grammars again, for the extension's tests"
 	@echo "  make npm-claim         Claim a new package's name on npm, at most 2 days before its release (PACKAGE=)"
 	@echo ""

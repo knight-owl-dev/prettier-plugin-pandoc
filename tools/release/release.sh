@@ -87,7 +87,7 @@ git switch --quiet -c "${BRANCH}" origin/main
 tools/release/stamp.sh "${VERSION}"
 make --no-print-directory resolve > /dev/null
 
-git add packages/*/package.json package-lock.json
+git add packages/*/package.json editors/*/package.json package-lock.json
 git commit --quiet -m "Release v${VERSION}"
 git push --quiet -u origin "${BRANCH}"
 

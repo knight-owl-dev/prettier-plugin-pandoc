@@ -1,0 +1,9 @@
+{
+  "name": "pandoc-language-tools-publishing",
+  "description": "What packs and publishes editors/vscode, apart from the workspace's few dependencies",
+  "private": true,
+  "devDependencies": {
+    "@vscode/vsce": "4.1.1",
+    "ovsx": "1.5.1"
+  }
+}

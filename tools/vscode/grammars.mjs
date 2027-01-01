@@ -1,0 +1,38 @@
+// VS Code's own grammars, which the extension's tests color text with, as the
+// release below has them, with their licenses: an extension's `cgmanifest.json` has
+// those of the projects its grammars come from.
+//
+//   node tools/vscode/grammars.mjs
+
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { ROOT } from '../lib/run.mjs';
+
+const VERSION = '1.151.1';
+const SOURCE = `https://raw.githubusercontent.com/microsoft/vscode/${VERSION}`;
+const FILES = [
+  'LICENSE.txt',
+  'extensions/markdown-basics/cgmanifest.json',
+  'extensions/markdown-basics/syntaxes/markdown.tmLanguage.json',
+  'extensions/html/cgmanifest.json',
+  'extensions/html/syntaxes/html.tmLanguage.json',
+  'extensions/html/syntaxes/html-derivative.tmLanguage.json',
+  'extensions/yaml/cgmanifest.json',
+  'extensions/yaml/syntaxes/yaml.tmLanguage.json',
+  'extensions/yaml/syntaxes/yaml-1.2.tmLanguage.json',
+  'extensions/yaml/syntaxes/yaml-embedded.tmLanguage.json',
+];
+const OUT = join(ROOT, 'editors/vscode/test/grammar/vscode');
+
+mkdirSync(OUT, { recursive: true });
+await Promise.all(
+  FILES.map(async (file) => {
+    const response = await fetch(`${SOURCE}/${file}`);
+    if (!response.ok) throw new Error(`${file}: HTTP ${response.status}`);
+    const name = file
+      .replace(/^extensions\/(.*)\/cgmanifest/, '$1.cgmanifest')
+      .replace(/^.*\//, '');
+    writeFileSync(join(OUT, name), await response.text());
+  }),
+);
+console.log(`VS Code ${VERSION}: ${FILES.length} files`);

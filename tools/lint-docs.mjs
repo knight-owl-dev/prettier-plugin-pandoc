@@ -398,7 +398,9 @@ function check(path) {
 }
 
 const given = process.argv.slice(2);
-const wrong = (given.length > 0 ? given : ['packages', 'test', 'tools'])
+const wrong = (
+  given.length > 0 ? given : ['packages', 'editors', 'test', 'tools']
+)
   .flatMap(sources)
   .flatMap(check);
 for (const line of wrong) console.log(line);

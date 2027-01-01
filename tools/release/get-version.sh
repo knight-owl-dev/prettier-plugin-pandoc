@@ -2,8 +2,8 @@
 set -euo pipefail
 
 #
-# The packages' version, which they share: fails where they differ, or where
-# a package pins pandoc-parser at another.
+# The version of the packages and the editors' extensions, which they share:
+# fails where they differ, or where a package pins pandoc-parser at another.
 #
 # Usage:
 #   tools/release/get-version.sh
@@ -11,12 +11,12 @@ set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
-versions="$(sed -n 's/^  "version": "\(.*\)",$/\1/p' packages/*/package.json | sort -u)"
+versions="$(sed -n 's/^  "version": "\(.*\)",$/\1/p' packages/*/package.json editors/*/package.json | sort -u)"
 pins="$(sed -E -n 's/^    "@knight-owl-llc\/pandoc-parser": "([^"]*)",?$/\1/p' packages/*/package.json | sort -u)"
 
 if [[ "$(wc -l <<< "${versions}")" -ne 1 || -z "${versions}" ]]; then
   echo "ERROR: the packages' versions differ:" >&2
-  grep -H '^  "version"' packages/*/package.json >&2
+  grep -H '^  "version"' packages/*/package.json editors/*/package.json >&2
   exit 1
 fi
 if [[ -n "${pins}" && "${pins}" != "${versions}" ]]; then

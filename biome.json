@@ -8,11 +8,14 @@
     "includes": [
       "packages/*/src/**/*.js",
       "packages/*/test/**/*.js",
+      "editors/*/src/**/*.js",
+      "editors/*/test/**/*.js",
       "test/**/*.js",
       "tools/**/*.mjs",
       "**/*.json",
       "**/*.jsonc",
-      "!package-lock.json"
+      "!**/package-lock.json",
+      "!editors/vscode/test/grammar/vscode"
     ]
   },
   "linter": {
