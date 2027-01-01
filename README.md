@@ -31,6 +31,13 @@ The four packages share one version. `make release RELEASE=patch` (or `minor`,
 `major`, `X.Y.Z`), or the Release workflow, stamps it into each package and
 opens a `release/vX.Y.Z` pull request; `AUTOMERGE=1` queues its merge.
 
+npm can't take a new package from the workflow until its name is claimed, and
+`make release` stops until it is. `make npm-claim PACKAGE=<folder in packages/>`
+logs in to npm, publishes a placeholder and makes `publish.yml` the package's
+trusted publisher. Claim it when the release is due: npm drops a trusted
+publisher that publishes nothing in 2 days. Where the npm job fails for that,
+claim the package again and rerun the job.
+
 Merging it tags `vX.Y.Z`, and the tag publishes:
 
 - the `pandoc-lint` binaries for Linux x64 and arm64, each packed with

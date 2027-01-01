@@ -15,7 +15,7 @@ DOCKER_TTY ?= $(if $(IS_TTY),-t)
 	lint-js-fix lint-md lint-md-fix lint-md-fmt lint-md-fmt-fix lint-sh lint-spell help \
 	fuzz-print fuzz-parser shrink probe snapshots-diff snapshots-write bench \
 	bench-compare pandoc-drift pandoc-restamp pandoc-cases tables annotations citations comments-only pandoc-lint \
-	bun-check release lint-docs lint-types
+	bun-check release npm-check npm-claim lint-docs lint-types
 
 # Node, npm and Pandoc come from the compose services (docker-compose.yaml),
 # never the host. They run as the invoking user, so node_modules on the mount
@@ -123,6 +123,17 @@ BUN_CHECK_ARGS = --shortcuts=packages/pandoc-lint/test/fixtures/shortcuts.yaml \
 release:
 	@test -n "$(RELEASE)" || { echo "ERROR: name the release: RELEASE=patch, minor, major, or X.Y.Z" >&2; exit 1; }
 	@AUTOMERGE="$(AUTOMERGE)" tools/release/release.sh $(RELEASE)
+
+# npm in its container: the login's token isn't left here.
+NPM_TOOL = --entrypoint node npm tools/release
+
+# Whether npm has each package: the folders in PACKAGES, or all in packages/.
+npm-check: test-image
+	@$(COMPOSE) run --rm -T $(NPM_TOOL)/npm-check.mjs $(PACKAGES)
+
+npm-claim: test-image
+	@test -n "$(PACKAGE)" || { echo "ERROR: name the package: PACKAGE=<folder in packages/>" >&2; exit 1; }
+	@$(COMPOSE) run --rm $(NPM_TOOL)/npm-claim.mjs $(PACKAGE)
 
 bun-check: test-image node_modules/.package-lock.json
 	@$(COMPOSE) build bun
@@ -247,4 +258,6 @@ help:
 	@echo "  make pandoc-lint       Lint a manuscript (FILES=<file.md ...> [ARGS])"
 	@echo "  make bun-check         Compile pandoc-lint with Bun; check it lints as Node does"
 	@echo "  make release           Open a release PR (RELEASE=patch|minor|major|X.Y.Z, AUTOMERGE=1)"
+	@echo "  make npm-check         Check that npm has every package"
+	@echo "  make npm-claim         Claim a new package's name on npm, at most 2 days before its release (PACKAGE=)"
 	@echo ""

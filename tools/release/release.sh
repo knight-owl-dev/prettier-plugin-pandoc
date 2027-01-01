@@ -76,6 +76,11 @@ fi
 # From main as GitHub has it, whatever is checked out here, so the stamp is the
 # PR's only change.
 git fetch --quiet origin main
+
+# Publishing is the release's last step, and can't create a package on npm.
+packages="$(git ls-tree -d --name-only origin/main:packages | tr '\n' ' ')"
+make --no-print-directory npm-check PACKAGES="${packages}"
+
 BRANCH="release/v${VERSION}"
 git switch --quiet -c "${BRANCH}" origin/main
 

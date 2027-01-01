@@ -37,7 +37,7 @@ Recipes live in [docs/playbook.md](docs/playbook.md); reach for one when:
 - **A change is meant to touch comments alone** → § Check a change to comments.
 - **A Renovate PR bumps Pandoc** →
   [docs/bumping-pandoc.md](docs/bumping-pandoc.md).
-- **A release is due** → README § Releasing.
+- **A release is due, or a package is added** → README § Releasing.
 - **A change to `pandoc-lint` may behave differently in its Bun binary** → § Bun
   build.
 - **A script is worth running again** → § Add a tool.
