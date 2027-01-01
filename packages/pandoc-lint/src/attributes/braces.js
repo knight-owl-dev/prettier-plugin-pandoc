@@ -17,9 +17,10 @@ import { pattern } from '../pattern.js';
  * @property {boolean} byKey Whether one is a class or identifier its mark can't
  *   write, as `class=2col`.
  * @property {boolean} trailing Whether text follows them.
- * @property {'value' | 'colon' | 'lines' | null} unclear What can be read more
- *   than one way: where an unquoted value ends, `a=b, c`; a word with a colon,
- *   `a=b c:d`; or one in braces over lines, which text may be in too.
+ * @property {'value' | 'colon' | 'lines' | 'quotes' | null} unclear What can be
+ *   read more than one way: where an unquoted value ends, `a=b, c`; a word with a
+ *   colon, `a=b c:d`; one in braces over lines, which text may be in too; or a
+ *   value's quotes, `a="b .c`.
  */
 
 // A value in the quotes Pandoc takes, a backslash escaping any character.

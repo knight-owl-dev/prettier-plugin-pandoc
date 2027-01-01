@@ -67,15 +67,23 @@ const EQUALS = pattern('u')`
   |=
 `;
 
+// Against a closing quote, a word that starts no pair: `'It's here'`.
+const AGAINST = pattern('u')`(?<=["'])(?=[\p{L}\p{N}])(?!${KEY}\s*=)`;
+
 // One attribute: a pair; an identifier or class by its mark; a word; or the
 // dash of an unnumbered heading.
 const ATTRIBUTE = pattern('uy')`
-  (?<key>${KEY})(?<equals>${EQUALS})(?<value>${VALUE})
+  (?<key>${KEY})(?<equals>${EQUALS})(?<value>${VALUE})(?:(?<against>${AGAINST})|)
   |#(?<id>${NAME})
   |\.(?!\.)(?<dotted>${NAME})
   |(?<word>${LONE})
   |(?<dash>-)(?=[\s{},;]|$)
 `;
+
+// Curly quotes that end no value: a pair of them, low ones too; and one for inches, `5”`, with
+// more after it, in the one word there is, or after another, `5” x 7”`.
+const CURLY_PAIR = /“[^“”]*”|„[^„“”]*[“”]/gu;
+const INCHES = /(?<=\p{N})”(?=.)|(?<=^(?:[^\s“”]*|.*\p{N}”.*)\p{N})”$/gu;
 
 // A word with a colon later in a value of several, or a colon at its end, but for
 // a web address: `a=b c:d` or `a=b;c: d`. Where the value starts with one too, a
@@ -172,7 +180,8 @@ const isByKey = ({ parts, text }) =>
   parts.key === undefined && /^(?:class|id)=/.test(text);
 
 /**
- * What can be read more than one way: a word with a colon in an unquoted value,
+ * What can be read more than one way: where a quoted value ends, a word against
+ * it or a curly quote out of any pair; a word with a colon in an unquoted value,
  * as it may be a pair of its own; or a comma or semicolon in one or after it.
  *
  * @param {Attribute[]} read
@@ -181,6 +190,7 @@ const isByKey = ({ parts, text }) =>
 function unclearIn(read) {
   const values = read.map(({ parts }) => unquoted(parts.value));
   const bare = values.map((value) => value.replace(/\\./g, '_'));
+  if (hasStrayQuote(read)) return 'quotes';
   if (bare.some((value) => COLON_WORD.test(value))) return 'colon';
   const isUnclear = values.some(
     (value, i) =>
@@ -188,6 +198,30 @@ function unclearIn(read) {
       (value !== '' && i + 1 < read.length && isWord(read[i + 1])),
   );
   return isUnclear ? 'value' : null;
+}
+
+/**
+ * Whether a word is against a value's closing quote, or a curly one is in an
+ * unquoted value, or in a class or an identifier after it: a single one, which
+ * may be an apostrophe, only where a value before it has one too.
+ *
+ * @param {Attribute[]} read
+ * @returns {boolean}
+ */
+function hasStrayQuote(read) {
+  const isStray = (/** @type {string} */ text) =>
+    /[“”„]/.test(text.replace(CURLY_PAIR, ''));
+  const first = read.findIndex(({ parts }) => parts.key !== undefined);
+  return read.some(({ parts: { against, value, word, dotted, id } }, i) => {
+    const name = i > first && first !== -1 ? (word ?? dotted ?? id ?? '') : '';
+    const inValue = isStray(unquoted(value).replace(INCHES, ''));
+    const isSingle =
+      /‘|’$/.test(name) &&
+      read
+        .slice(0, i)
+        .some(({ parts }) => /^[^"']*[‘’]/.test(parts.value ?? ''));
+    return against !== undefined || inValue || isStray(name) || isSingle;
+  });
 }
 
 /**

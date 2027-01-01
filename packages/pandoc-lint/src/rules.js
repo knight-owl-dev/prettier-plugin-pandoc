@@ -2,7 +2,10 @@
 // misread (`misreads.js`). Rule ids are the types in kebab case; Pandoc's
 // INFO messages are `info`, off unless asked for.
 
+import { pattern } from './pattern.js';
+
 /** @typedef {import('./openers.js').Repair} Repair */
+/** @typedef {import('./openers.js').Unclosed} Unclosed */
 
 /**
  * What a rule reads a message against: where an offset is, as
@@ -49,6 +52,8 @@
  * @property {{name: string, escaped: string, repair: Repair | null}} DivOpenerAsClass
  *   The class Pandoc reads; the fence, written as text; and the line that was
  *   meant, null where unknown.
+ * @property {Unclosed & {escaped: string}} DivAttributeQuote An attribute whose
+ *   value starts with a quote never closed; and the fence, written as text.
  * @property {{colons: number, opener: {colons: number, start: number, end: number}}} DivFenceLength
  *   A closing fence's length, and the fence it closes.
  * @property {{label: string, kind: 'link' | 'image'}} UndefinedReference
@@ -128,6 +133,8 @@ const UNCLEAR = {
     'put a value of more than one word in quotes, and spaces, not commas, between attributes',
   colon:
     "write each word with a colon as .class, #id or key=value, or in a value's quotes, with only spaces between attributes",
+  quotes:
+    'put each value in one pair of straight quotes, with a backslash before any such quote inside it',
   lines:
     'close its braces after its last attribute, and write each word with a colon before that as .class, #id or key=value, with only spaces between attributes',
 };
@@ -205,6 +212,55 @@ function asClass(read, repair, escaped) {
   if (read.template === 'span') return escapeInSpan(read, escaped);
   return repair === null ? '' : `${sentence(mend(read, repair))}.`;
 }
+
+// A value that ends in a mark of its own, maybe: `'5"`, `"6'`, `"dogs'`, and
+// `"5\"`, but for the backslash of a path, `"C:\"`.
+const OWN_MARK = pattern('su')`
+  ^(?:'.*\p{N}["”]|".*\p{N}”|".*[\p{L}\p{N}]\\?['’]|(?!.*(?:\\.*|:)\\"[,;]*$).*\\")[,;]*$
+`;
+
+// Commas and semicolons after a value: none escaped, nor the end of an entity.
+const SEPARATORS = /(?<!\\)(?:,|(?<!&#?[\p{L}\p{N}]+);)[,;]*$/u;
+
+/**
+ * The remedy for a value that starts with a quote never closed: the quote's pair,
+ * or the quote within another; or how to quote, where the value may not end.
+ *
+ * @param {Read} read
+ * @param {Unclosed} unclosed
+ * @returns {string}
+ */
+function closeQuote(read, { key, written, ends }) {
+  if (!ends || OWN_MARK.test(written)) return `${sentence(UNCLEAR.quotes)}.`;
+  const pair = (/** @type {string} */ value) =>
+    read.written(`${key}="${escapeQuotes(value)}"`);
+  const meant = pair(withoutCloser(written.slice(1).replace(SEPARATORS, '')));
+  return `Write ${meant}; if the quote is meant, write ${pair(written)} instead.`;
+}
+
+/**
+ * A value as written, less a quote at its end that closes none in it: one of
+ * another kind than its first, or one a backslash before it, `"C:\"`, escapes.
+ *
+ * @param {string} value
+ * @returns {string}
+ */
+function withoutCloser(value) {
+  const body = value.slice(0, -1);
+  const others = body.replace(/(?<=\p{L})['’](?=\p{L})/gu, '');
+  if (!/["'”’]$/.test(value) || /["'“”‘’]/.test(others)) return value;
+  const isEscaped = /(?<!\\)(?:\\\\)*\\$/.test(body);
+  return isEscaped ? `${body}\\` : body;
+}
+
+/**
+ * A value as written, a backslash before each double quote that has none.
+ *
+ * @param {string} value
+ * @returns {string}
+ */
+const escapeQuotes = (value) =>
+  value.replace(/\\.|"/gs, (at) => (at === '"' ? '\\"' : at));
 
 // The characters TeX escapes with a backslash alone.
 const ESCAPED = new Set('&#%$_{}');
@@ -385,6 +441,18 @@ export const RULES = {
       problem: `div's class is read as ${name}`,
       because: whyClass(name, repair),
       remedy: asClass(read, repair, escaped),
+    }),
+  },
+  DivAttributeQuote: {
+    rule: 'div-attribute-quote',
+    severity: 'warn',
+    callouts: ({ escaped, ...unclosed }, read) => ({
+      problem: `div's ${unclosed.key} is read as ${unclosed.value}`,
+      because: 'A quote never closed is part of the value.',
+      remedy:
+        read.template === 'span'
+          ? escapeInSpan(read, escaped)
+          : closeQuote(read, unclosed),
     }),
   },
   DivFenceLength: {

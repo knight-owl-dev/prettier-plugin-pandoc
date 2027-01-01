@@ -1,10 +1,16 @@
 // What Pandoc reads other than as written, and logs nothing of: a block
-// a paragraph swallows, a div's opening line read as text or as another class,
-// and a div's closing fence that pairs with another opener than its length
-// shows. Found in the parser's read, so Pandoc's rules decide, not a pattern.
+// a paragraph swallows, a div's opening line read as text or as another class, a
+// quote read in an attribute's value, and a div's closing fence that pairs with
+// another opener than its length shows. Found in the parser's read, so Pandoc's rules decide, not a pattern.
 
 import { fencedCodeEnd, readMarkdown } from '@knight-owl-llc/pandoc-parser';
-import { openerLength, openingOf, readAsClass, readAsText } from './openers.js';
+import {
+  openerLength,
+  openingOf,
+  readAsClass,
+  readAsText,
+  unclosedQuotes,
+} from './openers.js';
 
 /** @typedef {import('@knight-owl-llc/pandoc-parser').Content} Content */
 /** @typedef {import('@knight-owl-llc/pandoc-parser').Node} Node */
@@ -197,6 +203,7 @@ function visit(blocks, view, open, at) {
     const fence = block.t === 'Div' ? fenceOf(block, view, open) : null;
     if (fence !== null && !isOwned(block.start, at)) {
       openerAsClass(block, fence, view, at);
+      quotesInValues(block, fence, view, at);
       closerOf(block, fence, view, at);
     }
     descend(block, view, fence === null ? open : [...open, fence], at);
@@ -409,7 +416,8 @@ function openerAsText(para, at, view, found) {
   const { line, from, first } = at;
   const after = view.text.slice(from + line.length, view.inner(para.end));
   const opening = indentOf(view.text, from) + line;
-  const repair = readAsText(opening, after, found.options);
+  const below = view.text.slice(from + line.length);
+  const repair = readAsText(opening, after, below, found.options);
   if (repair === null) return false;
   const [start, end] = spanOf(line, from, view);
   const [, escaped] = fenceMarker(line.trimStart());
@@ -455,14 +463,46 @@ function indentOf(text, offset) {
  * @param {Found} found
  */
 function openerAsClass(div, fence, view, { out, options }) {
+  const { line, after, at } = openerOf(div, fence, view);
+  const misread = readAsClass(line, after, div.c[0], options);
+  if (misread !== null)
+    out.push({ type: 'DivOpenerAsClass', ...at, ...misread });
+}
+
+/**
+ * Collect the values of a div's attributes that have a quote never closed.
+ *
+ * @param {Node} div
+ * @param {Fence} fence
+ * @param {View} view
+ * @param {Found} found
+ */
+function quotesInValues(div, fence, view, { out, options }) {
+  const { line, after, at } = openerOf(div, fence, view);
+  const opening = openingOf(line, after, options);
+  for (const pair of unclosedQuotes(opening, div.c[0])) {
+    out.push({ type: 'DivAttributeQuote', ...at, ...pair });
+  }
+}
+
+/**
+ * A div's opening line, the text after it in the div, short of a blank line as no
+ * braces run past one, and what a misread of it has: its span, and its fence
+ * written as text.
+ *
+ * @param {Node} div
+ * @param {Fence} fence
+ * @param {View} view
+ * @returns {{line: string, after: string, at: {start: number, end: number, escaped: string}}}
+ */
+function openerOf(div, fence, view) {
   const from = view.inner(div.start);
   const line = view.text.slice(from, view.inner(fence.end));
-  const after = view.text.slice(view.inner(fence.end), view.inner(div.end));
-  const misread = readAsClass(line, after, div.c[0], options);
-  if (misread === null) return;
+  const inside = view.text.slice(view.inner(fence.end), view.inner(div.end));
+  const [after] = inside.split(/\n\s*\n/, 1);
   const [start, end] = spanOf(line, from, view);
   const [, escaped] = fenceMarker(line);
-  out.push({ type: 'DivOpenerAsClass', start, end, escaped, ...misread });
+  return { line, after, at: { start, end, escaped } };
 }
 
 /**
