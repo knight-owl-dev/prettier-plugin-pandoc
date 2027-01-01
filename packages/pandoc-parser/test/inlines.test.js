@@ -3,7 +3,9 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { B, Node, nullAttr, withoutSpans } from '../src/index.js';
+import * as B from '../src/ast/builder.js';
+import { Node, nullAttr } from '../src/ast/nodes.js';
+import { withoutSpans } from '../src/index.js';
 
 /**
  * A `Str`.

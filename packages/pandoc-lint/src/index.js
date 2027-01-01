@@ -7,7 +7,6 @@
 import {
   PandocParseError,
   readMarkdown,
-  toKey,
   toSources,
   withPositions,
 } from '@knight-owl-llc/pandoc-parser';
@@ -361,7 +360,6 @@ function diagnose(
     slice: (start, end) => text.slice(start, end),
     definitions: doc.definitions,
     firstWithId: (id, before) => firstWithId(doc.blocks, id, before),
-    toKey,
     written: (markdown) => inScalar(markdown, quote),
     ...how,
   };

@@ -122,6 +122,8 @@ export function readMarkdown(source, options) {
   // Pandoc's JSON.
   const span = (s) => (s === null ? null : [toSource(s[0]), toSource(s[1])]);
   const located = definitions.map((d) => ({
+    key: d.key,
+    raw: d.raw,
     start: toSource(d.start),
     end: toSource(d.end),
     label: span(d.label),

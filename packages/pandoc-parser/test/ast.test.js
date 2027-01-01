@@ -3,16 +3,16 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import * as B from '../src/ast/builder.js';
+import { doc } from '../src/ast/document.js';
 import {
   AuthorInText,
-  B,
   citation,
   Decimal,
-  doc,
   Period,
   SuppressAuthor,
-  withoutSpans,
-} from '../src/index.js';
+} from '../src/ast/nodes.js';
+import { withoutSpans } from '../src/index.js';
 import { pandocAst } from './helpers/oracle.js';
 
 /**

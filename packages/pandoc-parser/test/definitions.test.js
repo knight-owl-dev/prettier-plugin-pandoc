@@ -50,6 +50,18 @@ for (const [name, [text, expected]] of Object.entries(CASES)) {
   }
 }
 
+test('a key whatever its label: its case, its spacing, the quote it is in', () => {
+  const text = '[ Snowy  Owl ]: /a\n\n> [snowy\n> owl]: /b\n';
+  const { definitions } = readMarkdown(text);
+  assert.deepEqual(
+    definitions.map((d) => [d.key, d.raw]),
+    [
+      ['snowy owl', '[ Snowy  Owl ]'],
+      ['snowy owl', '[snowy\nowl]'],
+    ],
+  );
+});
+
 test('definitions stay out of the JSON', () => {
   const doc = readMarkdown('[a]: /a\n');
   assert.deepEqual(Object.keys(doc), ['pandoc-api-version', 'meta', 'blocks']);

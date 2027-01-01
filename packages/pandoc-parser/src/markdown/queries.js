@@ -8,6 +8,7 @@ import { FAIL } from '../core.js';
 import { readerInput } from '../input.js';
 import { readerOptions } from '../options.js';
 import { defaultParserState } from '../parsing/state.js';
+import { positions } from '../position.js';
 import { attributes } from './attributes.js';
 import { codeBlockFenced } from './code.js';
 import { endline, inline } from './inlines.js';
@@ -62,6 +63,22 @@ export const attributesEnd = (source, options) =>
  */
 export const fencedCodeEnd = (source, options) =>
   endOf(codeBlockFenced, source, options);
+
+/**
+ * Offsets in `text` as an editor locates them: a column is a UTF-16 unit, a tab
+ * one column, where Pandoc's runs to the next tab stop.
+ *
+ * @see none: the adapter's own, over `positions`
+ * @param {string} text
+ * @returns {(offset: number) => {line: number, column: number}} Both from 1.
+ */
+export function editorPositions(text) {
+  const at = positions(text);
+  return (offset) => {
+    const { line } = at.locate(offset);
+    return { line, column: offset - at.lineStart(line) + 1 };
+  };
+}
 
 /**
  * Where what `parser` reads at the start of `source` ends; null where it reads

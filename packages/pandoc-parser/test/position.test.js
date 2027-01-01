@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { positions } from '../src/index.js';
+import { positions } from '../src/position.js';
 
 test('lines from 1, columns from 1', () => {
   const { locate } = positions('ab\ncd\n');

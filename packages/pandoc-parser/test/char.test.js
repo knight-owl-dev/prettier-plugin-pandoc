@@ -8,7 +8,6 @@ import {
   anyChar,
   char,
   digit,
-  FAIL,
   isAlpha,
   isAlphaNum,
   isDigit,
@@ -19,12 +18,12 @@ import {
   newline,
   noneOf,
   oneOf,
-  parse,
   satisfy,
   space,
   spaces,
   string,
-} from '../src/index.js';
+} from '../src/char.js';
+import { FAIL, parse } from '../src/core.js';
 
 /**
  * What `p` gives on `text`, `FAIL` where it fails.

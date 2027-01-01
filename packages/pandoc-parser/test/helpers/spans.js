@@ -10,7 +10,7 @@
 // citation (csquotes'), read before the quote and placed after it.
 
 import assert from 'node:assert/strict';
-import { Node, Row } from '../../src/index.js';
+import { Node, Row } from '../../src/ast/nodes.js';
 
 /**
  * The nodes and rows in `value`, in order, not inside one another.

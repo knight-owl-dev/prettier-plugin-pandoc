@@ -6,12 +6,11 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { anyChar, char, string } from '../src/char.js';
 import {
   alt,
-  anyChar,
   attempt,
   between,
-  char,
   choice,
   count,
   endBy,
@@ -33,8 +32,7 @@ import {
   sepEndBy1,
   skipMany,
   skipMany1,
-  string,
-} from '../src/index.js';
+} from '../src/core.js';
 
 /** @template T @typedef {import('../src/core.js').Parser<T>} Parser */
 
