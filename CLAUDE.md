@@ -5,8 +5,8 @@ code in this repository.
 
 ## What this is
 
-A prettier plugin for Pandoc markdown, and the port of Pandoc's reader it is
-built on. See [README.md](README.md). The plan of record is
+A prettier plugin for Pandoc markdown, the port of Pandoc's reader it is built
+on, and a VS Code extension. See [README.md](README.md). The plan of record is
 [keystone#773](https://github.com/knight-owl-dev/keystone/issues/773).
 
 ## Commands
@@ -32,6 +32,8 @@ Recipes live in [docs/playbook.md](docs/playbook.md); reach for one when:
 - **A table taken from upstream data must follow its source** → § Generate the
   tables again.
 - **Pandoc's own annotations change** → § Write Pandoc's annotations again.
+- **The VS Code extension changes, or VS Code's grammars have** → § Try the VS
+  Code extension.
 - **An `@see` is added or changed, or a Pandoc bump lands** → § Check the
   citations.
 - **A change is meant to touch comments alone** → § Check a change to comments.
@@ -44,9 +46,9 @@ Recipes live in [docs/playbook.md](docs/playbook.md); reach for one when:
 
 ## Documentation
 
-Required of all JS: `packages/`, `test/` and `tools/`, internal code included. A
-change that leaves a function short of it is not finished. `make lint` finds
-what is missing and a wrong type, not a wrong description.
+Required of all JS: `packages/`, `editors/`, `test/` and `tools/`, internal code
+included. A change that leaves a function short of it is not finished.
+`make lint` finds what is missing and a wrong type, not a wrong description.
 
 - **Every function, method and class has a JSDoc block:** what it does or gives,
   then each `@param` and `@returns`. One-line helpers and parsers built from

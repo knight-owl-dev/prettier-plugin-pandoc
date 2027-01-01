@@ -4,7 +4,8 @@
   "dictionaries": ["docker", "node", "typescript", "tex"],
   "ignorePaths": [
     "LICENSE",
-    "package-lock.json",
+    "**/package-lock.json",
+    "editors/vscode/test/grammar/vscode/**",
     "packages/*/test/corpus/**",
     "packages/*/test/expected/**"
   ],
@@ -27,6 +28,7 @@
     "baselineskip",
     "Bbbfam",
     "blanklines",
+    "cgmanifest",
     "closepos",
     "colback",
     "colseps",
@@ -89,6 +91,7 @@
     "nullary",
     "numcols",
     "omap",
+    "Onig",
     "openpos",
     "Pandoc",
     "Pandoc's",

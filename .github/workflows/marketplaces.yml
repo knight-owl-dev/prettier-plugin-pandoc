@@ -1,0 +1,57 @@
+name: Marketplaces
+
+# Publishes a release's VS Code extension, the file on its GitHub Release, to the
+# VS Code Marketplace and Open VSX. publish.yml starts it at the release's tag; by
+# hand, run it at a tag too.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # Trusted publishing: a policy on each marketplace's page names this workflow,
+  # and the job's OIDC token is the credential. A marketplace that has the version
+  # already is skipped.
+  publish:
+    name: ${{ matrix.name }}
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-26.04-arm
+    permissions:
+      contents: read
+      attestations: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: VS Code Marketplace
+            command: vsce publish --oidc --skip-duplicate --packagePath
+          - name: Open VSX
+            command: ovsx publish --trusted-publishing --skip-duplicate --packagePath
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+
+      # publish.yml built it from this tag, or it isn't published.
+      - name: Download
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release download "${TAG}" --dir dist --pattern '*.vsix'
+          gh attestation verify dist/*.vsix --repo "${GITHUB_REPOSITORY}" \
+            --signer-workflow "${GITHUB_REPOSITORY}/.github/workflows/publish.yml" \
+            --source-ref "refs/tags/${TAG}"
+
+      - name: Publish
+        env:
+          COMMAND: ${{ matrix.command }}
+        run: |
+          npm ci --prefix tools/vscode --ignore-scripts
+          read -ra command <<< "${COMMAND}"
+          "tools/vscode/node_modules/.bin/${command[0]}" "${command[@]:1}" dist/*.vsix

@@ -70,8 +70,8 @@ import { joined, paragraphs, textOf } from './text.js';
 
 /** The elements a class can go on, and `@element` names. */
 const ELEMENTS = ['div', 'span', 'heading', 'code', 'link', 'image', 'table'];
-const CLASS_FLAGS = [...ELEMENTS, 'empty'];
-const ATTRIBUTE_FLAGS = ['required', 'fixed', 'deprecated'];
+export const CLASS_FLAGS = [...ELEMENTS, 'empty'];
+export const ATTRIBUTE_FLAGS = ['required', 'fixed', 'deprecated'];
 
 /**
  * The elements an `@element` tag names, each with the comment's attributes.

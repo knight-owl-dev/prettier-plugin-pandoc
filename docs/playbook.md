@@ -146,6 +146,20 @@ attributes, into `source.js` beside it, the module the package loads: a Bun
 binary carries modules, not files read at run time. Format the Markdown first; a
 test compares the two.
 
+## Try the VS Code extension
+
+```sh
+make extension
+code --install-extension dist/pandoc-language-tools.vsix
+```
+
+Packs `editors/vscode` as the marketplaces get it. After a change, install it
+again and reload the window. `Developer: Inspect Editor Tokens and Scopes` shows
+what a color comes from.
+
+`make vscode-grammars` takes VS Code's own grammars again, which the tests color
+text with, at the release `tools/vscode/grammars.mjs` names.
+
 ## Check the citations
 
 ```sh

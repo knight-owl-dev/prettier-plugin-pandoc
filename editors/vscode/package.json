@@ -1,0 +1,123 @@
+{
+  "name": "pandoc-language-tools",
+  "displayName": "Pandoc Language Tools",
+  "version": "0.10.0",
+  "description": "Color for Pandoc Markdown: divs, spans, attributes, and annotations in comments",
+  "publisher": "knight-owl-llc",
+  "license": "GPL-2.0-or-later",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "keywords": [
+    "pandoc",
+    "markdown",
+    "divs",
+    "attributes",
+    "annotations"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/knight-owl-dev/prettier-plugin-pandoc.git",
+    "directory": "editors/vscode"
+  },
+  "files": [
+    "syntaxes",
+    "icon.png",
+    "README.md",
+    "LICENSE"
+  ],
+  "icon": "icon.png",
+  "contributes": {
+    "grammars": [
+      {
+        "scopeName": "div.pandoc.injection",
+        "path": "./syntaxes/divs.json",
+        "injectTo": [
+          "text.html.markdown"
+        ]
+      },
+      {
+        "scopeName": "div.inside.pandoc.injection",
+        "path": "./syntaxes/divs-inside.json",
+        "injectTo": [
+          "text.html.markdown"
+        ]
+      },
+      {
+        "scopeName": "code.pandoc.injection",
+        "path": "./syntaxes/code-blocks.json",
+        "injectTo": [
+          "text.html.markdown"
+        ]
+      },
+      {
+        "scopeName": "heading.closed.pandoc.injection",
+        "path": "./syntaxes/closed-headings.json",
+        "injectTo": [
+          "text.html.markdown"
+        ]
+      },
+      {
+        "scopeName": "heading.pandoc.injection",
+        "path": "./syntaxes/headings.json",
+        "injectTo": [
+          "text.html.markdown"
+        ]
+      },
+      {
+        "scopeName": "note.pandoc.injection",
+        "path": "./syntaxes/notes.json",
+        "injectTo": [
+          "text.html.markdown"
+        ]
+      },
+      {
+        "scopeName": "inline.pandoc.injection",
+        "path": "./syntaxes/inline.json",
+        "injectTo": [
+          "text.html.markdown"
+        ]
+      },
+      {
+        "scopeName": "html.pandoc.injection",
+        "path": "./syntaxes/html.json",
+        "injectTo": [
+          "text.html.markdown"
+        ]
+      },
+      {
+        "scopeName": "code.html.pandoc.injection",
+        "path": "./syntaxes/html-code.json",
+        "injectTo": [
+          "text.html.markdown"
+        ]
+      },
+      {
+        "scopeName": "span.pandoc.injection",
+        "path": "./syntaxes/spans.json",
+        "injectTo": [
+          "text.html.markdown"
+        ]
+      },
+      {
+        "scopeName": "annotation.markdown.pandoc.injection",
+        "path": "./syntaxes/annotations-markdown.json",
+        "injectTo": [
+          "text.html.markdown"
+        ]
+      },
+      {
+        "scopeName": "annotation.yaml.pandoc.injection",
+        "path": "./syntaxes/annotations-yaml.json",
+        "injectTo": [
+          "source.yaml"
+        ]
+      }
+    ]
+  }
+}
