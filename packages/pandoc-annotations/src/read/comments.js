@@ -19,7 +19,7 @@ import { yamlComments } from './comments/yaml.js';
  */
 
 /**
- * The comments in `text`, in order. Throws `pandoc-parser`'s `PandocParseError`
+ * The comments in `text`, in order. Throws `pandoc-parser`'s `PandocError`
  * where Pandoc can't read the Markdown.
  *
  * @param {string} text

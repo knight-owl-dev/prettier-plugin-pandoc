@@ -4,7 +4,7 @@
 // still does, the source is the output.
 
 import {
-  PandocParseError,
+  PandocError,
   readMarkdown,
   withoutSpans,
 } from '@knight-owl-llc/pandoc-parser';
@@ -93,7 +93,7 @@ export function heldBlocks(root, options, render) {
     try {
       return readMarkdown(text, { tabStop: options.pandocTabStop });
     } catch (e) {
-      if (e instanceof PandocParseError) return null;
+      if (e instanceof PandocError) return null;
       throw e;
     }
   };

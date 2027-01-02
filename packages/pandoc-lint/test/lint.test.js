@@ -269,6 +269,88 @@ test('raw TeX into the same file read again: why Pandoc fails', () => {
   assert.equal(d.callouts.remedy, 'End the TeX in ch1.md.');
 });
 
+// A macro that expands to itself, and the use that does.
+const LOOPS = {
+  'a command that wraps itself': [
+    '\\renewcommand{\\emph}[1]{\\emph{#1!}}\n\nText \\emph{a}.\n',
+    '\\emph{a}',
+  ],
+  'two that use each other, in math': [
+    '\\newcommand{\\a}{\\b}\n\\newcommand{\\b}{\\a}\n\nMath $1 + \\a$.\n',
+    '\\a$',
+  ],
+  'in display math': [
+    '\\newcommand{\\x}{\\x}\n\n$$\n  1 +\n  \\x\n$$\n',
+    '\\x\n',
+  ],
+  'in a quote in a list': [
+    '- a\n\n  > \\newcommand{\\x}{\\x}\n  >\n  > has \\x in\n',
+    '\\x in',
+  ],
+  'after an unknown command': [
+    '\\newcommand{\\x}{\\foo\\x}\n\na \\x b\n',
+    '\\x b',
+  ],
+  'an environment': [
+    '\\newenvironment{q}{\\begin{q}}{\\end{q}}\n\n\\begin{q}\nx\n\\end{q}\n',
+    '\\begin{q}\nx',
+    'q',
+  ],
+  'a command that begins the environment of its name': [
+    '\\newcommand{\\center}{\\begin{center}}\n\na \\center b\n',
+    '\\center b',
+  ],
+  'through a conditional': [
+    '\\renewcommand{\\emph}[1]{\\ifmmode\\textit{#1}\\else\\emph{#1}\\fi}\n\\newcommand{\\term}[1]{\\emph{#1}}\n\nText \\term{a}.\n',
+    '\\term{a}',
+    'ifmmode',
+  ],
+  'defined and used in one environment': [
+    '\\begin{center}\n\\newcommand{\\y}{\\y}\n\\y\n\\end{center}\n',
+    '\\y\n\\end',
+  ],
+};
+
+for (const [name, [text, use, named = use.match(/\w+/)?.[0]]] of Object.entries(
+  LOOPS,
+)) {
+  test(`a macro that expands to itself, at its use: ${name}`, () => {
+    const files = [
+      { path: 'a.md', text: 'One.[^gone]\n' },
+      { path: 'b.md', text },
+    ];
+    const [d, ...rest] = lint(files);
+    assert.deepEqual(rest, []);
+    const macro = /^\\\w+/.exec(use)?.[0] ?? '';
+    assert.deepEqual(
+      [d.rule, d.severity, d.source, text.slice(d.start, d.end)],
+      ['pandoc-macro-loop', 'error', 'b.md', macro],
+    );
+    assert.equal(d.start, text.indexOf(use));
+    const loop = `oop encountered in expanding macro ${named}`;
+    assert.equal(d.callouts.problem, `l${loop}`);
+    assert.throws(
+      () => pandocFiles(files),
+      (e) => e instanceof Error && e.message.includes(loop),
+    );
+  });
+}
+
+test('a macro that expands to itself and is never used is fine', () => {
+  const text = '\\newcommand{\\x}{\\x}\n\nNever used.\n';
+  assert.deepEqual(lint([{ path: 'a.md', text }]), []);
+});
+
+test('a macro that expands to itself: the remedy, which Pandoc reads', () => {
+  const loops = '\\renewcommand{\\emph}[1]{\\emph{#1!}}\n\nText \\emph{a}.\n';
+  const [{ callouts }] = lint([{ path: 'a.md', text: loops }]);
+  const saved = '\\let\\oldemph\\emph';
+  assert.ok(callouts.remedy?.includes(saved));
+  const text = `${saved}\n${loops.replace('{\\emph{#1', '{\\oldemph{#1')}`;
+  assert.deepEqual(lint([{ path: 'a.md', text }]), []);
+  pandocFiles([{ path: 'a.md', text }]);
+});
+
 test('a file that is not UTF-8: once for each, at its first such byte', () => {
   const files = [
     { path: 'a.md', text: Buffer.from('ok\n\na \xe9 \xe8\n', 'latin1') },

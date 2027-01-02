@@ -32,8 +32,8 @@ Every declaration and warning has a `source`, the name given to its text, and a
 `start` and `end`: offsets into that text in UTF-16 code units, as JavaScript
 indexes a string.
 
-`readAnnotations` and `readComments` throw `pandoc-parser`'s `PandocParseError`
-where Pandoc can't read the Markdown.
+`readAnnotations` and `readComments` throw `pandoc-parser`'s `PandocError` where
+Pandoc can't read the Markdown.
 
 ## License
 

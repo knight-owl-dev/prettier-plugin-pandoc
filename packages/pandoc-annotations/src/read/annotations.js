@@ -28,7 +28,7 @@ import { annotationIn, nearest, TAGS } from './tags.js';
 
 /**
  * The annotations in `text`, Markdown or YAML. Throws `pandoc-parser`'s
- * `PandocParseError` where Pandoc can't read the Markdown.
+ * `PandocError` where Pandoc can't read the Markdown.
  *
  * @param {string} text
  * @param {{format?: 'markdown' | 'yaml', source?: string, tabStop?: number}} [options]

@@ -4,7 +4,7 @@
 
 import {
   attributesEnd,
-  PandocParseError,
+  PandocError,
   readMarkdown,
 } from '@knight-owl-llc/pandoc-parser';
 import { BRACES, QUOTED } from './attributes/braces.js';
@@ -411,7 +411,7 @@ function blockOf(line, options) {
   try {
     return readMarkdown(text, options).blocks[0];
   } catch (e) {
-    if (e instanceof PandocParseError) return undefined;
+    if (e instanceof PandocError) return undefined;
     throw e;
   }
 }

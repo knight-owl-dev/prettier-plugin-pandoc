@@ -31,3 +31,16 @@ test('a metadata block Pandoc fails to read is framed where it fails', async () 
     return true;
   });
 });
+
+test('a macro that expands to itself is framed where it is used', async () => {
+  const text = '\\newcommand{\\x}{\\x}\n\nHas \\x in it.\n';
+  await assert.rejects(format(text), (thrown) => {
+    const e = /** @type {Error & {loc: unknown}} */ (thrown);
+    assert.deepEqual(e.loc, {
+      start: { line: 3, column: 5 },
+      end: { line: 3, column: 7 },
+    });
+    assert.match(e.message, /^Loop encountered in expanding macro x/);
+    return true;
+  });
+});

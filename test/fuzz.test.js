@@ -157,6 +157,11 @@ suite('fuzz-parser', () => {
       kinds: [],
       note: 'refused by Pandoc',
     },
+    'refuses a macro loop, as Pandoc does': {
+      c: { doc: '\\newcommand{\\x}{\\x}\n\na \\x b\n' },
+      kinds: [],
+      note: 'refused by Pandoc',
+    },
     'refuses LaTeX that Pandoc refuses': {
       c: { doc: '\\begin{x}', format: 'latex' },
       kinds: [],

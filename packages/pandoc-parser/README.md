@@ -30,7 +30,9 @@ an issue.
 | `fencedCodeEnd(source, options)`                  | Where the fenced code `source` starts with ends, or null                               |
 | `editorPositions(text)`                           | A function from an offset to its `line` and `column`, from 1, in UTF-16 code units     |
 | `DEFAULT_TAB_STOP`                                | Pandoc's default `--tab-stop`, 4                                                       |
-| `PandocParseError`                                | The error a read throws where Pandoc's fails: `start`, `end`, and any `detail`         |
+| `PandocError`                                     | The error a read throws where Pandoc's fails: `start`, `end`, and any `detail`         |
+| `PandocParseError`                                | Its kind for what Pandoc can't parse                                                   |
+| `PandocMacroLoop`                                 | Its kind for a TeX macro that expands without end                                      |
 
 ## What a read holds
 

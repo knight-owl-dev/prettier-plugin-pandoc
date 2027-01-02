@@ -169,18 +169,22 @@ test('a file left out has no findings, and is still read with the rest', (t) => 
 });
 
 test('a file left out that stops Pandoc says so, for the others’ sake', (t) => {
-  const broken = '---\na: [\n---\n\n<!-- @pandoc-ls off -->\n';
-  const files = { 'a.md': broken, 'b.md': 'Text.\n' };
-  const book = folderOf(t, {
-    ...files,
-    '.pandoc-ls.yaml': 'files: [a.md, b.md]\nexclude: [a.md]\n',
-  });
-  assert.equal(found(book)['a.md'].length, 1);
-  const alone = folderOf(t, {
-    ...files,
-    '.pandoc-ls.yaml': 'exclude: [a.md]\n',
-  });
-  assert.deepEqual(found(alone, { open: ['a.md'] })['a.md'], []);
+  for (const broken of [
+    '---\na: [\n---\n\n<!-- @pandoc-ls off -->\n',
+    '\\newcommand{\\x}{\\x}\n\nHas \\x in it.\n',
+  ]) {
+    const files = { 'a.md': broken, 'b.md': 'Text.\n' };
+    const book = folderOf(t, {
+      ...files,
+      '.pandoc-ls.yaml': 'files: [a.md, b.md]\nexclude: [a.md]\n',
+    });
+    assert.equal(found(book)['a.md'].length, 1, broken);
+    const alone = folderOf(t, {
+      ...files,
+      '.pandoc-ls.yaml': 'exclude: [a.md]\n',
+    });
+    assert.deepEqual(found(alone, { open: ['a.md'] })['a.md'], [], broken);
+  }
 });
 
 test('a chapter or a list that can’t be read: where it is named', (t) => {

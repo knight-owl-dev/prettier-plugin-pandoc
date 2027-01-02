@@ -167,9 +167,9 @@ Diagnostics are ordered by file, as given, then by where they start.
 The rules above `metadata-in-markdown` find misreads Pandoc gives no warning
 for. `metadata-in-markdown` holds a project to keeping metadata out of its
 Markdown. The rest are Pandoc's own messages, in kebab case;
-`pandoc-parse-error`, where Pandoc stops reading, is reported alone, but for
-`not-utf8-encoded`. A shortcut reference `[text]` nothing defines goes
-unreported, since prose writes `[sic]` that way.
+`pandoc-parse-error` and `pandoc-macro-loop`, where Pandoc stops reading, are
+reported alone, but for `not-utf8-encoded`. A shortcut reference `[text]`
+nothing defines goes unreported, since prose writes `[sic]` that way.
 
 | Rule                        | Severity | What it finds                                                                                        |
 | --------------------------- | -------- | ---------------------------------------------------------------------------------------------------- |
@@ -182,6 +182,7 @@ unreported, since prose writes `[sic]` that way.
 | `undefined-note`            | warn     | A note reference whose label nothing defines                                                         |
 | `metadata-in-markdown`      | error    | A YAML metadata block or title block; with `--no-metadata` only                                      |
 | `pandoc-parse-error`        | error    | A YAML metadata block Pandoc cannot read                                                             |
+| `pandoc-macro-loop`         | error    | A TeX macro or environment that expands to itself, where it is used                                  |
 | `not-utf8-encoded`          | warn     | A file Pandoc reads as Latin-1, at its first byte that is not UTF-8                                  |
 | `unclosed-div`              | warn     | A div closed only by the document's end                                                              |
 | `duplicate-link-reference`  | warn     | A reference defined again                                                                            |
@@ -203,7 +204,7 @@ unreported, since prose writes `[sic]` that way.
 | `lintShortcuts(path, text, options)`                      | Lints a shortcuts file                                                      |
 | `formatText`, `formatJson`, `formatGithub`                | Print diagnostics in the CLI's formats                                      |
 | `messageOf(diagnostic)`                                   | What one diagnostic says, without its code frame                            |
-| `RULES`                                                   | The rules by the message each reports, with its `rule` and `severity`       |
+| `RULES`                                                   | Each rule: `rule`, `severity`, and `stops` where Pandoc reads nothing       |
 | `decode(bytes)`                                           | A file's bytes as Pandoc reads them: `{text, notUtf8}`                      |
 
 `options` takes `tabStop`, `info` and `noMetadata`, the CLI's flags;

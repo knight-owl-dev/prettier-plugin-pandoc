@@ -2,7 +2,7 @@
 // part of a file that its own comments turn off.
 
 import { readComments } from '@knight-owl-llc/pandoc-annotations';
-import { PandocParseError, toSources } from '@knight-owl-llc/pandoc-parser';
+import { PandocError, toSources } from '@knight-owl-llc/pandoc-parser';
 import { isExcluded } from './exclude.js';
 
 /** @typedef {import('@knight-owl-llc/pandoc-annotations').Comment} Comment */
@@ -81,7 +81,7 @@ function commentsIn(text) {
   try {
     return readComments(text);
   } catch (e) {
-    if (e instanceof PandocParseError) return [];
+    if (e instanceof PandocError) return [];
     throw e;
   }
 }

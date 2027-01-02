@@ -119,5 +119,18 @@ test('a document Pandoc fails to read fails', () => {
 test('a macro expanding to itself at one position fails as a loop', () => {
   const text =
     '\\makeatletter\n\\def\\small{\\@setfontsize\\small\\@ixpt{10}}\n\\makeatother\n\\small test\n';
-  assert.throws(() => readLaTeX(text), /PandocMacroLoop: small/);
+  assert.throws(() => readLaTeX(text), {
+    name: 'PandocMacroLoop',
+    message: 'Loop encountered in expanding macro small',
+  });
+});
+
+test('a macro loop is at its use in the source, tabs and returns in it', () => {
+  for (const text of [
+    '\t\\newcommand{\\x}{\\x}\na\t\\x b\n',
+    '\\newcommand{\\x}{\\x}\r\n\r\na \\x b\r\n',
+  ]) {
+    const start = text.lastIndexOf('\\x');
+    assert.throws(() => readLaTeX(text), { start, end: start });
+  }
 });

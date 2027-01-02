@@ -5,7 +5,7 @@
 // the order given; each diagnostic is mapped back to the file it is in.
 
 import {
-  PandocParseError,
+  PandocError,
   readMarkdown,
   toSources,
   withPositions,
@@ -330,7 +330,7 @@ function diagnose(
     encodings = [],
   },
 ) {
-  const how = { template, pinned };
+  const how = { template, pinned, quote };
   // The misread check re-reads pieces of the text: `sources`' offsets are
   // the whole text's.
   const reader = { tabStop, extensions };
@@ -338,17 +338,23 @@ function diagnose(
   try {
     doc = readMarkdown(text, { ...reader, sources });
   } catch (e) {
-    if (!(e instanceof PandocParseError)) throw e;
+    if (!(e instanceof PandocError)) throw e;
     // Pandoc reads nothing: its failure is all there is to report, beside
     // what its CLI logs first.
-    const { message, start, end, detail } = e;
-    /** @type {Message} */
-    const msg = { type: 'PandocParseError', message, start, end, ...detail };
+    const { name: type, message, start, end, detail } = e;
+    const msg = /** @type {Message} */ ({
+      type,
+      message,
+      start,
+      end,
+      ...detail,
+    });
+    const unread = readFor(null, text, place, how);
     const diagnostics = [...encodings, msg].map((m) =>
       diagnostic(
         /** @type {Rule} */ (ruleOf(m.type)),
         m,
-        null,
+        unread,
         place,
         text,
         how,
@@ -356,18 +362,7 @@ function diagnose(
     );
     return { doc: null, diagnostics };
   }
-  const where = (offset) => {
-    const p = place(offset);
-    return `${p.path}:${p.line}:${p.column}`;
-  };
-  const read = {
-    where,
-    slice: (start, end) => text.slice(start, end),
-    definitions: doc.definitions,
-    firstWithId: (id, before) => firstWithId(doc.blocks, id, before),
-    written: (markdown) => inScalar(markdown, quote),
-    ...how,
-  };
+  const read = readFor(doc, text, place, how);
   const seen = new Set();
   const out = [];
   const messages = [
@@ -389,6 +384,29 @@ function diagnose(
   }
   return { doc, diagnostics: out };
 }
+
+/**
+ * What the rules read a message against, `doc` the document `text` reads as, or
+ * null where Pandoc's read fails.
+ *
+ * @param {Document | null} doc
+ * @param {string} text
+ * @param {(offset: number) => Place} place
+ * @param {TemplateOptions} options
+ * @returns {Read}
+ */
+const readFor = (doc, text, place, { template, pinned = false, quote }) => ({
+  where: (offset) => {
+    const { path, line, column } = place(offset);
+    return `${path}:${line}:${column}`;
+  },
+  slice: (start, end) => text.slice(start, end),
+  definitions: doc?.definitions ?? [],
+  firstWithId: (id, before) => firstWithId(doc?.blocks ?? [], id, before),
+  written: (markdown) => inScalar(markdown, quote),
+  template,
+  pinned,
+});
 
 /**
  * `markdown` as its YAML scalar writes it: a backslash escapes in double
@@ -449,7 +467,7 @@ const metadataInMarkdown = (block) => ({
  *
  * @param {Rule} rule
  * @param {Message} msg
- * @param {Read | null} read Null where Pandoc's read fails.
+ * @param {Read} read
  * @param {(offset: number) => Place} place
  * @param {string} text
  * @param {TemplateOptions} how
@@ -461,8 +479,7 @@ function diagnostic(rule, msg, read, place, text, { template, pinned }) {
   const until = Math.min(msg.end, lineEnd === -1 ? text.length : lineEnd);
   let to = place(Math.max(msg.end, msg.start));
   if (to.path !== from.path) to = place(Math.max(until, msg.start));
-  // The rules reported where Pandoc's read fails use none.
-  const callouts = rule.callouts(msg, /** @type {Read} */ (read));
+  const callouts = rule.callouts(msg, read);
   return {
     rule: rule.rule,
     severity: (template === 'span' && rule.spanSeverity) || rule.severity,

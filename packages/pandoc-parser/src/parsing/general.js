@@ -17,7 +17,7 @@ import {
   skipMany,
 } from '../core.js';
 import { lookupEntity } from '../entities.js';
-import { PandocParseError } from '../error.js';
+import { PandocError } from '../error.js';
 import { logMessage, logOf, message } from '../logging.js';
 import { NBSP, uniqueIdent } from '../shared.js';
 import { SourceText } from '../source-text.js';
@@ -462,7 +462,7 @@ export function parseFromString(ctx, parser, extracted) {
     x = parser(ctx);
     defined = ctx.notesDefined;
   } catch (e) {
-    throw e instanceof PandocParseError ? e.map(toStart, toEnd) : e;
+    throw e instanceof PandocError ? e.map(toStart, toEnd) : e;
   } finally {
     ctx.text = text;
     ctx.pos = pos;

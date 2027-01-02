@@ -24,7 +24,7 @@ import {
   skipMany1,
 } from '../core.js';
 import { isAlphaNum, isAlpha as isLetter } from '../data-char.js';
-import { PandocParseError } from '../error.js';
+import { PandocMacroLoop, PandocParseError } from '../error.js';
 import { logOf, message, report } from '../logging.js';
 import { readInt } from '../parsing/lists.js';
 import { fileAt, filesOf, getPosition } from '../parsing/state.js';
@@ -992,6 +992,29 @@ function combineTok(t, list) {
 }
 
 /**
+ * `f`'s value, of TeX read from `tokens`. A macro loop it throws spans the
+ * token it began at: what a macro expands to spans nothing of its own.
+ *
+ * @see none: spans are the port's own
+ * @template T
+ * @param {TokList} tokens
+ * @param {() => T} f
+ * @returns {T}
+ */
+function loopsAtTheirUse(tokens, f) {
+  try {
+    return f();
+  } catch (e) {
+    if (!(e instanceof PandocMacroLoop)) throw e;
+    let cell = tokens;
+    while (cell !== null && cell.tok.start !== e.start) cell = tail(cell);
+    if (cell === null) throw e;
+    // A control word's token takes the spaces after it.
+    throw e.spanning(e.start, e.start + cell.tok.text.trimEnd().length);
+  }
+}
+
+/**
  * The expansion of macro `name` at `at`, its arguments read from `rest`;
  * `FAIL` where it is no macro or its arguments do not parse. Throws where
  * macros expand without end.
@@ -1005,7 +1028,7 @@ function combineTok(t, list) {
  * @returns {TokList | typeof FAIL}
  */
 function handleMacros(ctx, n, at, name, rest) {
-  if (n > 20) throw new Error(`PandocMacroLoop: ${name}`);
+  if (n > 20) throw new PandocMacroLoop(name, at.start, at.end);
   const macro = ctx.state.s.macros[0].get(name);
   if (macro === undefined) {
     // What a special macro gives may begin with a macro.
@@ -1022,7 +1045,7 @@ function handleMacros(ctx, n, at, name, rest) {
     last.column === at.column
       ? last.count + 1
       : 1;
-  if (count > 1000) throw new Error(`PandocMacroLoop: ${name}`);
+  if (count > 1000) throw new PandocMacroLoop(name, at.start, at.end);
   const { source, line, column } = at;
   const lastExpansion = { name, source, line, column, count };
   const read = (c) => {
@@ -3892,11 +3915,17 @@ export const rawLaTeXParser = (toks, parser, valParser) => (ctx) => {
   const common = { ...commonState(), log: logOf(ctx) };
   const lstate = defaultLaTeXState(pstate.options);
   const extent = lpContext(toks, lstate, undefined, common);
-  const first = withRaw((c) =>
-    parser(c) === FAIL
-      ? FAIL
-      : { source: c.state.source, line: c.state.line, column: c.state.column },
-  )(extent);
+  const first = loopsAtTheirUse(toks, () =>
+    withRaw((c) =>
+      parser(c) === FAIL
+        ? FAIL
+        : {
+            source: c.state.source,
+            line: c.state.line,
+            column: c.state.column,
+          },
+    )(extent),
+  );
   if (first === FAIL) return FAIL;
   const [endpos, toks2] = first;
   const lstate2 = { ...lstate, macros: [pstate.macros] };
@@ -3906,7 +3935,7 @@ export const rawLaTeXParser = (toks, parser, valParser) => (ctx) => {
     toks2.at(-1)?.end,
     common,
   );
-  const second = withRaw(valParser)(value);
+  const second = loopsAtTheirUse(toks, () => withRaw(valParser)(value));
   if (second === FAIL) return FAIL;
   const [val, raw] = second;
   const macros = new Map([...pstate.macros, ...value.state.s.macros[0]]);
@@ -3954,12 +3983,11 @@ export function applyMacros(ctx, s) {
   const { options, macros } = ctx.state;
   if (!options.extensions.has('latex_macros')) return s;
   const lstate = { ...defaultLaTeXState(options), macros: [macros] };
-  const math = lpContext(
-    streamOf(tokenize(s)),
-    lstate,
-    s.length,
-    commonState(),
+  const input = streamOf(tokenize(s));
+  const math = lpContext(input, lstate, s.length, commonState());
+  const toks = loopsAtTheirUse(
+    input,
+    () => /** @type {Tok[]} */ (many(anyTok)(math)), // never fails
   );
-  const toks = /** @type {Tok[]} */ (many(anyTok)(math)); // never fails
   return untokenize(toks);
 }
