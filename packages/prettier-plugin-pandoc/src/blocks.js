@@ -100,6 +100,25 @@ export function extent(block, view) {
 const hasBlankLine = (text) => /\n[ \t]*\n/.test(text);
 
 /**
+ * The indentation of the line after a gap; empty where a definition ends the
+ * file, as no line follows.
+ *
+ * @param {string} gap
+ * @returns {string}
+ */
+export const indentAfterGap = (gap) => /(?:^|\n)([ \t]*)$/.exec(gap)?.[1] ?? '';
+
+/**
+ * Whether an indentation reaches a tab stop, as a tab always does.
+ *
+ * @param {string} indent
+ * @param {number} tabStop
+ * @returns {boolean}
+ */
+export const reachesTabStop = (indent, tabStop) =>
+  indent.includes('\t') || indent.length >= tabStop;
+
+/**
  * A gap without the indentation before the block after it, where that is short
  * of a tab stop: Pandoc reads it no differently.
  *
@@ -108,11 +127,10 @@ const hasBlankLine = (text) => /\n[ \t]*\n/.test(text);
  * @returns {string}
  */
 function unindented(gap, options) {
-  // A gap ends in the indentation of the line after it.
-  const [, indent] = /** @type {RegExpExecArray} */ (/(?:^|\n)( *)$/.exec(gap));
-  return indent.length > 0 && indent.length < options.pandocTabStop
-    ? gap.slice(0, gap.length - indent.length)
-    : gap;
+  const indent = indentAfterGap(gap);
+  return reachesTabStop(indent, options.pandocTabStop)
+    ? gap
+    : gap.slice(0, gap.length - indent.length);
 }
 
 /**

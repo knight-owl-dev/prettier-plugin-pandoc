@@ -62,6 +62,7 @@ const BLOCKS = [
   '>   a quote indented past its marker',
   'Interrupted text long enough to wrap at narrow widths\n\\begin{x}y\\end{x}',
   '\\begin{x}y\\end{x}\n    an indented line after raw TeX',
+  '<hr>\n\ta line a tab indents after raw HTML',
   'ends in a bare command, \\relax  \n\\begin{y}z\\end{y}',
   '| a | b |\n|---|--:|\n| 1 | 2 |\n\nTable:  a caption long enough to wrap at the narrow widths',
   ':  before *it*\n\n  a  b\n  -- --\n  1  2',
