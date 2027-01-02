@@ -9,9 +9,10 @@
 // snapshot it differs from.
 
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import * as prettier from 'prettier';
+import { corpusOf } from './lib/corpus.mjs';
 import { load, ROOT } from './lib/run.mjs';
 
 const [action, ...given] = process.argv.slice(2);
@@ -22,10 +23,12 @@ if (action !== 'diff' && action !== 'write') {
 const plugin = (await load('packages/prettier-plugin-pandoc/src/index.js'))
   .default;
 const test = `${ROOT}/packages/prettier-plugin-pandoc/test`;
-const corpus = readdirSync(`${test}/corpus`, {
-  recursive: true,
-  encoding: 'utf8',
-}).filter((f) => f.endsWith('.md') && !f.endsWith('README.md'));
+/**
+ * The corpus's documents, each by its path there.
+ *
+ * @type {Map<string, string>}
+ */
+const corpus = new Map(corpusOf(ROOT).map(({ name, text }) => [name, text]));
 // As expected.test.js sets each mode.
 const MODES = {
   preserve: { proseWrap: 'preserve' },
@@ -35,12 +38,15 @@ const MODES = {
 const keys =
   given.length > 0
     ? given
-    : Object.keys(MODES).flatMap((mode) => corpus.map((f) => `${mode}/${f}`));
+    : Object.keys(MODES).flatMap((mode) =>
+        [...corpus.keys()].map((f) => `${mode}/${f}`),
+      );
 
 let differs = 0;
 for (const key of keys) {
   const [mode, ...name] = key.split('/');
-  const source = readFileSync(`${test}/corpus/${name.join('/')}`, 'utf8');
+  const source = corpus.get(name.join('/'));
+  if (source === undefined) throw new Error(`no such snapshot: ${key}`);
   const output = await prettier.format(source, {
     parser: 'markdown',
     plugins: [plugin],

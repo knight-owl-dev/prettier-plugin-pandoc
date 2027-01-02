@@ -19,14 +19,14 @@ pinned `ci-tools` image — never the host.
 
 Recipes live in [docs/playbook.md](docs/playbook.md); reach for one when:
 
-- **A printer or parser change is ready for a PR** → § Fuzz before a printer or
-  parser PR.
-- **A fuzz run fails, or a format changes on a second run** → § Shrink a
-  failure.
+- **A change to the printer, the parser or `pandoc-lint` is ready for a PR** → §
+  Fuzz.
+- **A fuzz run fails, or a format changes on a second run** → § When fuzz-print
+  or fuzz-parser fails, § When fuzz-lint fails.
 - **Pandoc and `pandoc-parser` may read a document differently** → § Probe a
   document.
 - **A change moves the plugin's output** → § Snapshots.
-- **A change may cost speed** → § Benchmark.
+- **A change may cost speed, or a benchmark shows it does** → § Benchmark.
 - **A manuscript may draw Pandoc's warnings** → § Lint a manuscript.
 - **A reader change may break a case Pandoc tests** → § Read Pandoc's own cases.
 - **A table taken from upstream data must follow its source** → § Generate the
