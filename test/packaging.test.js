@@ -1,7 +1,8 @@
-// The workspace's packaging rules: one version, each pin of pandoc-parser at
-// it (tools/release/stamp.sh writes both) and the workspace's copy loaded;
-// each package's notices the root's, its tarball only its notices, manifest,
-// README and sources, its entry points among them, and the files it alone has.
+// The workspace's packaging rules: one version, each package's pin of another at
+// it (tools/release/stamp.sh writes both) and the workspace's copy loaded; each
+// listed after those it depends on, as publish.yml publishes them; each package's
+// notices the root's, its tarball only its notices, manifest, README and sources,
+// its entry points among them, and the files it alone has.
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -9,8 +10,10 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { folders } from '../tools/release/registry.mjs';
 
-const PARSER = '@knight-owl-llc/pandoc-parser';
+const SCOPE = '@knight-owl-llc/';
+const PARSER = `${SCOPE}pandoc-parser`;
 const FIELDS = [
   'dependencies',
   'devDependencies',
@@ -28,7 +31,7 @@ const PACKABLE = /^(LICENSE|NOTICE\.md|README\.md|package\.json|src\/.+)$/;
  */
 const OWN = {
   [PARSER]: ['upstream.json'],
-  '@knight-owl-llc/pandoc-annotations': ['SPEC.md'],
+  [`${SCOPE}pandoc-annotations`]: ['SPEC.md'],
 };
 const ROOT = new URL('../', import.meta.url);
 
@@ -69,8 +72,7 @@ const packages = workspaces.map((dir) => {
 });
 const parser = packages.find(({ manifest }) => manifest.name === PARSER);
 assert.ok(parser, PARSER);
-const { version, exports: exported } = parser.manifest;
-assert.ok(typeof exported === 'object', `${PARSER}: exports by path`);
+const { version } = parser.manifest;
 
 /**
  * The files a package's `exports` and `bin` name, from its root.
@@ -86,17 +88,18 @@ const entries = ({ exports, bin }) =>
     .map((path) => path.replace(/^\.\//, ''));
 
 /**
- * Each version of pandoc-parser a package depends on, by the field that names
- * it.
+ * Each of our packages another depends on: the field that names it, its name and
+ * the version.
  *
  * @param {{manifest: Manifest}} pkg
- * @returns {[string, string][]}
+ * @returns {{field: string, name: string, pin: string}[]}
  */
 const pins = ({ manifest }) =>
-  FIELDS.filter((field) => PARSER in (manifest[field] ?? {})).map((field) => [
-    field,
-    manifest[field][PARSER],
-  ]);
+  FIELDS.flatMap((field) =>
+    Object.entries(manifest[field] ?? {})
+      .filter(([name]) => name.startsWith(SCOPE))
+      .map(([name, pin]) => ({ field, name, pin })),
+  );
 
 test('a package is named for its folder, as the release tools have it', () => {
   for (const { dir, manifest } of packages) {
@@ -107,26 +110,45 @@ test('a package is named for its folder, as the release tools have it', () => {
   }
 });
 
+test('each package is listed: a release checks the folders, and publishes the list', () => {
+  const listed = workspaces.map((dir) => dir.replace('packages/', ''));
+  assert.deepEqual(listed.sort(), folders());
+});
+
+test('a package is listed after those it depends on, as they are published', () => {
+  const names = packages.map(({ manifest }) => manifest.name);
+  for (const [k, pkg] of packages.entries()) {
+    for (const { name } of pins(pkg)) {
+      assert.ok(names.indexOf(name) < k, `${pkg.dir} before ${name}`);
+    }
+  }
+});
+
 test('the packages share one version', () => {
   for (const { dir, manifest } of packages) {
     assert.equal(manifest.version, version, dir);
   }
 });
 
-test("each pin of pandoc-parser is the packages' version", () => {
+test("each pin of a package is the packages' version", () => {
   for (const pkg of packages) {
-    for (const [field, pin] of pins(pkg)) {
-      assert.equal(pin, version, `${pkg.dir} ${field}`);
+    for (const { field, name, pin } of pins(pkg)) {
+      assert.equal(pin, version, `${pkg.dir} ${field} ${name}`);
     }
   }
 });
 
-const own = fileURLToPath(
-  new URL(exported['.'], new URL(`${parser.dir}/`, ROOT)),
-);
 for (const pkg of packages.filter((pkg) => pins(pkg).length > 0)) {
-  test(`${pkg.dir} loads the workspace's pandoc-parser`, () => {
-    assert.equal(createRequire(pkg.url).resolve(PARSER), own);
+  test(`${pkg.dir} loads the workspace's packages`, () => {
+    for (const { name } of pins(pkg)) {
+      const { dir, manifest } =
+        packages.find((p) => p.manifest.name === name) ?? assert.fail(name);
+      const [entry] = entries(manifest);
+      assert.equal(
+        createRequire(pkg.url).resolve(name),
+        fileURLToPath(new URL(`${dir}/${entry}`, ROOT)),
+      );
+    }
   });
 }
 

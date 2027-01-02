@@ -6,12 +6,15 @@
     "packages/pandoc-parser",
     "packages/pandoc-lint",
     "packages/pandoc-annotations",
+    "packages/pandoc-language-server",
     "packages/prettier-plugin-pandoc"
   ],
   "devDependencies": {
     "@types/node": "26.6.12",
+    "@types/vscode": "1.100.0",
     "prettier": "3.10.3",
     "typescript": "7.1.2",
+    "vscode-languageclient": "12.0.0",
     "vscode-oniguruma": "2.0.1",
     "vscode-textmate": "9.4.1"
   }

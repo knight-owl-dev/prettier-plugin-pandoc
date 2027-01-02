@@ -3,7 +3,7 @@ set -euo pipefail
 
 #
 # Stamp a version into every package and editor's extension: its `version`, and
-# the pin of pandoc-parser in those that depend on it. The lockfile follows with
+# the pin of each package another depends on. The lockfile follows with
 # `make resolve`.
 #
 # Usage:
@@ -16,7 +16,7 @@ version="$(tools/release/validate-version.sh "$1")"
 for manifest in packages/*/package.json editors/*/package.json; do
   sed -E -i.bak \
     -e "s/^  \"version\": \"[^\"]*\",$/  \"version\": \"${version}\",/" \
-    -e "s/^    \"@knight-owl-llc\/pandoc-parser\": \"[^\"]*\"(,?)$/    \"@knight-owl-llc\/pandoc-parser\": \"${version}\"\1/" \
+    -e "s/^    \"(@knight-owl-llc\/[a-z-]+)\": \"[^\"]*\"(,?)$/    \"\1\": \"${version}\"\2/" \
     "${manifest}"
   rm "${manifest}.bak"
 done

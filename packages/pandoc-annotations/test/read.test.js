@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readAnnotations } from '../src/index.js';
+import { readAnnotations, readComments } from '../src/index.js';
 
 /**
  * What `text` declares, written short: each class and type with its parts.
@@ -399,6 +399,19 @@ test('a commented-out annotation declares nothing', () => {
     types: [],
     warnings: [],
   });
+});
+
+test('the comments in a text, whatever they say', () => {
+  const text = '<!-- Mine. -->\n\n> <!--\n> Two\n> lines\n> -->\n';
+  const comments = readComments(text);
+  assert.deepEqual(
+    comments.map(({ lines }) => lines.map((line) => line.text.trim())),
+    [['Mine.'], ['', 'Two', 'lines', '']],
+  );
+  const [, two] = comments[1].lines;
+  assert.equal(two.at, text.indexOf('Two'));
+  const [{ lines }] = readComments('# Mine.\nkey: 1\n', { format: 'yaml' });
+  assert.equal(lines[0].text.trim(), 'Mine.');
 });
 
 test("an author's own comments are left alone", () => {

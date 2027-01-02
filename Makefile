@@ -15,7 +15,7 @@ DOCKER_TTY ?= $(if $(IS_TTY),-t)
 	lint-js-fix lint-md lint-md-fix lint-md-fmt lint-md-fmt-fix lint-sh lint-spell help \
 	fuzz-print fuzz-parser fuzz-lint fuzz-lint-compare shrink probe snapshots-diff snapshots-write bench \
 	bench-compare pandoc-drift pandoc-restamp pandoc-cases tables annotations citations comments-only pandoc-lint \
-	bun-check release npm-check npm-claim extension vscode-grammars lint-docs lint-types
+	bun-check release npm-check npm-claim extension extension-check vscode-grammars lint-docs lint-types
 
 # Node, npm and Pandoc come from the compose services (docker-compose.yaml),
 # never the host. They run as the invoking user, so node_modules on the mount
@@ -149,8 +149,16 @@ tools/vscode/node_modules/.package-lock.json: tools/vscode/package-lock.json | t
 # The VS Code extension, packed in dist/ as the marketplaces and VS Code take it.
 extension: test-image node_modules/.package-lock.json tools/vscode/node_modules/.package-lock.json
 	@$(RUN) node tools/vscode/build.mjs
+	@$(COMPOSE) build bun
+	@$(COMPOSE) run --rm -T bun tools/vscode/bundle.sh
+	@$(RUN) node tools/vscode/notices.mjs
 	@$(RUN) sh -c 'cd dist/vscode && node ../../tools/vscode/node_modules/@vscode/vsce/vsce \
 		package --no-dependencies --no-rewrite-relative-links --out ../pandoc-language-tools.vsix'
+
+# The packed extension, in VS Code itself
+extension-check: extension
+	@$(COMPOSE) build vscode
+	@$(COMPOSE) run --rm -T vscode tools/vscode/check.sh
 
 # npm in its container: the login's token isn't left here.
 NPM_TOOL = --entrypoint node npm tools/release
@@ -202,7 +210,7 @@ lint-sh:
 	@echo "Linting shell scripts..." && shellcheck tools/*.sh tools/*/*.sh && echo "OK"
 
 lint-docker:
-	@echo "Linting Dockerfile..." && hadolint tools/Dockerfile tools/bun.Dockerfile && echo "OK"
+	@echo "Linting Dockerfile..." && hadolint tools/Dockerfile tools/bun.Dockerfile tools/vscode/Dockerfile && echo "OK"
 
 # --error-on-warnings: Biome reports most rules as warnings, which would
 # otherwise exit 0.
@@ -281,6 +289,7 @@ help:
 	@echo "  make release           Open a release PR (RELEASE=patch|minor|major|X.Y.Z, AUTOMERGE=1)"
 	@echo "  make npm-check         Check that npm has every package"
 	@echo "  make extension         Pack the VS Code extension into dist/"
+	@echo "  make extension-check   Pack it, and try it in VS Code itself"
 	@echo "  make vscode-grammars   Take VS Code's own grammars again, for the extension's tests"
 	@echo "  make npm-claim         Claim a new package's name on npm, at most 2 days before its release (PACKAGE=)"
 	@echo ""

@@ -1,0 +1,38 @@
+{
+  "name": "@knight-owl-llc/pandoc-language-server",
+  "version": "0.11.0",
+  "description": "A language server for Pandoc Markdown: pandoc-lint's findings as the author types",
+  "keywords": [
+    "pandoc",
+    "markdown",
+    "language-server",
+    "lsp",
+    "linter"
+  ],
+  "license": "GPL-2.0-or-later",
+  "type": "module",
+  "exports": {
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "pandoc-language-server": "src/cli.js"
+  },
+  "files": [
+    "src",
+    "LICENSE",
+    "NOTICE.md"
+  ],
+  "dependencies": {
+    "@knight-owl-llc/pandoc-annotations": "0.11.0",
+    "@knight-owl-llc/pandoc-lint": "0.11.0",
+    "@knight-owl-llc/pandoc-parser": "0.11.0",
+    "vscode-languageserver": "^11.0.2",
+    "vscode-languageserver-textdocument": "^1.0.16",
+    "yaml": "^2.9.1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/knight-owl-dev/prettier-plugin-pandoc.git",
+    "directory": "packages/pandoc-language-server"
+  }
+}

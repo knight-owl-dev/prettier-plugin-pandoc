@@ -4,6 +4,7 @@
 /** @typedef {import('./read/annotations.js').Annotations} Annotations */
 /** @typedef {import('./read/declarations.js').Attribute} Attribute */
 /** @typedef {import('./read/declarations.js').ClassDeclaration} ClassDeclaration */
+/** @typedef {import('./read/comments.js').Comment} Comment */
 /** @typedef {import('./read/declarations.js').ElementDeclaration} ElementDeclaration */
 /** @typedef {import('./read/declarations.js').TypeDeclaration} TypeDeclaration */
 /** @typedef {import('./read/annotations.js').Warning} Warning */
@@ -13,5 +14,6 @@
 
 export { PANDOC } from './pandoc/annotations.js';
 export { readAnnotations } from './read/annotations.js';
+export { readComments } from './read/comments.js';
 export { resolveAnnotations } from './resolve/annotations.js';
 export { accepts } from './types.js';

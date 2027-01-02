@@ -2,7 +2,7 @@
   "name": "pandoc-language-tools",
   "displayName": "Pandoc Language Tools",
   "version": "0.11.0",
-  "description": "Color for Pandoc Markdown: divs, spans, attributes, and annotations in comments",
+  "description": "Color for Pandoc Markdown, and what Pandoc would misread, as you type",
   "publisher": "knight-owl-llc",
   "license": "GPL-2.0-or-later",
   "private": true,
@@ -11,7 +11,8 @@
     "vscode": "^1.100.0"
   },
   "categories": [
-    "Programming Languages"
+    "Programming Languages",
+    "Linters"
   ],
   "keywords": [
     "pandoc",
@@ -25,14 +26,66 @@
     "url": "https://github.com/knight-owl-dev/prettier-plugin-pandoc.git",
     "directory": "editors/vscode"
   },
+  "main": "./extension.cjs",
+  "browser": "./browser.js",
+  "extensionKind": [
+    "workspace",
+    "ui"
+  ],
+  "activationEvents": [
+    "onLanguage:markdown",
+    "onLanguage:pandoc",
+    "workspaceContains:**/.pandoc-ls.yaml"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Findings need a trusted folder, as its config says which files are read. Colors don't."
+    },
+    "virtualWorkspaces": {
+      "supported": "limited",
+      "description": "Findings need the files on disk. Colors don't."
+    }
+  },
   "files": [
+    "extension.cjs",
+    "browser.js",
+    "server.cjs",
     "syntaxes",
     "icon.png",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "NOTICE.md"
   ],
   "icon": "icon.png",
   "contributes": {
+    "commands": [
+      {
+        "command": "pandoc.restartServer",
+        "title": "Restart Language Server",
+        "category": "Pandoc",
+        "enablement": "isWorkspaceTrusted && (!isWeb || remoteName)"
+      }
+    ],
+    "configuration": {
+      "title": "Pandoc Language Tools",
+      "properties": {
+        "pandoc.trace.server": {
+          "type": "string",
+          "enum": [
+            "messages",
+            "verbose"
+          ],
+          "enumDescriptions": [
+            "The name of each message.",
+            "What is in each message too."
+          ],
+          "default": "messages",
+          "scope": "window",
+          "markdownDescription": "How much to log of what VS Code and the language server tell each other, for a bug report. It is logged in the output channel **Pandoc Language Tools** while the channel's level is **Trace**: **Developer: Set Log Level...** in the Command Palette."
+        }
+      }
+    },
     "grammars": [
       {
         "scopeName": "div.pandoc.injection",

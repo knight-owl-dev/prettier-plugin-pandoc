@@ -320,17 +320,43 @@ test compares the two.
 
 ## Try the VS Code extension
 
+### extension
+
 ```sh
 make extension
 code --install-extension dist/pandoc-language-tools.vsix
 ```
 
-Packs `editors/vscode` as the marketplaces get it. After a change, install it
-again and reload the window. `Developer: Inspect Editor Tokens and Scopes` shows
-what a color comes from.
+Packs `editors/vscode`, the language server bundled, as the marketplaces get it.
+After a change, install it again and reload the window.
+`Developer: Inspect Editor Tokens and Scopes` shows what a color comes from, and
+the output channel `Pandoc Language Tools` what the server logs.
+
+### extension-check
+
+```sh
+make extension-check
+```
+
+Packs the extension, then opens a small project with it in VS Code, in a
+container. `tools/vscode/check.mjs` edits a chapter, restarts the server, stuck
+or crashed, and waits for the findings to come and go. CI runs it.
+
+It exits 1 after VS Code's own log, most of it about being offline. Look for
+`AssertionError`, then at the end, where the server's log is:
+
+- **The findings are `[]` or others than expected:** the server runs. Its tests
+  find the fault sooner: `packages/pandoc-language-server/test/`.
+- **An error in `activate`, or a server that stopped:** the bundle lacks
+  something, or the manifest names a file that isn't packed: `bundle.sh` and
+  `editors/vscode/package.json`.
+- **Nothing of ours in the log:** VS Code didn't start. Build its image again:
+  `docker compose build --no-cache vscode`.
+
+### vscode-grammars
 
 `make vscode-grammars` takes VS Code's own grammars again, which the tests color
-text with, at the release `tools/vscode/grammars.mjs` names.
+text with, at the release `tools/vscode/Dockerfile` pins.
 
 ## Check the citations
 

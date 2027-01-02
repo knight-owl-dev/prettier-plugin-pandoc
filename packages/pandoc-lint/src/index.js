@@ -14,6 +14,7 @@ import { codeFrame, frame } from './frame.js';
 import { misreads } from './misreads.js';
 import { RULES } from './rules.js';
 
+export { decode } from './encoding.js';
 export { frame } from './frame.js';
 export { RULES } from './rules.js';
 export { lintShortcuts } from './shortcuts.js';
@@ -224,6 +225,20 @@ const escapeProperty = (s) =>
   escapeData(s).replaceAll(':', '%3A').replaceAll(',', '%2C');
 
 /**
+ * What a diagnostic says, where its line is on the screen already: a callout
+ * to a line, and no code frame.
+ *
+ * @param {Diagnostic} diagnostic
+ * @returns {string}
+ */
+export function messageOf({ callouts }) {
+  const { problem, offenders = [], because, effect, remedy, see } = callouts;
+  return [problem, ...offenders, because, effect, remedy, see]
+    .filter(Boolean)
+    .join('\n');
+}
+
+/**
  * Each diagnostic as a GitHub Actions workflow command, which annotates
  * its lines in a run and a pull request's diff: the rule its title, the
  * problem and the prose callouts its message, the code frame left out.
@@ -235,17 +250,7 @@ const escapeProperty = (s) =>
 export function formatGithub(diagnostics) {
   return diagnostics
     .map((d) => {
-      const {
-        problem,
-        offenders = [],
-        because,
-        effect,
-        remedy,
-        see,
-      } = d.callouts;
-      const message = [problem, ...offenders, because, effect, remedy, see]
-        .filter(Boolean)
-        .join('\n');
+      const message = messageOf(d);
       // GitHub's end column is the last one the span covers.
       const endColumn =
         d.endLine === d.line ? Math.max(d.column, d.endColumn - 1) : undefined;
