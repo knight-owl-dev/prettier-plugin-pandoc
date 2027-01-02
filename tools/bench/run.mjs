@@ -1,25 +1,25 @@
-// Benchmark pandoc-parser and the plugin: each case's median time over its
-// runs, printed and written to `.scratch/bench/<LABEL>.json` for
+// Benchmark pandoc-parser, the plugin and pandoc-lint: each case's median time
+// over its runs, printed and written to `.scratch/bench/<LABEL>.json` for
 // `compare.mjs`. ROOT benchmarks another checkout, a baseline worktree;
 // the documents always come from this one, so both measure the same input.
 // COMMIT names the commit measured; the image has no git to ask.
 //
 //   node tools/bench/run.mjs [WHAT] [LABEL] [RUNS]
 //
-// WHAT: parser, plugin or all (default). LABEL names the result (default
+// WHAT: parser, plugin, lint or all (default). LABEL names the result (default
 // HEAD).
 
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import * as prettier from 'prettier';
+import { corpusOf } from '../lib/corpus.mjs';
 import { args, load } from '../lib/run.mjs';
+import { median } from './median.mjs';
 
 const { what, label, runs } = args({ what: 'all', label: 'HEAD', runs: '5' });
 const HERE = new URL('../..', import.meta.url).pathname;
 
-const corpusDir = `${HERE}packages/prettier-plugin-pandoc/test/corpus`;
-const corpus = readdirSync(corpusDir, { recursive: true, encoding: 'utf8' })
-  .filter((f) => f.endsWith('.md') && !f.endsWith('README.md'))
-  .map((f) => readFileSync(`${corpusDir}/${f}`, 'utf8'))
+const corpus = corpusOf(HERE)
+  .map(({ text }) => text)
   .join('\n\n');
 
 /**
@@ -66,13 +66,34 @@ const DOCUMENTS = {
 };
 
 /**
+ * What the lint alone reads closely: div openers it has a finding on, and braces
+ * it reads more than one way.
+ *
+ * @type {Record<string, string>}
+ */
+const OPENERS = {
+  'openers misspelt': times(
+    500,
+    () => '::: {.a title="Foo bar}\n\nText.\n\n:::\n',
+  ),
+  'openers in one paragraph': times(300, () => 'Text\n::: {.a title="Foo}\nx'),
+  'quotes that close below': times(
+    500,
+    () => '::: {.a title="Foo}\nUse "x" now.\n:::\n',
+  ),
+  'divs never closed': times(300, () => '::: {.a b=c}\n\nx\n'),
+  'long braces, quotes': `::: {.a ${'b="c '.repeat(1600)}}\n\nx\n\n:::\n`,
+  'long braces, colons': `::: {.a ${'b:c; '.repeat(3000)}}\n\nx\n\n:::\n`,
+};
+
+/**
  * The median of `runs` timings of `f`, in milliseconds, after one run to warm
  * up.
  *
  * @param {() => unknown} f
  * @returns {Promise<number>}
  */
-async function median(f) {
+async function timeOf(f) {
   await f();
   const ms = [];
   for (let k = 0; k < Number(runs); k++) {
@@ -80,7 +101,7 @@ async function median(f) {
     await f();
     ms.push(performance.now() - start);
   }
-  return ms.sort((a, b) => a - b)[ms.length >> 1];
+  return median(ms);
 }
 
 const results = {};
@@ -141,10 +162,10 @@ if (what === 'parser' || what === 'all') {
     ),
   };
   for (const [name, p] of Object.entries(CORE)) {
-    record(`core: ${name}`, await median(() => parse(p, text)), text.length);
+    record(`core: ${name}`, await timeOf(() => parse(p, text)), text.length);
   }
   for (const [name, doc] of Object.entries(DOCUMENTS)) {
-    const ms = await median(() => parser.readMarkdown(doc));
+    const ms = await timeOf(() => parser.readMarkdown(doc));
     record(`read: ${name}`, ms, doc.length);
   }
 }
@@ -170,14 +191,23 @@ if (what === 'plugin' || what === 'all') {
     'always',
     'never',
   ])) {
-    const ms = await median(() => format(corpus, proseWrap));
+    const ms = await timeOf(() => format(corpus, proseWrap));
     record(`format ${proseWrap}: corpus`, ms, corpus.length);
   }
   for (const [name, doc] of Object.entries(DOCUMENTS)) {
     if (name.startsWith('corpus')) continue;
     const part = doc.slice(0, 40_000);
-    const ms = await median(() => format(part, 'always'));
+    const ms = await timeOf(() => format(part, 'always'));
     record(`format always: ${name}`, ms, part.length);
+  }
+}
+
+if (what === 'lint' || what === 'all') {
+  const { lint } = await load('packages/pandoc-lint/src/index.js');
+  const { corpus, prose } = DOCUMENTS;
+  for (const [name, text] of Object.entries({ corpus, prose, ...OPENERS })) {
+    const ms = await timeOf(() => lint([{ path: 'a.md', text }]));
+    record(`lint: ${name}`, ms, text.length);
   }
 }
 

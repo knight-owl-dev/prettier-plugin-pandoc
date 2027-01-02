@@ -13,7 +13,7 @@ DOCKER_TTY ?= $(if $(IS_TTY),-t)
 
 .PHONY: resolve test test-image lint lint-fix lint-actions lint-docker lint-js \
 	lint-js-fix lint-md lint-md-fix lint-md-fmt lint-md-fmt-fix lint-sh lint-spell help \
-	fuzz-print fuzz-parser shrink probe snapshots-diff snapshots-write bench \
+	fuzz-print fuzz-parser fuzz-lint fuzz-lint-compare shrink probe snapshots-diff snapshots-write bench \
 	bench-compare pandoc-drift pandoc-restamp pandoc-cases tables annotations citations comments-only pandoc-lint \
 	bun-check release npm-check npm-claim extension vscode-grammars lint-docs lint-types
 
@@ -53,6 +53,7 @@ FORMAT ?= markdown
 WHAT ?= all
 REF ?= main
 RUNS ?= 5
+TURNS ?= 12
 
 fuzz-print: test-image node_modules/.package-lock.json
 	@$(RUN) node tools/fuzz/print.mjs $(N) $(SEED) $(SHOW)
@@ -60,9 +61,20 @@ fuzz-print: test-image node_modules/.package-lock.json
 fuzz-parser: test-image node_modules/.package-lock.json
 	@$(RUN) node tools/fuzz/parser.mjs $(KIND) $(N) $(SEED) $(SHOW) '$(EXT)'
 
+# More cases than the others: a lint takes microseconds.
+fuzz-lint: KIND = all
+fuzz-lint: N = 30000
+fuzz-lint: test-image node_modules/.package-lock.json
+	@$(RUN) node tools/fuzz/lint.mjs $(KIND) $(N) $(SEED) $(SHOW)
+
+fuzz-lint-compare: N = 30000
+fuzz-lint-compare: test-image node_modules/.package-lock.json
+	@tools/baseline.sh run $(REF) $(TIMEOUT) \
+		node tools/fuzz/lint-compare.mjs $(N) $(SEED) $(SHOW)
+
 shrink: test-image node_modules/.package-lock.json
 	@test -n "$(CASE)" || { echo "CASE=<cases.jsonl> [LINE=n]" >&2; exit 2; }
-	@$(RUN) node tools/shrink.mjs '$(CASE)' $(LINE)
+	@$(RUN) node tools/fuzz/shrink.mjs '$(CASE)' $(LINE)
 
 probe: test-image node_modules/.package-lock.json
 	@$(RUN) node tools/probe.mjs '$(FILE)' '$(FORMAT)' '$(SPANS)'
@@ -76,6 +88,9 @@ snapshots-write: test-image node_modules/.package-lock.json
 bench: test-image node_modules/.package-lock.json
 	@$(RUN) env COMMIT=$$(git rev-parse --short HEAD) \
 		node tools/bench/run.mjs $(WHAT) HEAD $(RUNS)
+
+bench-compare: test-image node_modules/.package-lock.json
+	@tools/baseline.sh run $(REF) $(TIMEOUT) node tools/bench/compare.mjs $(WHAT) $(TURNS)
 
 # In the `fetch` service: it reads Hackage. FROM's record is taken here: the
 # service has no Git.
@@ -158,15 +173,6 @@ bun-check: test-image node_modules/.package-lock.json
 		&& echo "Bun's JSON is Node's"
 	@cmp .scratch/bun/node.version .scratch/bun/bun.version \
 		&& echo "Bun's --version is Node's"
-
-# The baseline runs in a worktree of REF; this checkout's documents feed both.
-bench-compare: test-image node_modules/.package-lock.json
-	@tools/baseline.sh add $(REF)
-	@$(RUN) env ROOT=/work/.scratch/wt/base COMMIT=$$(git rev-parse --short $(REF)) \
-		node tools/bench/run.mjs $(WHAT) base $(RUNS); \
-		status=$$?; tools/baseline.sh remove; test $$status -eq 0
-	@$(MAKE) --no-print-directory bench
-	@$(RUN) node tools/bench/compare.mjs base HEAD
 
 # The lint targets invoke their tools bare; the aggregate targets re-enter the
 # ci-tools image, so the toolchain is the pinned one wherever make runs.
@@ -255,12 +261,14 @@ help:
 	@echo "Tools (docs/playbook.md; TIMEOUT=seconds kills a hung run):"
 	@echo "  make fuzz-print        Fuzz the plugin against Pandoc [N SEED SHOW]"
 	@echo "  make fuzz-parser       Fuzz pandoc-parser against Pandoc [KIND N SEED SHOW EXT]"
+	@echo "  make fuzz-lint         Fuzz pandoc-lint's reading of div openers [KIND N SEED SHOW]"
+	@echo "  make fuzz-lint-compare Show where pandoc-lint's findings differ from REF's (default main) [N SEED SHOW]"
 	@echo "  make shrink            Shrink a fuzz failure (CASE=<file.jsonl> [LINE])"
 	@echo "  make probe             Pandoc's read beside pandoc-parser's [FILE FORMAT SPANS=1]"
 	@echo "  make snapshots-diff    Diff the plugin's output against its snapshots [KEYS]"
 	@echo "  make snapshots-write   Make the plugin's output its snapshots [KEYS]"
-	@echo "  make bench             Benchmark the parser and plugin [WHAT RUNS]"
-	@echo "  make bench-compare     Benchmark against REF (default main) [WHAT RUNS]"
+	@echo "  make bench             Benchmark the parser, plugin and pandoc-lint [WHAT RUNS]"
+	@echo "  make bench-compare     Benchmark against REF (default main), in turn [WHAT TURNS]"
 	@echo "  make pandoc-drift      What moved upstream since the Pandoc the port was reviewed on [FROM]"
 	@echo "  make pandoc-restamp    Mark the port reviewed on the oracle's Pandoc, once every change has a verdict"
 	@echo "  make pandoc-cases      Read Pandoc's own test cases with both [MATCH SHOW]"

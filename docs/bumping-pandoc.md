@@ -203,7 +203,6 @@ make fuzz-parser KIND=latex EXT=+raw_tex-latex_macros SEED=1
 make fuzz-parser KIND=latex-tables EXT=+raw_tex-latex_macros SEED=1
 ```
 
-Run several seeds of each fuzzer, as the [playbook](playbook.md) says (§ Fuzz
-before a printer or parser PR). The PR merges once green, by rebase when its
-commits are the ports, one per change, and a port whose reads changed is then
-released (README § Releasing).
+Run several seeds of each fuzzer, as the [playbook](playbook.md) says (§ Fuzz).
+The PR merges once green, by rebase when its commits are the ports, one per
+change, and a port whose reads changed is then released (README § Releasing).
