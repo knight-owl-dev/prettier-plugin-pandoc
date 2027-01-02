@@ -1,5 +1,5 @@
-// The colors of divs, spans and attributes: what Pandoc reads as one, and nothing
-// it reads as text.
+// The colors of divs, spans, attributes and raw text: what Pandoc reads as one, and
+// nothing it reads as text.
 
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -45,7 +45,7 @@ const SAMPLES = {
     ['- **::: note**', []],
     ['[^1]: ::: {.note}', []],
     ['    ::: {.note}', []],
-    ['```md\n::: {.note}\n```', []],
+    ['```lua\n::: {.note}\n```', []],
     ['<!--\n::: {.note}\n-->', []],
   ],
   'in a footnote or a definition': [
@@ -164,6 +164,47 @@ const SAMPLES = {
     ['```{.note}\n```~\n[b]{.c}\n````\n[d]{.e}', [...NOTE, 'class .e']],
     ['- ```{.python}\n  a\n  ```\n  [d]{.e}', ['class .python', 'class .e']],
   ],
+  'a sample of Markdown': [
+    ['```markdown\n::: {.note}\n```\n[a]{.b}', [...FENCE, ...NOTE, 'class .b']],
+    ['```{.markdown}\n# A {.note}\n```', ['class .markdown', ...NOTE]],
+    ['- ```md\n  [a]{.note} `b`{=tex}\n  ```', [...NOTE, 'format tex']],
+    [
+      '````md\n```{.lua}\n[a]{.b}\n```\n[c]{.note}\n````',
+      ['class .lua', ...NOTE],
+    ],
+    ['````md\n```lua\n::: {.a}\n```\n````\n[b]{.note}', NOTE],
+    [
+      '- ```md\n  ::: {.note}\n  a\n  :::\n  ```',
+      [...FENCE, ...NOTE, ...FENCE],
+    ],
+    ['1.  ```md\n    ::: {.note}\n    ```', [...FENCE, ...NOTE]],
+    ['- a\n\n\t```md\n\t::: {.note}\n\t```', [...FENCE, ...NOTE]],
+    [
+      '-   a\n    -   b\n        -   ```md\n            ::: {.note}\n            ```',
+      [...FENCE, ...NOTE],
+    ],
+    ['[^1]: a\n\n    ```md\n    ::: {.note}\n    ```', [...FENCE, ...NOTE]],
+    ['```md\n<!-- @class note -->\n```', ['tag @class', 'class note']],
+  ],
+  'raw TeX': [
+    ['\\begin{a}\n[b]{.c}\n\n# D {.e}\n', ['class .e']],
+    ['\\begin{a}\n::: {.b}\n\\end{a}', [...FENCE, 'class .b']],
+    ['\\begin{a}\n[b]{.c}\n\n[d]{.e}\n\\end{a}\n\n[f]{.note}', NOTE],
+    [
+      '\\begin{a}\n\\end{a}\n\n> \\begin{b}\n> [c]{.d}\n> \\end{b}\n>\n> [e]{.note}',
+      NOTE,
+    ],
+    ['\\begin{a-b}\n[c]{.d}\n\\end{a-b}\n\n[e]{.note}', NOTE],
+    ['a\n\\begin{b}\n[c]{.d}\n\\end{b}\n[e]{.note}', NOTE],
+    ['\\begin{a}\n[b]{.c}\n\\end{a}  \n\n[d]{.note}', NOTE],
+    ['\\begin{a}\n\\end{a} [b]{.note}', NOTE],
+    ['\\begin{a}[b]{.c}\\end{a} [d]{.note}', NOTE],
+    ['a \\begin{b}[c]{.d}\\end{b} [e]{.note}', NOTE],
+    ['a|[b]{.note}|c\n---|---|---', NOTE],
+    ['a \\footnote{See [b]{.c}} [d]{.note}', NOTE],
+    ['a \\x{{b} [c]{.d}} [e]{.note}', NOTE],
+    ['`[a]{.b}`{=latex} [c]{.note}', ['format latex', ...NOTE]],
+  ],
   'text in braces': [
     ['a {.note}', []],
     ['[a] {.note}', []],
@@ -215,7 +256,7 @@ const SAMPLES = {
     ['    <b>a</b> [b]{.c}', []],
     ['<pre>a</pre> `[b]{.c}` [d]{.note}', NOTE],
     ['- a\n\n      <b>a</b> [b]{.note}', NOTE],
-    ['<div>\n~~~ md\n::: {.c}\n~~~\n</div>', []],
+    ['<div>\n~~~ lua\n::: {.c}\n~~~\n</div>', []],
     ['- <b>a</b>\n  `[a]{.b}` *c*', []],
   ],
   'what is half typed': [
@@ -316,6 +357,20 @@ test("Markdown's own colors stay", () => {
       cell,
     );
   }
+  for (const marks of ['*', '**']) {
+    assert.deepEqual(
+      scopesOf(`${marks}\\x${marks} q`, 'q'),
+      scopesOf('a q', 'q'),
+      marks,
+    );
+  }
+  for (const before of ['\\newpage', '\\newcommand{\\x}{y}', '\\x{y}']) {
+    assert.deepEqual(
+      scopesOf(`${before}[q](b)`, 'q'),
+      scopesOf('a [q](b)', 'q'),
+      before,
+    );
+  }
   for (const start of ['', '- ', '> ']) {
     assert.deepEqual(
       scopesOf(`${start}\\x[p. 1]{b} *a*`, 'a'),
@@ -348,6 +403,76 @@ test("Markdown's own colors stay", () => {
   }
 });
 
+/** @type {[string, string, string | undefined][]} A text, a piece, its language. */
+const EMBEDDED = [
+  ['```{=latex}\n\\q\n```', 'q', 'block.latex'],
+  ['```{=tex}\n\\q\n```', 'q', 'block.latex'],
+  ['```{.latex}\n\\q\n```', 'q', 'block.latex'],
+  ['```{=html}\n<q>\n```', 'q', 'block.html'],
+  ['```{=html5}\n<q>\n```', 'q', 'block.html'],
+  ['```{.yaml #a}\nq: 1\n```', 'q', 'block.yaml'],
+  ['```{=typst}\nq\n```', 'q', undefined],
+  ['`\\q`{=latex}', 'q', 'inline.latex'],
+  ['`` `\\q ``{=tex}', 'q', 'inline.latex'],
+  ['`<q>`{=html}', 'q', 'inline.html'],
+  ['`q`{=typst}', 'q', undefined],
+  ['`q`{.latex}', 'q', undefined],
+  ['a \\q{b}', 'q', 'inline.latex'],
+  ['a \\b[c]{*q*}', 'q', 'inline.latex'],
+  ['a \\b{c\\}*q*}', 'q', 'inline.latex'],
+  ['# A \\b{*q*}', 'q', 'inline.latex'],
+  ['a \\\\q{b}', 'q', undefined],
+  ['a \\b{c} q', 'q', undefined],
+  ['\\begin{a}\n*q*\n\\end{a}', 'q', 'block.latex'],
+  ['\\begin{a}\n\\begin{b}\n\\end{b}\n*q*\n\\end{a}', 'q', 'block.latex'],
+  ['\\begin{a}*q*\\end{a}', 'q', 'inline.latex'],
+  ['|\\b{*q*}|c|\n|---|---|', 'q', 'inline.latex'],
+  ['\\begin {a}\n*q*\n\\end {a}', 'q', 'block.latex'],
+  ['a \\b*{*q*}', 'q', 'inline.latex'],
+  ['[a\\\\q](b)', 'q', undefined],
+  ['a \\b[c [d]]{q}', 'q', undefined],
+  ['\\begin{a-b2}\n*q*\n\\end{a-b2}', 'q', 'block.latex'],
+  ['- \\begin{a}\n  *q*\n  \\end{a}', 'q', 'block.latex'],
+  ['> \\begin{a}\n>\n> *q*\n> \\end{a}', 'q', 'block.latex'],
+  ['\\begin{a}{\n\n::: b\nq', 'q', undefined],
+  ['    \\begin{a}\n    *q*', 'q', undefined],
+];
+
+test("raw text has its own language's colors", () => {
+  for (const [text, piece, language] of EMBEDDED) {
+    const token = tokensOf(text).findLast((t) => t.text.includes(piece));
+    const embedded = token?.scopes.findLast((s) =>
+      s.startsWith('meta.embedded'),
+    );
+    assert.equal(embedded, language && `meta.embedded.${language}`, text);
+  }
+});
+
+test("an environment's `\\end` has the colors of its `\\begin`", () => {
+  for (const name of ['center', 'figure*', 'equation', 'tabular']) {
+    const tokens = tokensOf(`\\begin{${name}}\na\n\\end{${name}}`);
+    const [begin, end] = [0, 2].map((line) =>
+      tokens
+        .filter((t) => t.line === line)
+        .map((t) => [t.text.replace('begin', 'end'), t.scopes.at(-1)]),
+    );
+    assert.deepEqual(end, begin, name);
+  }
+});
+
+test('Markdown after a TeX environment has its own colors', () => {
+  const last = (/** @type {string} */ text) => {
+    const all = tokensOf(text);
+    return all.filter((t) => t.line === all.at(-1)?.line).map((t) => t.scopes);
+  };
+  for (const end of ['{a}', '{a}  ', '{a} b', ' {a}']) {
+    assert.deepEqual(
+      last(`\\begin{a}\n\\end${end}\n\n*a* [b]{.c}`),
+      last('b\n\n*a* [b]{.c}'),
+    );
+  }
+});
+
 const CORPUS = new URL(
   '../../../../packages/prettier-plugin-pandoc/test/corpus/',
   import.meta.url,
@@ -355,6 +480,9 @@ const CORPUS = new URL(
 
 // Small caps are an element, and a fence right under a paragraph's text is its text.
 const NOT_CLASSES = ['smallcaps', 'not-a-div'];
+
+// A code block of Markdown: its classes are no document's.
+const SAMPLE = /^(`{3,})(?:markdown|md)\n[\s\S]*?^\1$/gm;
 
 /**
  * The strings anywhere in `value`.
@@ -373,7 +501,7 @@ test('each class colored in the corpus is one Pandoc reads', () => {
   for (const file of readdirSync(CORPUS).filter((f) => f.endsWith('.md'))) {
     const text = readFileSync(new URL(file, CORPUS), 'utf8');
     const read = new Set([...stringsIn(readMarkdown(text)), ...NOT_CLASSES]);
-    for (const color of kindsOf(text)) {
+    for (const color of kindsOf(text.replace(SAMPLE, ''))) {
       const [, name] = color.match(/^class \.?(?!-$)(.*)$/) ?? [];
       if (!name) continue;
       count++;
@@ -396,6 +524,14 @@ test('a long line is no slower than it is long', () => {
     `[a](${'b'.repeat(900)}){.c} `.repeat(30),
     `(${'a'.repeat(900)}){.c} `.repeat(30),
     '\\x{a}[b]{.c} '.repeat(3000),
+    '\\x{'.repeat(3000),
+    `a ${'\\begin{a} '.repeat(3000)}`,
+    `|${'[a]{.b}|'.repeat(1000)}`,
+    `|${'\\x{a}|'.repeat(1000)}`,
+    `\\x${'[a'.repeat(3000)}`,
+    `\\x${'{{a}'.repeat(3000)}`,
+    '`\\x`{=tex} '.repeat(1500),
+    `\\begin{a}${'{'.repeat(3000)}`,
   ]) {
     const start = performance.now();
     kindsOf(text);

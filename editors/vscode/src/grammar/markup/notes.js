@@ -11,7 +11,7 @@ import { inMarkdown } from './where.js';
 export const MARK = String.raw`\^[^\[\]\s^]{1,100}`;
 
 /** The scopes of both. */
-export const IN_NOTES = 'meta.footnote.pandoc | meta.definition.pandoc';
+export const IN_NOTES = ['meta.footnote.pandoc', 'meta.definition.pandoc'];
 
 // Their lines: indented, or empty. They are read as VS Code reads a list's.
 /** @type {Pick<Rule, 'while' | 'patterns'>} */
@@ -29,7 +29,7 @@ const LINES = {
  */
 export const NOTES = {
   scopeName: 'note.pandoc.injection',
-  injectionSelector: inMarkdown({ except: 'meta.paragraph | markup.table' }),
+  injectionSelector: inMarkdown({ except: ['meta.paragraph', 'markup.table'] }),
   patterns: [
     {
       name: 'meta.footnote.pandoc',

@@ -74,6 +74,12 @@ test('each line of an annotation is colored, in Markdown and in YAML', () => {
     assert.deepEqual(kindsOf(`<!-- ${line} -->`), expected, line);
     assert.deepEqual(kindsOf(`> <!--\n> ${line}\n> -->`), expected, line);
     assert.deepEqual(kindsOf(`# ${line}`, 'yaml'), expected, line);
+    assert.deepEqual(kindsOf(`\`\`\`yaml\n# ${line}\n\`\`\``), expected, line);
+    assert.deepEqual(
+      kindsOf(`> \`\`\`yaml\n> # ${line}\n> \`\`\``),
+      expected,
+      line,
+    );
     assert.deepEqual(
       kindsOf(`a:\n  # ${line}\n  b: c`, 'yaml'),
       expected,
@@ -86,6 +92,8 @@ test('a comment that is no annotation keeps its color', () => {
   for (const text of [
     '<!--\n# @class note\n-->',
     '```html\n<!-- @class note -->\n```',
+    '```python\n# @class note\n```',
+    '```md\n---\n# @class note\n---\n```',
     '---\n# @class note\na: b\n---',
     '@class note',
   ]) {

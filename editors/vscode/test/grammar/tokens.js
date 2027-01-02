@@ -1,5 +1,5 @@
-// Text as VS Code colors it: its grammar engine, its Markdown, HTML and YAML
-// grammars (`vscode/`, by `make vscode-grammars`), and the extension's own.
+// Text as VS Code colors it: its grammar engine, its Markdown, HTML, TeX
+// and YAML grammars (`vscode/`, by `make vscode-grammars`), and the extension's own.
 
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -17,6 +17,8 @@ const THEIRS = {
   'text.html.markdown': 'markdown',
   'text.html.derivative': 'html-derivative',
   'text.html.basic': 'html',
+  'text.tex': 'TeX',
+  'text.tex.latex': 'LaTeX',
   'source.yaml': 'yaml',
   'source.yaml.1.2': 'yaml-1.2',
   'source.yaml.embedded': 'yaml-embedded',
@@ -51,7 +53,7 @@ const registry = new textmate.Registry({
   },
   getInjections: (scope) =>
     Object.values(GRAMMARS)
-      .filter(({ into }) => into === scope)
+      .filter(({ into }) => into.includes(scope))
       .map(({ grammar }) => grammar.scopeName),
 });
 

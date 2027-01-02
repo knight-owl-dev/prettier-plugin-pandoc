@@ -30,7 +30,7 @@ test('the manifest lists each grammar, and where it goes', () => {
     Object.entries(GRAMMARS).map(([file, { grammar, into }]) => ({
       scopeName: grammar.scopeName,
       path: `./syntaxes/${file}.json`,
-      injectTo: [into],
+      injectTo: into,
     })),
   );
 });

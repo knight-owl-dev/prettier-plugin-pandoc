@@ -22,12 +22,13 @@ const COLONS = ':{3,}';
 const BARE_CLASS = String.raw`[^\s{}:][^\s{}]*`;
 
 // Where a line starts, which in a list or a quote is past its marks, at `\G`: with
-// no indent, and with what a list may leave. After a footnote's mark, a fence is
-// text, but for one four spaces on.
-const MARGIN = String.raw`(?:^|\G(?<=>|>[ ]))`;
+// no indent, but for that of a list with a sample of Markdown in it, and with what a
+// list may leave. After a footnote's mark, a fence is text, but for one four spaces
+// on.
+const MARGIN = String.raw`(?:^|\G(?<=>|>[ ]|^[ \t]{1,40}))`;
 const INSIDE_MARGIN = String.raw`(?:^|\G(?<!\]:|\]:[ ]{0,3}\t))[ ]{0,3}`;
 
-const INSIDE = `markup.list | ${IN_NOTES}`;
+const INSIDE = ['markup.list', ...IN_NOTES];
 
 // The last scope colors it: a theme may have one for any punctuation.
 const FENCE = 'punctuation.definition.div.pandoc keyword.control.div.pandoc';
@@ -76,7 +77,7 @@ const openFence = (start) => ({
 /** @type {Grammar} */
 export const DIVS = {
   scopeName: 'div.pandoc.injection',
-  injectionSelector: inMarkdown({ except: `meta.paragraph | ${INSIDE}` }),
+  injectionSelector: inMarkdown({ except: ['meta.paragraph', ...INSIDE] }),
   patterns: [fence(MARGIN), openFence(MARGIN)],
 };
 
@@ -84,8 +85,8 @@ export const DIVS = {
 export const DIVS_INSIDE = {
   scopeName: 'div.inside.pandoc.injection',
   injectionSelector: inMarkdown({
-    scope: `(${INSIDE})`,
-    except: 'meta.paragraph',
+    scopes: INSIDE,
+    except: ['meta.paragraph'],
   }),
   patterns: [fence(INSIDE_MARGIN), openFence(INSIDE_MARGIN)],
 };
