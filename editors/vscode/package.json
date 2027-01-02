@@ -1,7 +1,7 @@
 {
   "name": "pandoc-language-tools",
   "displayName": "Pandoc Language Tools",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "Color for Pandoc Markdown: divs, spans, attributes, and annotations in comments",
   "publisher": "knight-owl-llc",
   "license": "GPL-2.0-or-later",
