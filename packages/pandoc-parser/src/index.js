@@ -9,7 +9,7 @@
 /** @typedef {import('./ast/nodes.js').Node} Node */
 
 export { withoutSpans, withPositions } from './ast/document.js';
-export { PandocParseError } from './error.js';
+export { PandocError, PandocMacroLoop, PandocParseError } from './error.js';
 export { readLaTeX } from './latex/reader.js';
 export { readMarkdown } from './markdown/index.js';
 export {

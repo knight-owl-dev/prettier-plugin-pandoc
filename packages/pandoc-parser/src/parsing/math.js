@@ -211,3 +211,19 @@ export const mathInline = alt(
   whenEnabled('tex_math_single_backslash', mathWith('\\(', '\\)')),
   whenEnabled('tex_math_double_backslash', mathWith('\\\\(', '\\\\)')),
 );
+
+/**
+ * Where `math`, read in `text` from `start`, has its first character: an offset
+ * to add to one in `math`.
+ *
+ * @see none: spans are the port's own
+ * @param {string} text
+ * @param {string} math
+ * @param {number} start
+ * @returns {number}
+ */
+export function mathOffset(text, math, start) {
+  // `trimMath` changes the space at either end alone.
+  const before = math.length - math.trimStart().length;
+  return text.indexOf(math.trim(), start) - before;
+}

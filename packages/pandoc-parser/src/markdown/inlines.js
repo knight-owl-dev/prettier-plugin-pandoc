@@ -29,6 +29,7 @@ import {
   option,
   skipMany1,
 } from '../core.js';
+import { inSource } from '../error.js';
 import { htmlTag, isBlockTag } from '../html.js';
 import { applyMacros } from '../latex/parsing.js';
 import {
@@ -40,7 +41,7 @@ import {
   spaceChar,
   textOf,
 } from '../parsing/general.js';
-import { mathDisplay, mathInline } from '../parsing/math.js';
+import { mathDisplay, mathInline, mathOffset } from '../parsing/math.js';
 import {
   apostrophe,
   dash,
@@ -447,6 +448,24 @@ export const smart = whenEnabled(
 );
 
 /**
+ * `t`'s text, math read from `start`, with the document's macros applied: a
+ * macro loop is placed where the document has it.
+ *
+ * @see Text.Pandoc.Readers.Markdown.math
+ * @param {Context} ctx
+ * @param {string} t
+ * @param {number} start
+ * @returns {string}
+ */
+function withMacros(ctx, t, start) {
+  const at = mathOffset(ctx.text, t, start);
+  return inSource(
+    (offset) => at + offset,
+    () => applyMacros(ctx, t),
+  );
+}
+
+/**
  * Display math, macros in it applied.
  *
  * @see Text.Pandoc.Readers.Markdown.math
@@ -456,7 +475,7 @@ const displayMath = (ctx) => {
   const start = ctx.pos;
   const t = mathDisplay(ctx);
   if (t === FAIL) return FAIL;
-  return B.displayMath(applyMacros(ctx, t), start, ctx.pos);
+  return B.displayMath(withMacros(ctx, t, start), start, ctx.pos);
 };
 
 /**
@@ -469,7 +488,7 @@ const inlineMath = (ctx) => {
   const start = ctx.pos;
   const t = mathInline(ctx);
   if (t === FAIL) return FAIL;
-  return B.math(applyMacros(ctx, t), start, ctx.pos);
+  return B.math(withMacros(ctx, t, start), start, ctx.pos);
 };
 
 /**

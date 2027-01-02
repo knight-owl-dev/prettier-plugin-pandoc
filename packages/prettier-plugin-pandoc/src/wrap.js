@@ -6,7 +6,7 @@
 
 import {
   continuesParagraph,
-  PandocParseError,
+  PandocError,
   readMarkdown,
 } from '@knight-owl-llc/pandoc-parser';
 import { util } from 'prettier';
@@ -230,7 +230,7 @@ function isPara(text, read) {
     const { blocks } = readMarkdown(text, read);
     return blocks.length === 1 && blocks[0].t === 'Para';
   } catch (e) {
-    if (e instanceof PandocParseError) return false;
+    if (e instanceof PandocError) return false;
     throw e;
   }
 }

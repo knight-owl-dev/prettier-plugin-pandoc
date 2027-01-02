@@ -50,7 +50,8 @@ export class Crash extends Error {
  * @returns {boolean}
  */
 const refusesMarkdown = (e) =>
-  e instanceof Error && e.name === 'PandocParseError';
+  e instanceof Error &&
+  ['PandocParseError', 'PandocMacroLoop'].includes(e.name);
 
 /**
  * Whether an error may be how the LaTeX reader refuses a document: a plain

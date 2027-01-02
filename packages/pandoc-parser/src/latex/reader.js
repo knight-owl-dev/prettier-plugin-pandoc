@@ -30,6 +30,7 @@ import {
   skipMany,
 } from '../core.js';
 import { isAlphaNum, isAlpha as isLetter, isSpace } from '../data-char.js';
+import { inSource } from '../error.js';
 import { languagesByExtension } from '../highlighting.js';
 import { numUnit, showFl } from '../image-size.js';
 import { readerInput } from '../input.js';
@@ -206,7 +207,7 @@ export function readLaTeX(source, options) {
   const input = streamOf(tokenize(text));
   const common = commonState({ lang: options?.lang, host: options?.host });
   const ctx = lpContext(input, defaultLaTeXState(opts), text.length, common);
-  const pandoc = parseLaTeX(ctx);
+  const pandoc = inSource(toSource, () => parseLaTeX(ctx));
   return { ...pandoc, blocks: mapSpans(pandoc.blocks, toSource, toSource) };
 }
 

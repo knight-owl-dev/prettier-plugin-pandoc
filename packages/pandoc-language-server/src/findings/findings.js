@@ -3,7 +3,7 @@
 
 import { relative, sep } from 'node:path';
 import { lint } from '@knight-owl-llc/pandoc-lint';
-import { CHECKS } from '../checks.js';
+import { CHECKS, STOPS } from '../checks.js';
 import { ofLint, ofMistake, rangesIn } from './diagnostic.js';
 import { hiddenIn } from './hidden.js';
 
@@ -70,5 +70,4 @@ function inManuscript(chapters, { root, exclude, diagnostics }) {
  * @param {unknown[]} files
  * @returns {boolean}
  */
-const holdsUpOthers = ({ rule }, files) =>
-  rule === 'pandoc-parse-error' && files.length > 1;
+const holdsUpOthers = ({ rule }, files) => STOPS.has(rule) && files.length > 1;

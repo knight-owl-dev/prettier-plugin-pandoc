@@ -7,7 +7,7 @@
 import { doc } from '../ast/document.js';
 import { mapSpans } from '../ast/spans.js';
 import { FAIL, optional } from '../core.js';
-import { PandocParseError } from '../error.js';
+import { inSource } from '../error.js';
 import { readerInput } from '../input.js';
 import { readerOptions } from '../options.js';
 import { mapItemSpans } from '../parsing/general.js';
@@ -36,23 +36,6 @@ import { readResolved } from './references.js';
  */
 
 /**
- * `f`'s value; a parse error it throws spanning the source.
- *
- * @see none: source offsets are the port's own
- * @template T
- * @param {(offset: number) => number} toSource
- * @param {() => T} f
- * @returns {T}
- */
-function inSource(toSource, f) {
-  try {
-    return f();
-  } catch (e) {
-    throw e instanceof PandocParseError ? e.map(toSource, toSource) : e;
-  }
-}
-
-/**
  * The files `text` joins, their offsets mapped into it through `input`;
  * null for a single file.
  *
@@ -76,7 +59,7 @@ function joined(sources, text, input) {
 }
 
 /**
- * Read `source` as Pandoc's markdown: a `PandocParseError` where Pandoc
+ * Read `source` as Pandoc's markdown: a `PandocError` where Pandoc
  * fails to.
  *
  * @see Text.Pandoc.Readers.Markdown.readMarkdown

@@ -10,7 +10,8 @@ import { pattern } from './pattern.js';
 /**
  * What a rule reads a message against: where an offset is, as
  * `path:line:column`; the source's text between two offsets; and the
- * read's reference definitions and AST, for the place a duplicate repeats;
+ * read's reference definitions and AST, for the place a duplicate repeats,
+ * empty where Pandoc's read fails;
  * which template it is, read on its own, a span's one paragraph; whether
  * its lines are not the file's, every place in it at its start; and
  * Markdown as the file writes it, for a remedy to quote.
@@ -38,6 +39,7 @@ import { pattern } from './pattern.js';
  * @property {{contents: string}} DuplicateIdentifier
  * @property {{message: string, file?: string, into?: string}} PandocParseError
  *   Why Pandoc fails to read, or the file whose raw TeX runs on into another.
+ * @property {{name: string}} PandocMacroLoop The macro Pandoc stops at.
  * @property {{name: string}} MacroAlreadyDefined A macro's name has its
  *   backslash, an environment's none.
  * @property {{contents: string}} UndefinedToggle
@@ -82,6 +84,7 @@ import { pattern } from './pattern.js';
  * @property {string} rule
  * @property {'error' | 'warn' | 'info'} severity
  * @property {'error' | 'warn' | 'info'} [spanSeverity] In a span's template.
+ * @property {boolean} [stops] Pandoc reads nothing of the manuscript.
  * @property {(msg: MessageOf<T>, read: Read) => import('./index.js').Callouts} callouts
  */
 
@@ -349,9 +352,23 @@ export const RULES = {
       };
     },
   },
+  PandocMacroLoop: {
+    rule: 'pandoc-macro-loop',
+    severity: 'error',
+    stops: true,
+    // Pandoc names the macro it stops at, which need not be the one to mend.
+    callouts: ({ name }, read) => ({
+      problem: `loop encountered in expanding macro ${name}`,
+      because:
+        'What is used here is defined by itself, or by a macro that leads back to it.',
+      effect: 'Pandoc fails to read the manuscript.',
+      remedy: `Give the definition a name of its own. To build on a command, save it under a new name first, as in ${read.written('\\let\\oldemph\\emph')}, and use that.`,
+    }),
+  },
   PandocParseError: {
     rule: 'pandoc-parse-error',
     severity: 'error',
+    stops: true,
     callouts: (msg) =>
       msg.into === undefined
         ? {

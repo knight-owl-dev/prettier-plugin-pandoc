@@ -2,7 +2,7 @@
 
 import {
   editorPositions,
-  PandocParseError,
+  PandocError,
   readMarkdown,
 } from '@knight-owl-llc/pandoc-parser';
 
@@ -32,7 +32,7 @@ export function parse(text, options) {
   try {
     read = readMarkdown(text, { tabStop: options.pandocTabStop });
   } catch (e) {
-    if (e instanceof PandocParseError) {
+    if (e instanceof PandocError) {
       const at = editorPositions(text);
       Object.assign(e, { loc: { start: at(e.start), end: at(e.end) } });
     }

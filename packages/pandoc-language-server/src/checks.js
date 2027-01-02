@@ -25,5 +25,10 @@ export const CHECKS = new Map(
   ]),
 );
 
+/** The checks that find what stops Pandoc, which then reads no file. */
+export const STOPS = new Set(
+  Object.values(RULES).flatMap(({ rule, stops }) => (stops ? [rule] : [])),
+);
+
 /** Checks to come, which a project may name already. */
 export const TO_COME = ['unknown-class'];
