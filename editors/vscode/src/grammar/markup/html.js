@@ -1,7 +1,7 @@
 // Blocks that start with HTML. VS Code's rules give them no scope: these match one
 // first, as VS Code does, and name it. They end where VS Code's do.
 
-import { HTML_VERBATIM, inMarkdown } from './where.js';
+import { HTML_VERBATIM, IN_TEXT, inMarkdown } from './where.js';
 
 /** @typedef {import('../types.js').Grammar} Grammar */
 
@@ -21,7 +21,7 @@ const VERBATIM_END = String.raw`(?i)(?<=</(?:script|style|pre|textarea)>)`;
 export const HTML = {
   scopeName: 'html.pandoc.injection',
   injectionSelector: inMarkdown({
-    except: `meta.paragraph | markup.heading | markup.table | ${IN_HTML}`,
+    except: [...IN_TEXT, IN_HTML],
   }),
   patterns: [
     {
@@ -56,6 +56,6 @@ export const HTML = {
  */
 export const HTML_CODE = {
   scopeName: 'code.html.pandoc.injection',
-  injectionSelector: inMarkdown({ scope: IN_HTML }),
+  injectionSelector: inMarkdown({ scopes: [IN_HTML] }),
   patterns: [{ match: String.raw`(?<!\x60)(\x60++).*?(?<!\x60)\1(?!\x60)` }],
 };

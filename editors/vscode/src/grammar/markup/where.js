@@ -1,7 +1,12 @@
-// Where Pandoc's markup may be in Markdown: the selector the grammars share.
+// Where Pandoc's markup may be in Markdown: the selector its grammars share.
+
+import { inMarkdownBut } from '../selector.js';
 
 /** The scope of a `<pre>` or the like: what is in it is text. */
 export const HTML_VERBATIM = 'meta.html.verbatim.pandoc';
+
+/** A block of text VS Code has started. One that starts with HTML is none to it. */
+export const IN_TEXT = ['meta.paragraph', 'markup.heading', 'markup.table'];
 
 // What holds no markup of Pandoc's, or has been colored already.
 const NOT_MARKUP = [
@@ -15,13 +20,14 @@ const NOT_MARKUP = [
   'meta.div.fence.pandoc',
   'meta.embedded',
   'meta.tag',
-].join(' | ');
+];
 
 /**
- * Anywhere in Markdown, or in what `scope` names, but for `except`.
+ * Where there may be markup: anywhere in Markdown, or in one of `scopes`, but for
+ * `except`.
  *
- * @param {{scope?: string, except?: string}} [where]
+ * @param {{scopes?: string[], except?: string[]}} [where]
  * @returns {string}
  */
-export const inMarkdown = ({ scope = '', except } = {}) =>
-  `L:text.html.markdown ${scope} - (${except ? `${except} | ` : ''}${NOT_MARKUP})`;
+export const inMarkdown = ({ scopes, except = [] } = {}) =>
+  inMarkdownBut({ scopes, except: [...except, ...NOT_MARKUP] });

@@ -5,6 +5,7 @@
 // Each line is matched by itself, as a line of YAML is a comment by itself.
 
 import { pattern } from './pattern.js';
+import { inMarkdownBut } from './selector.js';
 
 /** @typedef {import('./types.js').Grammar} Grammar */
 /** @typedef {import('./types.js').Rule} Rule */
@@ -18,6 +19,9 @@ const CLASS = 'entity.name.type.class.pandoc entity.name.class.pandoc';
 const TYPE_NAME = 'entity.name.type.pandoc entity.name.class.pandoc';
 const VALUE = 'string.quoted.double.pandoc constant.other.pandoc';
 const BARE_VALUE = 'string.unquoted.pandoc constant.other.pandoc';
+
+// The scope of a line.
+const ANNOTATION = 'meta.annotation.pandoc';
 
 const TAG_END = String.raw`(?![\p{L}\p{M}\p{N}_\-])`;
 
@@ -165,7 +169,7 @@ export const TAGS = {
  */
 const lines = (start) => [
   ...Object.entries(TAGS).map(([tag, patterns]) => ({
-    name: 'meta.annotation.pandoc',
+    name: ANNOTATION,
     begin: pattern`${start}[ \t]*(@${tag})${TAG_END}`,
     beginCaptures: { 1: { name: TAG } },
     end: TEXT,
@@ -173,7 +177,7 @@ const lines = (start) => [
   })),
   // One of a type's values, on a line of its own. A table's row has more bars.
   {
-    name: 'meta.annotation.pandoc',
+    name: ANNOTATION,
     begin: pattern`
       ${start}[ \t]*
       (?=\|\s*${ALTERNATIVE}\s*(?:$|-->|(?<=\s)-(?:\s|$)))
@@ -190,19 +194,21 @@ const lines = (start) => [
  */
 export const IN_MARKDOWN = {
   scopeName: 'annotation.markdown.pandoc.injection',
-  injectionSelector:
-    'L:text.html.markdown comment.block.html - (meta.embedded | meta.annotation.pandoc)',
+  injectionSelector: inMarkdownBut({
+    scopes: ['comment.block.html'],
+    except: ['meta.embedded', ANNOTATION],
+  }),
   patterns: lines(String.raw`(?:^|\G)`),
 };
 
 /**
- * Annotations in YAML, in comments with a line to themselves.
+ * Annotations in YAML, in comments with a line to themselves: in a file, or in a
+ * code block in Markdown. A document's own metadata declares nothing.
  *
  * @type {Grammar}
  */
 export const IN_YAML = {
   scopeName: 'annotation.yaml.pandoc.injection',
-  injectionSelector:
-    'L:source.yaml comment.line.number-sign.yaml - meta.annotation.pandoc',
-  patterns: lines(String.raw`(?<=^[ \t]{0,200}[#])`),
+  injectionSelector: `L:comment.line.number-sign.yaml - (meta.embedded.block.frontmatter | ${ANNOTATION})`,
+  patterns: lines(String.raw`(?<=^[ \t>]{0,200}[#])`),
 };

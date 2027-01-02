@@ -20,7 +20,7 @@ const CLOSED_HEADING = 'meta.heading.closed.pandoc';
 export const CLOSED_HEADINGS = {
   scopeName: 'heading.closed.pandoc.injection',
   injectionSelector: inMarkdown({
-    except: `markup.heading | meta.paragraph | ${CLOSED_HEADING}`,
+    except: ['markup.heading', 'meta.paragraph', CLOSED_HEADING],
   }),
   patterns: [
     {
@@ -33,7 +33,7 @@ export const CLOSED_HEADINGS = {
 };
 
 // What VS Code colors as a text of its own, whose end looks like the line's.
-const PIECES = 'meta.link | meta.image | markup.strikethrough';
+const PIECES = ['meta.link', 'meta.image', 'markup.strikethrough'];
 
 /**
  * A heading's attributes, the last thing on its line.
@@ -43,8 +43,8 @@ const PIECES = 'meta.link | meta.image | markup.strikethrough';
 export const HEADINGS = {
   scopeName: 'heading.pandoc.injection',
   injectionSelector: inMarkdown({
-    scope: 'markup.heading',
-    except: `${CLOSED_HEADING} | ${PIECES}`,
+    scopes: ['markup.heading'],
+    except: [CLOSED_HEADING, ...PIECES],
   }),
   patterns: [
     attributes(

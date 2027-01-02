@@ -52,8 +52,14 @@ export const START = pattern`(?=${CLOSED}|${OPEN})${BRACE}`;
 
 const FORMAT = String.raw`[\p{L}\p{N}_\-]+`;
 
-/** A raw attribute: `{=html}`. */
-export const RAW = pattern`\{[ \t]*=${FORMAT}[ \t]*\}`;
+/**
+ * A raw attribute: `{=html}`.
+ *
+ * @param {string} [format]
+ * @returns {string}
+ */
+export const rawAttribute = (format = FORMAT) =>
+  pattern`\{[ \t]*=${format}[ \t]*\}`;
 
 /** Where a list that can't go on under its line ends. */
 export const ON_LINE = String.raw`\}|$`;

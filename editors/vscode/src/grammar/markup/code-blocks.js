@@ -3,36 +3,20 @@
 // match the block instead. VS Code's keep a block that names its language first:
 // ```` ```lua {.numberLines} ````.
 
+import { CLASSES, FORMATS } from '../languages.js';
 import { pattern } from '../pattern.js';
 import {
   attributes,
   BRACE,
   CLOSED,
   OPEN,
-  RAW,
   RAW_ATTRIBUTE,
+  rawAttribute,
 } from './attributes.js';
 import { inMarkdown } from './where.js';
 
 /** @typedef {import('../types.js').Grammar} Grammar */
 /** @typedef {import('../types.js').Rule} Rule */
-
-// The languages VS Code colors by a class, `{.python .numberLines}`: the classes,
-// the grammar, and the name VS Code has for the language. VS Code goes by how
-// a class starts, `.python3` too, and so takes JSON for JavaScript and Ruby for R:
-// those have their own here. The first to match is the one.
-/** @type {[string, string, string][]} */
-const LANGUAGES = [
-  [String.raw`bash[\w\-]*`, 'source.shell', 'shellscript'],
-  ['jsonc', 'source.json.comments', 'jsonc'],
-  [String.raw`json[\w\-]*`, 'source.json', 'json'],
-  [String.raw`js[\w\-]*`, 'source.js', 'javascript'],
-  [String.raw`julia[\w\-]*`, 'source.julia', 'julia'],
-  [String.raw`python[\w\-]*`, 'source.python', 'python'],
-  ['r', 'source.r', 'r'],
-  ['ruby', 'source.ruby', 'ruby'],
-  [String.raw`rust[\w\-]*`, 'source.rust', 'rust'],
-];
 
 /**
  * A code block whose attributes start with what `first` matches.
@@ -46,7 +30,7 @@ const codeBlock = (first, code = []) => ({
   begin: pattern`
     (?:^|\G)[ ]{0,3}(([\x60~])\2{2,})[ \t]*
     (?=${first})
-    ((?=${BRACE})(?:${CLOSED}|${OPEN})|${RAW})\s*$
+    ((?=${BRACE})(?:${CLOSED}|${OPEN})|${rawAttribute()})\s*$
   `,
   beginCaptures: {
     1: { name: 'punctuation.definition.markdown' },
@@ -75,12 +59,15 @@ const codeIn = (grammar, language) => ({
 export const CODE_BLOCKS = {
   scopeName: 'code.pandoc.injection',
   // A fence VS Code has in a paragraph is indented too far to be one.
-  injectionSelector: inMarkdown({ except: 'meta.paragraph' }),
+  injectionSelector: inMarkdown({ except: ['meta.paragraph'] }),
   patterns: [
-    ...LANGUAGES.map(([classes, grammar, language]) =>
+    ...CLASSES.map(([classes, grammar, language]) =>
       codeBlock(String.raw`\{\s*[.](?i:${classes})[\s}#]`, [
         codeIn(grammar, language),
       ]),
+    ),
+    ...FORMATS.map(([format, grammar, language]) =>
+      codeBlock(rawAttribute(format), [codeIn(grammar, language)]),
     ),
     codeBlock(String.raw`\{`),
   ],
