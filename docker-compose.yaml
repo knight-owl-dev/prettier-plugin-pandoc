@@ -97,3 +97,29 @@ services:
 
     volumes:
       - .:/work
+
+  vscode:
+    image: prettier-plugin-pandoc-vscode:local
+    user: "${DOCKER_UID:-1000}:${DOCKER_GID:-1000}"
+    build:
+      context: tools/vscode
+
+    working_dir: /work
+    entrypoint: ["bash"]
+
+    network_mode: none
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+    tmpfs:
+      - /tmp
+    # Chromium's shared memory, past Docker's 64 MB.
+    shm_size: 1gb
+    environment:
+      HOME: /tmp
+
+    volumes:
+      - .:/work:ro

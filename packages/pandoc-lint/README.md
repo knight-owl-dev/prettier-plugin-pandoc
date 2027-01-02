@@ -202,12 +202,15 @@ unreported, since prose writes `[sic]` that way.
 | `lintSnippet(text, {source, line, column, indent, file})` | Lints Markdown taken from another file, placed where it is there            |
 | `lintShortcuts(path, text, options)`                      | Lints a shortcuts file                                                      |
 | `formatText`, `formatJson`, `formatGithub`                | Print diagnostics in the CLI's formats                                      |
+| `messageOf(diagnostic)`                                   | What one diagnostic says, without its code frame                            |
+| `RULES`                                                   | The rules by the message each reports, with its `rule` and `severity`       |
+| `decode(bytes)`                                           | A file's bytes as Pandoc reads them: `{text, notUtf8}`                      |
 
 `options` takes `tabStop`, `info` and `noMetadata`, the CLI's flags;
 `lintWithTree` takes `attribute` too, the CLI's `--tree-pos`.
 
-For text decoded as Latin-1, `notUtf8` on the file, or among `lintShortcuts`'
-options, is the offset of its first byte that is not UTF-8.
+For text `decode` read as Latin-1, `notUtf8` on the file, or among
+`lintShortcuts`' options, is the offset of its first byte that is not UTF-8.
 
 ## License
 

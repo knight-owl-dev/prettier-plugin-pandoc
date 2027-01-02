@@ -1,7 +1,7 @@
 // What a text's annotations declare, comment by comment. `declarations.js` reads
 // each tag's parts; `../resolve/` adds what is inherited or in another file.
 
-import { commentsOf } from './comments.js';
+import { readComments } from './comments.js';
 import { classOf, elementsOf, typeOf, unknown } from './declarations.js';
 import { annotationIn, nearest, TAGS } from './tags.js';
 
@@ -36,8 +36,8 @@ import { annotationIn, nearest, TAGS } from './tags.js';
  * @returns {Annotations}
  */
 export function readAnnotations(text, options = {}) {
-  const { format = 'markdown', source = '', tabStop } = options;
-  const read = commentsOf(text, { format, tabStop }).map(({ lines, at }) => {
+  const { format, source = '', tabStop } = options;
+  const read = readComments(text, { format, tabStop }).map(({ lines, at }) => {
     const declared = declaredIn(lines, source);
     return at === undefined ? declared : placedAt(declared, at);
   });

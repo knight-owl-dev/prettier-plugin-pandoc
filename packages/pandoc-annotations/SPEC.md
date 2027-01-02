@@ -206,29 +206,12 @@ read:
 A later version of this spec only adds, so an older reader still reads a newer
 file, with a warning at each tag or flag it doesn't know.
 
-## The project's file
+## Where a project's annotations are
 
-A tool finds a project's annotations through `.pandoc-ls.yaml` at its root:
+Which files hold a project's annotations, and which its libraries', is for the
+tool that reads them to ask. `pandoc-language-server` takes them from a
+`.pandoc-ls.yaml` at the project's root:
+[its config](https://github.com/knight-owl-dev/prettier-plugin-pandoc/blob/main/packages/pandoc-language-server/README.md#the-config).
 
-```yaml
-files: publish.txt
-library:
-  - vendor/symbols.md
-annotations:
-  - shortcuts.yaml
-diagnostics:
-  unknown-class: information
-```
-
-| Key           | What it holds                                                                         |
-| ------------- | ------------------------------------------------------------------------------------- |
-| `files`       | The chapters in order: a list of them, or the name of a file that lists one to a line |
-| `library`     | Annotations that come with a package the project uses                                 |
-| `annotations` | The project's own files with annotations, besides its chapters                        |
-| `diagnostics` | A severity for each check: `error`, `warning`, `information`, `hint` or `off`         |
-
-Every key is optional. Files of annotations can be Markdown or YAML: one ending
-in `.yaml` or `.yml` is read as YAML, any other as Markdown.
-
-A path is relative to the file it is written in. In a file that lists chapters,
-blank lines and lines starting with `#` are skipped.
+A file of annotations can be Markdown or YAML: one ending in `.yaml` or `.yml`
+is read as YAML, any other as Markdown.

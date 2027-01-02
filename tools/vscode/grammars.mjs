@@ -1,14 +1,17 @@
 // VS Code's own grammars, which the extension's tests color text with, as the
-// release below has them, with their licenses: an extension's `cgmanifest.json` has
-// those of the projects its grammars come from.
+// release Dockerfile pins has them, with their licenses: an extension's
+// `cgmanifest.json` has those of the projects its grammars come from.
 //
 //   node tools/vscode/grammars.mjs
 
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT } from '../lib/run.mjs';
 
-const VERSION = '1.151.1';
+const [, VERSION] =
+  readFileSync(join(ROOT, 'tools/vscode/Dockerfile'), 'utf8').match(
+    /^ARG VSCODE_ARM64=([^@]+)@/m,
+  ) ?? [];
 const SOURCE = `https://raw.githubusercontent.com/microsoft/vscode/${VERSION}`;
 const FILES = [
   'LICENSE.txt',

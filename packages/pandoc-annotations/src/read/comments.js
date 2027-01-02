@@ -19,11 +19,12 @@ import { yamlComments } from './comments/yaml.js';
  */
 
 /**
- * The comments in `text`, in order.
+ * The comments in `text`, in order. Throws `pandoc-parser`'s `PandocParseError`
+ * where Pandoc can't read the Markdown.
  *
  * @param {string} text
- * @param {{format: 'markdown' | 'yaml', tabStop?: number}} options
+ * @param {{format?: 'markdown' | 'yaml', tabStop?: number}} [options]
  * @returns {Comment[]}
  */
-export const commentsOf = (text, { format, tabStop }) =>
+export const readComments = (text, { format = 'markdown', tabStop } = {}) =>
   format === 'yaml' ? yamlComments(text) : markdownComments(text, { tabStop });

@@ -6,7 +6,8 @@ code in this repository.
 ## What this is
 
 A prettier plugin for Pandoc markdown, the port of Pandoc's reader it is built
-on, and a VS Code extension. See [README.md](README.md). The plan of record is
+on, a linter and a language server over it, and a VS Code extension. See
+[README.md](README.md). The plan of record is
 [keystone#773](https://github.com/knight-owl-dev/keystone/issues/773).
 
 ## Commands
@@ -34,6 +35,8 @@ Recipes live in [docs/playbook.md](docs/playbook.md); reach for one when:
 - **Pandoc's own annotations change** → § Write Pandoc's annotations again.
 - **The VS Code extension changes, or VS Code's grammars have** → § Try the VS
   Code extension.
+- **The language server misbehaves, or gains a part** →
+  [docs/language-server.md](docs/language-server.md).
 - **An `@see` is added or changed, or a Pandoc bump lands** → § Check the
   citations.
 - **A change is meant to touch comments alone** → § Check a change to comments.
