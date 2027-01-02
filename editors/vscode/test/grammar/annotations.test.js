@@ -28,8 +28,8 @@ test("the tags, flags and types are the reader's", () => {
 const LINES = [
   ['@class note', CLASS],
   [
-    '@class note : base (div, empty) - A (span) = b.',
-    [...CLASS, 'parent base', 'flag div', 'flag empty'],
+    '@class note : base (div, empty, restricted) - A (span) = b.',
+    [...CLASS, 'parent base', 'flag div', 'flag empty', 'flag restricted'],
   ],
   ['@class note (dib)', CLASS],
   ['@element image, div - a span', ['tag @element', 'flag image', 'flag div']],

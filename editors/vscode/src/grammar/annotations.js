@@ -54,7 +54,7 @@ export const ELEMENTS = [
 ];
 
 /** What else can be said of a class or an attribute, in parentheses. */
-export const FLAGS = ['empty', 'required', 'fixed', 'deprecated'];
+export const FLAGS = ['empty', 'restricted', 'required', 'fixed', 'deprecated'];
 
 /** The types there are without a `@type`. */
 export const TYPES = ['integer', 'number', 'boolean', 'text'];

@@ -95,6 +95,7 @@ const classOver = (own, base) => ({
   parent: own.parent ?? base.parent,
   elements: own.elements ?? base.elements,
   empty: own.empty || base.empty,
+  restricted: own.restricted || base.restricted,
   text: own.text ?? base.text,
   deprecated: own.deprecated ?? base.deprecated,
   see: own.see.length > 0 ? own.see : base.see,
