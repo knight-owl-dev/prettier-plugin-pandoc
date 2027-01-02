@@ -7,7 +7,9 @@ import {
   columnAfter,
   extent,
   ignoredOf,
+  indentAfterGap,
   printBlock,
+  reachesTabStop,
   siblingsBefore,
   sourceView,
 } from './blocks.js';
@@ -53,7 +55,8 @@ function spaced(gap, first, last, tabStop, tight = false) {
   const lines = gap.split('\n');
   const head = first ? '' : (lines.shift() ?? '');
   const indent = last ? '' : (lines.pop() ?? '');
-  const tail = /^ *$/.test(indent) && indent.length < tabStop ? '' : indent;
+  const short = isBlank(indent) && !reachesTabStop(indent, tabStop);
+  const tail = short ? '' : indent;
   while (lines.length > 0 && isBlank(lines[0])) lines.shift();
   while (lines.length > 0 && isBlank(lines[lines.length - 1])) lines.pop();
   const body = lines.join('\n');
@@ -77,9 +80,7 @@ function spaced(gap, first, last, tabStop, tight = false) {
  */
 function tightBefore(block, gap, tabStop) {
   if (block === undefined || /\n[ \t]*\n/.test(gap)) return false;
-  // A gap ends in the indentation of the line after it.
-  const [, indent] = /** @type {RegExpExecArray} */ (/(?:^|\n)( *)$/.exec(gap));
-  return block.t === 'Plain' || indent.length >= tabStop;
+  return block.t === 'Plain' || reachesTabStop(indentAfterGap(gap), tabStop);
 }
 
 /**
