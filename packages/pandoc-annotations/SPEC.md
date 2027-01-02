@@ -85,10 +85,11 @@ to one element.
 
 ### Flags
 
-| On a class                                                 | Meaning                               |
-| ---------------------------------------------------------- | ------------------------------------- |
-| `div`, `span`, `heading`, `code`, `link`, `image`, `table` | An element it goes on; with none, any |
-| `empty`                                                    | It takes no content                   |
+| On a class                                                 | Meaning                                             |
+| ---------------------------------------------------------- | --------------------------------------------------- |
+| `div`, `span`, `heading`, `code`, `link`, `image`, `table` | An element it goes on; with none, any               |
+| `empty`                                                    | It takes no content                                 |
+| `restricted`                                               | A use takes only the attributes its classes declare |
 
 | On an attribute | Meaning                                                  |
 | --------------- | -------------------------------------------------------- |
@@ -135,8 +136,9 @@ quote and `\\` a backslash.
 its elements, its attributes, and each attribute's type, default, flags and
 text. An attribute written again changes only the parts it writes, as
 `@attr style = right` changes the default. Flags add to those inherited, except
-that the elements a class writes replace its parent's. `@deprecated` isn't
-inherited.
+that the elements a class writes replace its parent's. So a class built on a
+`restricted` one is restricted too, to its own attributes and its parent's.
+`@deprecated` isn't inherited.
 
 A default lifts an inherited `required`: the class now has a value where a use
 gives none.
@@ -184,6 +186,11 @@ is declared, and neither they nor the element declare it. Pandoc writes an
 attribute it doesn't know into HTML, so with no class to go by, any may be
 meant.
 
+Where one of the classes is `restricted`, what the element declares doesn't
+count, and what the other classes declare still does. Pandoc gives every div a
+`lang`, but with `@class align (div, restricted)`, the `lang` in
+`::: {.align .mark lang=fr}` is unknown unless `mark` declares it.
+
 ## Mistakes
 
 A mistake in an annotation is a warning at its place, and the rest is still
@@ -197,7 +204,7 @@ read:
 - a default its type doesn't take, or `fixed` with no default.
 
 A later version of this spec only adds, so an older reader still reads a newer
-file, with a warning at each tag it doesn't know.
+file, with a warning at each tag or flag it doesn't know.
 
 ## The project's file
 

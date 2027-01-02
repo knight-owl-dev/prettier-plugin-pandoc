@@ -50,19 +50,19 @@ test('a class, with every part', () => {
     'A quotation pulled out.',
     '',
     '  Indented.',
-    '@class pull-quote : quote (div, span, empty)',
+    '@class pull-quote : quote (div, span, empty, restricted)',
     '@deprecated Use `aside`,',
     '  which has a title.',
     '@see https://example.com/a',
     '@see https://example.com/b',
   );
   assert.deepEqual(
-    [c.name, c.parent, c.elements, c.empty, c.text, c.deprecated, c.see],
+    [c.name, c.parent, c.elements, c.empty, c.restricted],
+    ['pull-quote', 'quote', ['div', 'span'], true, true],
+  );
+  assert.deepEqual(
+    [c.text, c.deprecated, c.see],
     [
-      'pull-quote',
-      'quote',
-      ['div', 'span'],
-      true,
       'A quotation pulled out.\n\n  Indented.',
       'Use `aside`,\nwhich has a title.',
       ['https://example.com/a', 'https://example.com/b'],
@@ -73,9 +73,10 @@ test('a class, with every part', () => {
 test('a class with a name alone writes nothing else', () => {
   const c = classOf('@class a');
   assert.deepEqual(
-    [c.parent, c.elements, c.empty, c.text, c.deprecated, c.see, c.attributes],
-    [undefined, undefined, false, undefined, undefined, [], []],
+    [c.parent, c.elements, c.empty, c.restricted, c.text, c.deprecated],
+    [undefined, undefined, false, false, undefined, undefined],
   );
+  assert.deepEqual([c.see, c.attributes], [[], []]);
 });
 
 test('@deprecated with no text', () => {

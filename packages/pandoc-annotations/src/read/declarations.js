@@ -37,13 +37,15 @@ import { joined, paragraphs, textOf } from './text.js';
 
 /**
  * A class, with what its annotation writes of it: `elements` are those it goes
- * on, and `deprecated` what to use instead, empty where that isn't said.
+ * on, `restricted` whether it refuses the attributes those take whatever their
+ * class, and `deprecated` what to use instead, empty where that isn't said.
  *
  * @typedef {Place & {
  *   name: string,
  *   parent?: string,
  *   elements?: string[],
  *   empty: boolean,
+ *   restricted: boolean,
  *   text?: string,
  *   deprecated?: string,
  *   see: string[],
@@ -70,7 +72,7 @@ import { joined, paragraphs, textOf } from './text.js';
 
 /** The elements a class can go on, and `@element` names. */
 const ELEMENTS = ['div', 'span', 'heading', 'code', 'link', 'image', 'table'];
-export const CLASS_FLAGS = [...ELEMENTS, 'empty'];
+export const CLASS_FLAGS = [...ELEMENTS, 'empty', 'restricted'];
 export const ATTRIBUTE_FLAGS = ['required', 'fixed', 'deprecated'];
 
 /**
@@ -135,13 +137,14 @@ export function classOf(tag, description, own, reading) {
   const parent = withoutDot(head.parent(), reading)?.text;
   const flags = flagsOf(head.flags(), CLASS_FLAGS, reading);
   const said = joined(finish(head, reading), tag.more);
-  const elements = flags.filter((flag) => flag !== 'empty');
+  const elements = flags.filter((flag) => ELEMENTS.includes(flag));
   const deprecated = own.find((t) => t.name === 'deprecated');
   return {
     ...placeOf(name, reading),
     parent,
     elements: elements.length > 0 ? elements : undefined,
     empty: flags.includes('empty'),
+    restricted: flags.includes('restricted'),
     text: paragraphs(textOf(description), said),
     deprecated: deprecated && (bodyOf(deprecated) ?? ''),
     see: own.filter((t) => t.name === 'see').flatMap((t) => bodyOf(t) ?? []),

@@ -110,7 +110,7 @@ test('an upper layer wins, part by part, with no warning', () => {
 test('a class that says what it is takes only attributes from a lower one', () => {
   const LOWER = [
     'Theirs.',
-    '@class a (div, empty)',
+    '@class a (div, empty, restricted)',
     '@attr gap : integer',
     '@see https://example.com/a',
     '@deprecated',
@@ -124,10 +124,30 @@ test('a class that says what it is takes only attributes from a lower one', () =
     assert.deepEqual(warnings, []);
     const c = classes.get('a');
     assert.deepEqual([c?.text, c?.elements], [text, elements]);
-    assert.deepEqual([c?.empty, c?.deprecated], [false, undefined]);
+    assert.deepEqual(
+      [c?.empty, c?.restricted, c?.deprecated],
+      [false, false, undefined],
+    );
     assert.ok(!c?.see.includes('https://example.com/a'));
     assert.equal(c?.attributes.get('gap')?.type[0].kind, 'integer');
   }
+});
+
+test('a class is restricted where its parent or the lower one it adds to is', () => {
+  const { classes, warnings } = resolve(
+    [
+      ['@class theirs', '@attr gap'],
+      ['@class built : theirs (span)'],
+      ['@class aside'],
+    ],
+    [['Theirs.', '@class theirs (div, restricted)', '@attr style']],
+  );
+  assert.deepEqual(warnings, []);
+  const restricted = [...classes.values()].filter((c) => c.restricted);
+  assert.deepEqual(restricted.map((c) => c.name).sort(), ['built', 'theirs']);
+  const built = classes.get('built');
+  assert.deepEqual(built?.elements, ['span']);
+  assert.deepEqual([...(built?.attributes.keys() ?? [])], ['gap', 'style']);
 });
 
 test('a class that only adds keeps all a lower one has', () => {
